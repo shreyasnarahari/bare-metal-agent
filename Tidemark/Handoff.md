@@ -4,16 +4,17 @@ This is the canonical operational handoff for a fresh implementation session. Th
 
 ## Status
 
-- **Current state:** parts 1, 2, and 3 are `pushed_acceptance_pending`. All three implementation packages are on `origin/main`. Their T4/L4 acceptance has not run, so no live result is claimed. The user will review GPU results and any fixes independently; no additional Handoff or agent bug-fix cycle is scheduled.
-- **Last delivered implementation phase:** part 3, restorable observations (CPU-verified; live review pending).
-- **Next implementation action:** part 4 (`Tidemark/04-cited-compaction-and-replay.md`). It is blocked only until this Handoff commit is verified on `origin/main`. After that it may start; it does not wait for the user's GPU review of parts 1–3.
+- **Current state:** parts 1, 2, 3, and 4 are `pushed_acceptance_pending`. All four implementation packages are on `origin/main`. Their T4/L4 acceptance has not run, so no live result is claimed. The user will review GPU results and any fixes independently; no additional Handoff or agent bug-fix cycle is scheduled.
+- **Last delivered implementation phase:** part 4, cited compaction and replay (CPU-verified; live review pending).
+- **Next implementation action:** part 5 (`Tidemark/05-long-term-memory-and-retrieval.md`). It is blocked only until this Handoff commit is verified on `origin/main`. After that it may start; it does not wait for the user's GPU review of parts 1–4.
 - **Branch / remote:** `main` / `origin`.
-- **Part 3 commits:** implementation `eaee4ed04fefaea1d3c984ba66f2019ea049f931` (tree `5268e4c8602a6768bfb30da2eacb0a501e6f4424`, 76 paths, base `dd0430c87d6cae0d7e60fe6a55f487e28b47ffaa`). The Handoff commit is the commit containing this file; check it with `git log -1 -- Tidemark/Handoff.md`.
+- **Part 4 commits:** implementation `cbcec53d242e345ce4035ebdb934c32896a71d58` (tree `501ab31b7b0687b869f528ac415d1a3523479030`, 28 paths, base `7b4c74887c40e4bdafeb1d5b823ec99df881a719`). The Handoff commit is the commit containing this file; check it with `git log -1 -- Tidemark/Handoff.md`.
+- **Part 3 commits:** implementation `eaee4ed04fefaea1d3c984ba66f2019ea049f931` (tree `5268e4c8602a6768bfb30da2eacb0a501e6f4424`), Handoff `e026eb1cf543a870f93bb22104e20e64d0901d0a`. The user's own `7b4c74887c40e4bdafeb1d5b823ec99df881a719` (Toolsmith evaluation runners and notebook 01 outputs) came after it.
 - **Part 2 commits:** implementation `1f43c2a4ad525b13ba70db2f4430cc8e5592cc36` (tree `bf81b71215c91878fb2b1a37eab98578473af334`), workflow revision `06003b6d03d773424ffe6f940291860d51d40809`, parts 1–2 pre-GPU Handoff `dd0430c87d6cae0d7e60fe6a55f487e28b47ffaa`.
 - **Part 1 commits:** implementation `54612db611a0c7ed313d87b2f7241bad595bd359` (tree `df519f12b5f523d6c5c291552b84bf17d2bff729`), the user's own `b29d0086f8d4eb3e62a6d0bdbf911834b52ec2b6` (port probe and notebook 01), and Handoff `eb909584792a2385b5c20196837b9263e73e77b6`.
-- **Previous Handoff commit:** `dd0430c87d6cae0d7e60fe6a55f487e28b47ffaa`.
+- **Previous Handoff commit:** `e026eb1cf543a870f93bb22104e20e64d0901d0a`.
 - **Test branch:** none.
-- **Written:** 2026-11-26T12:16Z (UTC).
+- **Written:** 2026-11-29T08:25Z (UTC).
 
 ## Part 1 delivered scope (on main, CPU-verified)
 
@@ -193,6 +194,143 @@ git diff --check                                               # ok (new files c
 
 **Not exercised anywhere:** real-tokenizer corpus counts, a real model reading previews or calling `read_blob`, Drive FUSE latency, the T4/L4 shaping autotune, and shaping of live `bwrap` exec output.
 
+## Part 4 delivered scope (on main, CPU-verified)
+
+### Compatibility
+
+- `run_episode(..., context=None)` is byte-for-byte the old path. The Steadyhand goldens replay, and their pinned hashes in `tests/test_steadyhand_context.py` pass.
+- Parts 1–3 sessions (no compaction engine) behave as before. `ModelSeam` asks a session for a compaction only if it defines `prepare_compaction`, and `PrefixStableSession.prepare_compaction` returns `None` without an engine, so no `compaction` event, field, or message appears. `ContextConfig.as_dict()` adds `compaction` only when it is set, so part 1–3 configuration hashes and episode ids are unchanged. `RenderedContext` gained `epoch_start_seq` (default 0, which is what `context_render` always wrote) and `error_code` (default `None`).
+- `JOURNAL_VERSION` stays 1: `compaction` is a new optional event. `tidemark.__version__` stays 0.1.0. Toolsmith's request and response formats are unchanged; response-schema grammars now share the optional `grammar_cache`.
+
+### The compaction path
+
+At a safe boundary (the loop's next agent render; every call of the previous turn answered and journaled; never the paraphrase), `ModelSeam.call` asks the session. `PrefixStableSession.prepare_compaction(CompactionCall)`:
+
+1. appends the new history to a *tentative* state and assembles it exactly (the render reuses this assembly when nothing happens);
+2. decides the trigger: `hard` (the exact prompt is over `slot_context - max_tokens - safety_margin`), `soft` (over the soft limit or the recent cap, at most once every `min_steps_between_attempts` steps), or `scheduled` (`force_at_steps`, benchmarks and the corpus). Nothing due: return `None`, nothing journaled;
+3. selects the range: whole turns before the newest `keep_recent_turns` (a call is never split from its results; every compacted message must be journaled). `source_start_seq` is the previous `compacted_through_seq + 1` (0 first); `compacted_through_seq` is the first kept message's seq − 1 (or the last record when nothing is kept);
+4. runs `CompactionEngine.compact` (nothing in the session changes): source bundle → compactor (live or recorded) → bounded, redacted candidate written as a blob artifact (`application/json`, the episode's namespace; replay and a verifying resume call `verify_put` instead) → `parse_candidate` (closed schema) → `SourceChecker` → goal check → deterministic fit → event fields;
+5. returns `PreparedCompaction(event, commit, transitions_before, transitions_after)`.
+
+The seam then journals the `context_transition(append)` (if history was appended), then `compaction` (**the commit point**: written and fsynced), then calls `commit(seq)`, then journals `context_transition(epoch)`, then renders. A committed epoch replaces segment 2, increments the epoch, keeps only recent messages after `compacted_through_seq`, and rebuilds the tail; the next `context_render` has `epoch_start_seq` = the compaction seq and lint `expected_epoch` (cause `epoch_transition`, first changed segment `summary`). A failed attempt commits nothing but the appended history: same epoch, same summary, `compaction_pending` stays on below the hard limit. At the hard limit a failed attempt makes the render exhausted with `error_code` `compaction_failed` (or `compaction_budget_exhausted`), so the episode aborts with that code and no over-limit request is sent. In replay or resume the journal compares the produced event with the recording before `commit` runs.
+
+- **Compactor** (`ToolsmithCompactor`): one `ToolsmithService.chat` per attempt with `tools=[]`, `tool_choice=None`, `response_format={"type": "json_schema", "json_schema": {"name": "tidemark_summary_v1", "schema": SUMMARY_SCHEMA, "strict": true}}`, `enable_thinking=false`, and the configured `max_tokens`, `temperature`, and `seed`, under a `compactor` slot lease (priority 0 for a hard trigger) with `id_slot`. Failures: `completion_truncated` → `candidate_truncated`; a model-output error after Toolsmith's bounded repair → `candidate_invalid` (raw text kept as the artifact); a backend error or timeout → `compactor_unavailable`. It never runs a tool, writes memory, approves anything, or changes the episode.
+- **Bundle** (`build_source_bundle`): the charter (ref `<episode>:0`), the previous accepted summary, the evidence events in `[source_start_seq, compacted_through_seq]` as the agent saw them (shaped tool messages, not raw blobs; each clipped to `max_event_chars`, all to `max_source_chars`), and the restorable handles with their `observation_shaped` refs. Prompt: `COMPACTOR_SYSTEM` (`tidemark-compactor-v1`); Toolsmith appends the schema instruction.
+- **Judge** (`ToolsmithJudge`): one `{"support": "yes"|"no"}` structured request per unsettled entry (closed schema, `tidemark-judge-v1`, thinking off, fixed seed, 16 tokens) with only that entry and bounded excerpts of its cited events, under a `judge` slot lease. `no`, malformed output, truncation, a timeout, or an unavailable backend rejects the entry; never retried. No reasoning is requested or stored.
+- **Fitting**: retained entries are ordered goal → user constraints (state citing the charter, open questions) → state → failed attempts → decisions → handles → plans, newest evidence first within a tier; the largest prefix whose exact render keeps segment 2 within `min(summary_token_cap, segment_caps.summary)` **and** the whole post-compaction prompt within the hard limit is kept (binary search). Dropped entries get `budget_dropped`/`summary_budget`. If even the goal alone does not fit: `compaction_budget_exhausted`. No supported goal: `no_supported_goal`. Never naive truncation.
+- **Epoch id**: `epoch-` + the first 24 hex digits of `canonical_hash({previous_epoch, summary, compacted_through_seq, config})`.
+
+### Source checks (`tidemark.source_check`)
+
+- **Refs**: `<episode_id>:<seq>` (episode ids never contain `:`). Valid only when the episode matches, the seq exists, is ≤ `compacted_through_seq`, is an evidence event (`episode_started`, `model_turn`, `tool_result`, `observation`, `observation_shaped`, the security and recovery events, or a committed lineage `compaction`; never `budget_checked`, `context_render`, `context_transition`, `backend_timings`, `injected_fault`, `episode_finished`), is not redacted, and is authorized: the charter (seq 0), the raw range, a ref carried by the current accepted summary, or a committed compaction of this lineage. One bad ref drops the entry; nothing is repaired.
+- **Structural reasons**: `uncited`, `malformed_ref`, `duplicate_ref`, `wrong_episode`, `unknown_ref`, `ref_outside_range`, `non_evidence_ref`, `not_in_lineage`, `redacted_ref`, `too_many_entries`, `text_too_long`, `too_many_refs`, `goal_not_in_charter`, `unknown_handle`, `handle_outside_catalog`, `invalid_range`, `range_outside_object`, `duplicate_entry` (the first copy stays), `contradictory_key` (a state key with two values: none stays), `rejected_in_lineage` (an entry rejected in any earlier attempt, re-emitted citing a compaction), `plan_promoted_to_fact` (a lineage plan restated as a factual field, citing a compaction).
+- **Lineage expansion**: citing a compaction expands to the *raw* evidence seqs of its accepted factual entries (recursively; open items contribute nothing). Summary text is never evidence.
+- **Lexical**: critical literals are classified once (blob handles, URLs, quotes, test ids, paths with `:line:col`, dates and timestamp prefixes, hex digests, error codes, identifiers and snake_case names, amounts with symbols or currency codes, numbers that are not part of a decimal, durations, or id, and a closed status vocabulary). Every literal must be in the cited evidence (`missing_literal`), and all but quotes must co-occur in one *unit* (a JSON object with its ancestors' scalars, a line, a sentence, a scalar list) with matching negation. A status absent beside the same subject while another status is there: `relation_conflict`. A negated status is checked for its negation (`negation_mismatch` when the evidence asserts it). A state entry's key labels the subject: its literals are required but its words do not count toward overlap. Zero overlap of the claim's content words: `low_overlap`. All literals present but never together, a negated claim, or a paraphrase with some overlap and no literals: unsettled (`relation_unconfirmed`, `negated_claim`, `no_critical_literals`) → the judge in `full` mode, `judge_disabled` (rejected) in `lexical` mode. A handle's claim is its description; the handle itself must appear in a cited event.
+- **Verdicts** (`entry_results[].verdict`): `supported`, `unchecked` (structural mode), `unsupported`, `uncited`, `invalid_ref`, `judge_unavailable`, `contradictory`, `over_limit`, `duplicate`, `budget_dropped`. Only `supported`/`unchecked` are retained.
+- **Modes**: `full` (judge configured), `lexical` (no judge), `structural` (the part 7 `compact_unchecked` ablation: valid refs only, entries `unchecked`).
+
+### Journal: `compaction`
+
+Fields: `step, outcome, failure, trigger, epoch_before, epoch_after, epoch_id, previous_epoch_id, parent_compaction_seq, source_start_seq, compacted_through_seq, compactor_prompt_version, summary_schema_version, check_mode, request_sha256, candidate_sha256, candidate_artifact_handle, candidate_bytes, accepted_summary, accepted_sha256, entry_results, unsupported_before, unsupported_after, dropped_entry_counts, judge_metrics, usage, timings, context_config_sha256, state_sha256`.
+
+- Additions to the plan's list (all bounded): `outcome`/`failure` (failed attempts are journaled too, so replay serves them), `epoch_id`/`previous_epoch_id`, `check_mode`, `request_sha256` (the compactor request; replay refuses a different one), `candidate_bytes`; each `entry_results` item is `{entry_path, entry_key, verdict, reason, src, matched_literals, missing_literals, judge}` (`entry_key` hashes the normalized content so lineage can refuse a re-emitted rejection; `judge` is `null` or `{answer, status, prompt_tokens, completion_tokens}`, so replay serves the recorded answer).
+- Value checks on write and read (`steadyhand.journal.check_compaction_values`): enums, a committed record advances the epoch by one with a derived id and a summary with a goal (≤ 64 KiB), a failed one names a known failure and has neither, artifact handle/bytes/hash consistency, ≤ 64 entry results with ≤ 16 strings of ≤ 200 characters per list, `usage.purpose == "compaction"`. Only `timings` is volatile.
+- `unsupported_before` counts entries without verified support (`unsupported`, `uncited`, `invalid_ref`, `judge_unavailable`, `contradictory`); `unsupported_after` counts retained `unchecked` entries (0 in `full`/`lexical`).
+
+### Replay and resume (`tidemark.replay`)
+
+- `PrefixStableSession.check_journal(records)` (called by `replay_episode` and by `run_claimed_episode` before resuming) verifies referenced blobs (part 3), then reads every recorded candidate artifact read-only and hash-verified (`recorded_attempts`) and loads them into the engine: a finished journal is a replay (every compaction must come from the recording; one more is `ReplayMismatch` "the journal does not have"), an unfinished one is a resume (recorded compactions first, then the live compactor). A missing or edited artifact stops replay before anything runs.
+- `RecordedCompactor` serves a recorded attempt after checking `request_sha256`; `RecordedJudge` serves recorded answers by entry path (a question the recording never asked is a mismatch, never "unavailable"). This stream is separate from `ReplayClient`'s agent turns.
+- `replay_source_checks(path, config, store, serial=True|False)` re-runs the checker over every recorded compaction without re-running the episode; serial and fanned-out results are identical.
+- `tidemark.eval.compaction.recorded_session(context_config, store)` rebuilds a replay session from a recorded corpus configuration (used by the golden fixture test).
+
+### Throughput
+
+- `SlotPool.acquire(..., priority=)`: waiters are served by priority then arrival; a hard-trigger compaction leases with priority 0. Compactor and judge leases may use the calling episode's own pinned slot in `shared` mode (otherwise all-pinned slots deadlock when every episode compacts); an unpinned free slot is preferred. With `compactor_slots > 0` the compactor uses only those and judges prefer them. Only agent leases count as migrations. `snapshot()` adds `slots_busy_compactor`, `slots_busy_judge`, `compaction_waiting`; `stats()` adds `compactor_slots` and `kind_leases`.
+- `ModelCallPool(workers, queue_bound)`: bounded threads for judge fan-out (submit blocks past the bound), results read back per episode in candidate order, records hold owner/purpose/key/timings only. `cpu_submit` (the scheduler's `submit_cpu`) runs `lexical_task` on the shared CPU pool (picklable; exercised through the spawn pool by the notebook smoke test).
+- `CachingCompactor`/`CandidateCache`: only for the declared `support_check` ablation (refuses anything else); episode-independent keys, refs rewritten to the new episode, `usage.origin = "cache"`.
+- Compactor policy: `compactor_policy_candidates(total_slots)` gives `shared` (all slots) and, with two or more slots, `dedicated` (one compactor slot out of the total); `autotune_compactor_policy` freezes the fastest correct (replay-clean, no infrastructure outcome) candidate by tasks per minute, ties keeping `shared`. The selected policy is written to Drive and reused.
+
+### Configuration and versions
+
+- `CompactionConfig` (`ContextConfig.compaction`, an identity field; `ContextConfig.overflow="compact"` requires it): `artifact_namespace`, `catalog_id`, `check_mode` (default `full`), `judge` (`JudgeConfig`: `tidemark-judge-v1`, seed 0, temperature 0, 16 tokens, 1,200-character excerpts), `model`, `seed` 0, `temperature` 0, `max_tokens` 1024, `prompt_version` `tidemark-compactor-v1`, `schema_version` 1 (plus `schema_sha256`), `limits` (`SummaryLimits`: 16 state, 8 decisions/failed attempts/open items/handles, 4 refs per entry, 400 characters, 800 for the goal, 120 for a key), `keep_recent_turns` 1, `summary_token_cap` 1536, `min_steps_between_attempts` 2, `force_at_steps` (), `max_event_chars` 2400, `max_source_chars` 48000, `min_overlap` 0.5. Scheduling (slot policy, judge workers) is not identity: it never changes a result.
+- `SUMMARY_SCHEMA_VERSION = 1`, schema sha256 `9d935f06793f2bef6a91f096c17417fe9a7ec0d24e45a6c799d1e606327931d8`. Compactor system prompt sha256 `b8b10601fabaaaec5f725d78d8c5b5ca1e5b783ee44879ff539e8160f3515c04`; judge system prompt sha256 `01772be46f9c424663245ad649aaad354d4ff2bf525c1a362eca7f9c119a3a7e`, judge schema hash `385d306f821fa6af0b87cc02dbe4dc5f4797238cba480a18b1483bd8297937d0`.
+- Abort codes: `compaction_failed`, `compaction_budget_exhausted` (`tidemark.eval.baseline.COMPACTION_ABORTS`), scored as outcome `compaction_failed` (out of the task-success denominator, never an infrastructure rerun).
+
+### Labeled corpus (`evaluation/data/tidemark_compaction_v1.jsonl`)
+
+- 21 cases, 93 hand-labeled entries (69 supported, 24 unsupported). Each case runs a scripted agent through the real loop (mock-store tools plus an `inspect` tool returning case payloads) with shaping and a compaction engine whose `ScriptedCompactor` serves the case's fixed candidate at the scheduled step; refs are placeholders resolved at compaction time (`@charter`, `@t1`, `@t1.r0`, `@t1.s0`, `@c0`, `@budget0`, `@other`, `@future`, `@handle:t1.r0`). Labels give `supported` and the exact supporting refs; expectations give the outcome and each entry's lexical-mode reason. Cases: supported state, decisions, goal, quoted constraint, and handles; an uncited invention; a wrong-event and an other-episode citation; non-evidence, malformed, and missing-seq refs; a status swap with high overlap; wrong path, test id, error code, and count; a dropped negation; a judge-needing paraphrase and a lexical false rejection (a derived count); a forged handle and an out-of-object range; two epochs with a carried entry, a laundering attempt, and a plan restated as a decision; an oversized summary and an unfittable one; an unavailable and a timing-out judge; truncation, an unavailable compactor, and a schema-invalid candidate; crashes immediately before and after the commit; an out-of-range kept turn, a duplicate, and contradictory keys; structural limits; an ungrounded goal.
+- `corpus_sha256` (canonical) `2446da92112f20ad06b2da7c259b45b93e660bf2ce9b346abc91bff007d49458`; file sha256 `f85f119554d696ffd81827292fe20930f5f18387064d2c4cdd177fb193d060be`. The JSONL is the source of truth (no builder module).
+- CPU gate result (fake tokenizer, ChatML test template; the scripted judge is plumbing, not a judge measurement):
+
+  | Mode | Unsupported before → after | False accepts | False rejects | Budget drops / duplicates | Replay |
+  |---|---|---|---|---|---|
+  | `lexical` | 24 → 0 | 0 | 8 / 69 (11.6%) | 3 / 1 | clean |
+  | `full` (scripted judge) | 24 → 0 | 0 | 5 / 69 (7.2%) | 3 / 1 | clean |
+  | `structural` (unchecked ablation) | 24 → 11 | 11 / 24 (45.8%) | 2 / 69 | 3 / 1 | clean |
+
+  Failures counted apart from unsupported entries: `candidate_invalid` 1, `candidate_truncated` 1, `compactor_unavailable` 1, `compaction_budget_exhausted` 1, `no_supported_goal` 1. The false rejects are intended, measured strictness. In both modes: a derived count the evidence never states, an entry with one valid and one other-episode ref, and one side of a contradictory key. In `lexical` mode, also the five entries that need the judge (`judge_disabled`); in `full` mode, the two the scripted judge answers `unavailable` and `timeout`.
+- Golden: `tests/fixtures/tidemark_compaction/golden_supported_core/` (journal, manifest, blob catalog and the candidate artifact) replays from its recorded configuration with recorded judge answers. Regenerating it is a deliberate change.
+
+### Paths
+
+| Path | What changed |
+|---|---|
+| `src/tidemark/summary_schema.py` (new) | `SUMMARY_SCHEMA` (v1), `response_format`, `parse_candidate`, `SummaryLimits`, `SummaryEntry` (paths, claims, content keys), `build_summary`, `summary_sha256` |
+| `src/tidemark/epochs.py` (new) | `derive_epoch_id`, `Epoch`, `Lineage` (from records: carried refs, expansion, rejected keys, plan keys), `turn_groups`, `select_range`, `CompactionRange` |
+| `src/tidemark/source_check.py` (new) | Refs, evidence units, critical literals, `lexical_check`, judge types and metrics, excerpts, `SourceChecker`, `SourceContext`, `EntryResult`, `catalog_handles` |
+| `src/tidemark/compaction.py` (new) | `CompactionConfig`, `JudgeConfig`, `SourceBundle`, prompts, `ToolsmithCompactor`, `ToolsmithJudge`, `CandidateCache`/`CachingCompactor`, `ModelCallPool`, `CompactionEngine`, `compaction_costs` |
+| `src/tidemark/replay.py` (new) | `RecordedCompactor`, `RecordedJudge`, `read_candidate`, `recorded_attempts`, `verify_artifacts`, `replay_source_checks` |
+| `src/tidemark/eval/compaction.py` (new) | Corpus loading/validation, placeholders, `ScriptedCompactor`, `ScriptedJudge`, `CorpusAgent`, `corpus_registry`, `run_case` (crash simulation and resume), scoring, `compaction_gate`, `ExtractiveCompactor` (model-free control), `recorded_session`, compactor policy autotune, `compaction_report` |
+| `src/tidemark/assembler.py` | `PrefixStableSession(compaction=)`, `_assemble` (shared by render and compaction), `prepare_compaction`, `check_journal` loads recorded compactions, `epoch_start_seq`/`error_code` on renders |
+| `src/tidemark/types.py` | `OVERFLOW_POLICIES = ("exhaust", "compact")`, optional `ContextConfig.compaction` |
+| `src/tidemark/scheduler.py` | Lease priorities, own-pinned-slot use for compactor/judge leases, kind counts in snapshots and stats |
+| `src/tidemark/eval/baseline.py` | `COMPACTION_ABORTS`, outcome `compaction_failed`, `EvidenceProbe.prepare_compaction` |
+| `src/steadyhand/context.py` | `CompactionCall`, `PreparedCompaction`, `ModelSeam._compact` at the safe boundary, `RenderedContext.epoch_start_seq`/`error_code` |
+| `src/steadyhand/journal.py` | `compaction` event, `check_compaction_values`, fsync at the commit point |
+| `src/steadyhand/loop.py` | An exhausted render's `error_code` becomes the abort code |
+| `src/toolsmith/api.py` | Response-schema grammars use the optional grammar cache |
+| `evaluation/data/tidemark_compaction_v1.jsonl` (new) | The labeled corpus |
+| `notebooks/04_tidemark.ipynb` | `tidemark-compaction-gate` (CPU, after `tidemark-observation-gate`), `tidemark-compaction-smoke` (live, after `tidemark-observation-benchmark`); intro and runtime notes |
+| Tests (new) | `tests/test_tidemark_{compaction,source_check,epochs,compaction_replay}.py`, `tests/fixtures/tidemark_compaction/{lexical_cases.json,golden_supported_core/}` |
+| Tests (changed) | `tests/test_notebook_04.py` (new cells; the gate executes; the smoke runs end to end on CPU fakes, including a resume from Drive), `tests/test_tidemark_scheduler.py` (snapshot keys) |
+| `README.md` | Part 4 description and status |
+
+### Part 4 verification evidence (CPU only)
+
+Commands run on the committed implementation tree (WSL2, Python 3.13.16, `.venv`):
+
+```bash
+.venv/bin/python -m pytest tests/test_tidemark_compaction.py tests/test_tidemark_source_check.py \
+  tests/test_tidemark_epochs.py tests/test_tidemark_compaction_replay.py \
+  tests/test_steadyhand_replay.py tests/test_api.py
+# 177 passed
+.venv/bin/python -m pytest
+# 2178 passed, 54 skipped, 1 failed: the pre-existing tests/test_notebook_01.py::test_notebook_has_no_destructive_sync_or_stale_error_outputs
+.venv/bin/python -m compileall -q src tests                    # ok
+git diff --check                                               # ok (new files checked for trailing whitespace and final newlines;
+                                                               #     the golden blob object keeps its exact hashed bytes)
+.venv/bin/python -m tidemark.eval.observation_corpus --check   # corpus matches the builder
+```
+
+- On the starting tree (`7b4c748`) the full suite had 2,056 passed, 54 skipped, and 1 failed: the same pre-existing notebook 01 test (see *Known issues*).
+- The new tests (CPU, fake-backed) cover:
+  - the closed schema (every object closed, required before optional, compiles for both protocols) and candidate rejection (extra or missing fields, free-form objects, bad enums, NaN);
+  - configuration identity (overflow `compact` ⇔ compaction config; part 1–3 hashes unchanged);
+  - the Toolsmith compactor and judge against a real `ToolsmithService` with a fake llama client (no tools, thinking off, strict schema grammar sent, seed and limits, `id_slot` from a `compactor`/`judge` lease, the summary grammar compiled once per cache, truncation, backend errors, invalid output after repair, every judge failure kind);
+  - 24 lexical fixtures (`tests/fixtures/tidemark_compaction/lexical_cases.json`) and every structural reason code, handle checks, duplicates, contradictory keys, judge outcomes, and verdict order independent of fan-out and CPU-pool order;
+  - lineage, epoch ids, turn groups and range selection; inside episodes, one committed event then the epoch transition then an `expected_epoch` render, segment 3 reset exactly at the recorded range, carried refs kept, laundering and plan promotion refused;
+  - a failed candidate leaving every request message byte-identical to a run without compaction; soft-limit retry spacing; a failed hard-limit compaction ending with `compaction_failed` before any over-limit request; a hard-limit compaction that fits the summary under the hard limit and continues; `compaction_budget_exhausted`; separate compaction costs;
+  - the CPU gate; every accepted summary parsing with valid refs;
+  - throughput: a hard compaction served before earlier waiters; no deadlock when every slot is pinned; dedicated slots; eight corpus episodes run concurrently on T4 (2 slots) and L4 (4 slots) budgets, shared and dedicated, with slow judges, every slot in use, bounded call queues, and journals identical to serial execution; candidate reuse only under the declared support ablation;
+  - replay with no model, no socket, and no file change; editing a summary, verdict, literal list, range, epoch id, or count fails at its event and field; volatile timings; a missing or edited artifact refused before anything runs; separate recorded streams; crashes immediately before and after the commit resuming to exactly one epoch (recorded compactions served before any live call); serial and concurrent source-check replay equal; the golden journal replaying from its recorded configuration; 19 malformed `compaction` records refused on read and on write.
+- Notebook cells exercised by tests:
+  - `tidemark-compaction-gate` executes for real.
+  - `tidemark-compaction-smoke` executes end to end with fake model clients (a model-free extractive compactor, a yes-judge, the scripted agent): the real loop, sessions, shaper, blob store, compaction engine, scheduler (the spawn CPU pool runs the lexical checks), policy autotune over both candidates, scored run, replays, and Drive mirror. A second run after deleting the local folder restores from the "Drive" copy, reruns nothing, and reuses the frozen policy.
+  - Only the model, the real tokenizer, and the GPU are missing there.
+
+**Not exercised anywhere:** a real compactor or judge (the live smoke is the first), real-tokenizer summary budgets, real llama.cpp grammar decoding of the summary schema, the T4/L4 shared-versus-dedicated autotune, Drive FUSE latency for candidate artifacts, and compaction on real `bwrap` exec output.
+
 ## Part 1 verification evidence (CPU only)
 
 Commands run on the final tree (WSL2, Python 3.13.16, `.venv`):
@@ -216,11 +354,13 @@ git diff --check                              # ok (new untracked files also che
 
 ## Live/runtime state
 
-None. No llama-server, background job, Drive mount, run id, manifest, journal, resource sample, blob store, or report from parts 1–3 exists. Model/GGUF/tokenizer/llama.cpp revisions, capacity and scheduler hashes, shaping profiles, catalog ids, and run ids will be produced by the notebook. Expected identities: Qwen3-8B Q4_K_M from `Qwen/Qwen3-8B-GGUF` on llama.cpp `b5401` (the shared Steadyhand provisioning cell with `STEADYHAND_PHASE=qwen3/wide`).
+None. No llama-server, background job, Drive mount, run id, manifest, journal, resource sample, blob store, candidate artifact, or report from parts 1–4 exists. Model/GGUF/tokenizer/llama.cpp revisions, capacity and scheduler hashes, shaping profiles, catalog ids, and run ids will be produced by the notebook. Expected identities: Qwen3-8B Q4_K_M from `Qwen/Qwen3-8B-GGUF` on llama.cpp `b5401` (the shared Steadyhand provisioning cell with `STEADYHAND_PHASE=qwen3/wide`).
 
-Every T4 and L4 cell (parts 1–3) is **untested**.
+Every T4 and L4 cell (parts 1–4) is **untested**.
 
 Expected live behavior to check, not a result: the seed set's mock-store observations are small (about 300 characters each), so on the required 16K path even a 40-step forced prefix should fit (roughly 7K tokens), with no truncation steps and no shaping. The corpus payloads are 5K–143K fake tokens raw, and the real tokenizer will count differently, so inline labels near a budget edge could become restorable-only or fail under the live gate. The live cell reports that rather than hiding it.
+
+Part 4, expected but not a result: with the default `TIDEMARK_COMPACTION_SOFT_LIMIT` of 3,500 real tokens, the frozen tools and charter leave roughly 1,500 tokens of history, so the N = 20 and N = 40 seed tasks should compact several times each (soft trigger, `keep_recent_turns` 2). The planted fact sits in the opening exchange (journal seq 0), so whether it survives depends on the compactor citing it; `evidence_available` reports that per task. A real model may emit refs the checker rejects (wrong seq, paraphrased literals), which shows up as rejected entries and possibly `no_supported_goal` failures; the cell prints them rather than hiding them. The first render after each epoch should re-prefill from the pinned segment on the episode's slot (`next_prefill_evaluated`), more on a shared slot the compactor just used.
 
 ## Durable artifacts (once the user runs the notebook)
 
@@ -231,6 +371,8 @@ local active state: /content/tidemark/
   report/<shape>/                     steps.csv, prefill_by_step.svg, summary.json, report.md
   observations/<obs_run_id>/          blobs/ (_catalog/catalog.jsonl + <namespace>/<aa>/<sha256>), journals/,
                                       tune/w<workers>-m<MiB>/ (unscored autotune runs), gate-blobs/, observations-summary.json
+  compaction/<cmp_run_id>/            blobs/ (one namespace per episode: <label>.<task_id>), corpus/full/<case>/ (live-judge corpus),
+                                      tune/<shared|dedicated>/ (unscored policy runs), runs/scored/, compaction-summary.json
 durable records: MyDrive/toolsmith/records/<gpu>/tidemark/
   cpu-gate.json
   capacity/<shape>-<plan sha>.json, capacity/plans.json (CapacityCache)
@@ -243,13 +385,31 @@ durable records: MyDrive/toolsmith/records/<gpu>/tidemark/
   observation-gate.json               part 3 CPU corpus gate (fake tokenizer)
   observations/<obs_run_id>/          observation-gate-real-tokenizer.json, shaping-profile.json (frozen profile + measurements),
                                       observations-summary.json, journals/, blobs/ (BlobMirror: objects + catalog snapshot)
+  compaction-gate.json                part 4 CPU labeled-corpus gate (lexical, scripted-judge, structural-only)
+  compaction/<cmp_run_id>/            compaction-corpus-live-judge.json, compactor-slot-policy.json (frozen policy + measurements),
+                                      compaction-summary.json, runs/scored/ (spec, scores, journals), blobs/ (observations and
+                                      candidate artifacts, BlobMirror)
 ```
 
 Default `obs_run_id`: `observations-v1-<t4|l4>-<shape>` (override with `TIDEMARK_OBSERVATION_RUN_ID`). Resume: rerun the notebook from the top. If the local blob catalog is missing and Drive has one, the benchmark cell restores the blob store (every object verified) and the journals first. It reuses the frozen `shaping-profile.json` instead of retuning, completed episodes are skipped, and an interrupted episode resumes from its journal after its referenced blobs are verified. A missing or corrupt blob stops the resume with `ReplayMismatch` before any model call. Keep the whole `observations/<obs_run_id>/` folder (journals and blobs together); journals without their catalog cannot be replayed. Never delete blobs because an episode finished or Drive is behind; use `python -m tidemark.blobs gc` only after scanning the journals, and only with `--delete` deliberately.
 
+Default `cmp_run_id`: `compaction-v1-<t4|l4>-<shape>` (override with `TIDEMARK_COMPACTION_RUN_ID`). Resume works like the observation benchmark: if the local catalog is missing and Drive has one, the cell restores the blob store (every object verified) and `runs/` first, reuses the frozen `compactor-slot-policy.json`, skips scored tasks, and resumes an interrupted episode from its journal after verifying its blobs and candidate artifacts; recorded compactions are replayed before any live compactor call. Keep the whole `compaction/<cmp_run_id>/` folder: a journal without its candidate artifacts cannot be replayed. The live-judge corpus reruns on every resume (it is small and writes only under `corpus/`).
+
 The baseline and prefix runs resume as before (`baseline-v1-<t4|l4>-wide`, override `TIDEMARK_BASELINE_RUN_ID`; a changed spec is refused with `BaselineMismatch`).
 
 ## Known issues and boundaries
+
+- **Part 4 boundaries:**
+  - The lexical checker is deliberately conservative: derived counts, paraphrases, and claims whose literals sit in different evidence units go to the judge (or are rejected without one). Its false rejects are measured on the corpus (11.6% in `lexical` mode), not tuned away. One bad ref drops an otherwise supported entry, and a state key with two values drops both.
+  - The judge is a second filter, not proof: the CPU gate's `full` mode uses a scripted judge (plumbing only). Judge false accepts and rejects exist only once the live smoke runs the corpus with the real model (`compaction-corpus-live-judge.json`).
+  - The corpus runs with the CPU fake tokenizer and the ChatML test template even in the live smoke (only the judge is live), so its summary budgets and verdicts are reproducible; real-token budgets are exercised only by the seed-task episodes.
+  - Compaction tokens are recorded per event (`usage`, `judge_metrics`) and summed by `compaction_costs`; they do not count toward the controller's agent token budgets.
+  - `compaction` adds fields to the plan's list (`outcome`, `failure`, `epoch_id`, `previous_epoch_id`, `check_mode`, `request_sha256`, `candidate_bytes`, and `entry_key`, `matched_literals`, `judge` per entry result) so failed attempts and judge answers replay.
+  - The `scheduled` trigger (`force_at_steps`) exists for the labeled corpus and benchmarks; scored runs use the soft and hard thresholds only. The cache-aware trigger remains a part 8 stretch.
+  - `ExtractiveCompactor` is a model-free CPU control used in tests and wiring checks, not a summarizer.
+  - Candidate artifacts live in the episode's blob namespace; `python -m tidemark.blobs gc` treats them as cataloged objects (never deleted).
+  - The live compactor runs one Toolsmith request per attempt with its bounded repair; a repaired-but-still-invalid output becomes `candidate_invalid`, and the raw text is kept as the artifact for audit.
+- **Pre-existing, not caused by Tidemark:** `tests/test_notebook_01.py::test_notebook_has_no_destructive_sync_or_stale_error_outputs` fails on the starting tree (`7b4c748`): that commit saved error outputs into `notebooks/01_toolsmith.ipynb`, which the test forbids. Part 4 does not touch notebook 01; the user owns that fix.
 
 - **Part 3 boundaries:**
   - CPU token counts use the regex fake tokenizer. Real-token reduction and real-token inline survival come only from the live `observation_gate(tokenizer=TIDEMARK_TOKENIZER)` in the benchmark cell.
@@ -267,7 +427,7 @@ The baseline and prefix runs resume as before (`baseline-v1-<t4|l4>-wide`, overr
   - Prefetch uses the scheduler's prefetch thread, not the process pool, because rendered prefixes live in an in-process cache.
   - For Qwen3.5, re-serialized old arguments decode to an identical prompt. PrefixLint still reports the rewrite as a `violation`: old messages are immutable.
   - The live warm-reuse figure needs `cache_semantics.confirmed`. Without it, reuse is null and the smoke reports zero warm steps.
-- **GPU review pending (user-owned):** no T4 or L4 run of parts 1, 2, or 3 has happened, so no live cache, latency, utilization, parity, or task-success result exists or is claimed. The user runs and reviews these separately; any fix they request is a separate task with its own tests and commits. It does not gate part 3 or part 4.
+- **GPU review pending (user-owned):** no T4 or L4 run of parts 1, 2, 3, or 4 has happened, so no live cache, latency, utilization, parity, or task-success result exists or is claimed. The user runs and reviews these separately; any fix they request is a separate task with its own tests and commits. It does not gate part 4 or part 5.
 - **Pre-existing, not caused by Tidemark:** the golden manifests' episode ids (`ep_8393620aa57df809`, `ep_b345550151d9160c`, `ep_07922e66f89c0aa9`) predate Steadyhand part 6, which added `recovery_policy` and `system_prompt_variant` to the identity hash. Unchanged base code already derives `ep_268aa8ce0b358631`, `ep_b4a01a2f9f338bd8`, and `ep_7499cf1f6182975d` for the same scenarios (checked in a clean worktree of the base commit). Replay never compares ids, so the goldens still replay. The test pins both sets of ids; regenerating the goldens is a separate, deliberate decision.
 - The part 1 autotune varies only the scheduler's episode-worker count on the smoke workload (no server restart). Affinity stays `pinned` because the baseline measures cache reuse. KV/flash is decided by the fit ladder, and batch, thread, and compactor-slot grids are implemented and CPU-tested (`capacity_candidates`, `autotune`) but not run in the notebook.
 - Forced-prefix live steps send the real request (real prefill and cache counts) and then substitute the scripted calls. Their completion tokens and decode time are those of the discarded generation, and the slot cache holds the model's own output rather than the scripted turn. Rows are labeled `forced` and `model`.
@@ -283,7 +443,7 @@ Runtime: a fresh Colab **T4**, then a fresh **L4** (records stay in separate per
 Run `notebooks/04_tidemark.ipynb` top to bottom. The `drive-and-secrets` cell pulls `main`. Cell order:
 
 1. `environment`, `drive-and-secrets`, `install-project`, `hardware` (shared setup);
-2. `tidemark-cpu-gate` (golden replays and seed-set validation), `tidemark-prefix-gate` (planted PrefixLint suite on CPU), then `tidemark-observation-gate` (corpus check against its builder, then must-keep scoring, determinism, read-only re-verification, and range round trips on CPU);
+2. `tidemark-cpu-gate` (golden replays and seed-set validation), `tidemark-prefix-gate` (planted PrefixLint suite on CPU), `tidemark-observation-gate` (corpus check against its builder, then must-keep scoring, determinism, read-only re-verification, and range round trips on CPU), then `tidemark-compaction-gate` (the labeled compaction corpus in lexical, scripted-judge, and structural-only modes, read-only replays, crash resumes; about a minute);
 3. `tidemark-settings`, `steadyhand-runtime` (provisioning in the background);
 4. `tidemark-capacity-probe`: envelope, capacity decisions, fitted server, scheduler, resource sampler;
 5. `tidemark-tokenizer-probe`: parity against `/tokenize` (stops the notebook on a mismatch) and the repeated-prompt cache probe;
@@ -291,7 +451,8 @@ Run `notebooks/04_tidemark.ipynb` top to bottom. The `drive-and-secrets` cell pu
 7. `tidemark-baseline` and `tidemark-baseline-report`: the naive baseline on all 12 seed tasks, then `steps.csv`, `prefill_by_step.svg`, `summary.json`, `report.md`;
 8. `tidemark-prefix-smoke`: part 2 live checks and the prefix-stable run;
 9. `tidemark-observation-benchmark`: part 3. It re-scores the corpus with the real tokenizer, autotunes the shaping pool on every fourth entry (unscored; a profile counts only if its journals replay), then runs all 42 entries as episodes with the frozen profile. It replays every journal on CPU with a read-only store and drains the Drive mirror;
-10. `cleanup`: stops the server, drains background copies, flushes Drive.
+10. `tidemark-compaction-smoke`: part 4. It runs the labeled corpus with the real local judge (fixed candidates), autotunes shared versus dedicated compactor slots on two N = 20 tasks (unscored; a policy counts only if its journals replay with recorded compactions), freezes the policy on Drive, runs the six N ≥ 20 seed tasks with prefix-stable context, shaping, and cited compaction (real constrained compactor and judge), prints every compaction's rejected entries and the next step's measured re-prefill, replays every journal on CPU (recorded compactions, read-only store, serial source-check replay), and drains the Drive mirror;
+11. `cleanup`: stops the server, drains background copies, flushes Drive.
 
 Optional settings (environment variables, set before `tidemark-settings`):
 - `STEADYHAND_PHASE=qwen3/tall` for the 32K shape;
@@ -300,8 +461,11 @@ Optional settings (environment variables, set before `tidemark-settings`):
 - `TIDEMARK_AFFINITY` (`pinned`);
 - `TIDEMARK_BASELINE_RUN_ID`;
 - `TIDEMARK_OBSERVATION_RUN_ID`;
-- `TIDEMARK_AUTOTUNE` (`1`; `0` takes the first shaping candidate for the observation benchmark too);
-- `TIDEMARK_SMOKE_MAX_N` (10).
+- `TIDEMARK_AUTOTUNE` (`1`; `0` takes the first shaping candidate for the observation benchmark and the shared compactor policy for the compaction smoke too);
+- `TIDEMARK_SMOKE_MAX_N` (10);
+- `TIDEMARK_COMPACTION_RUN_ID`;
+- `TIDEMARK_COMPACTION_SOFT_LIMIT` (3500 real tokens; where compaction becomes pending);
+- `TIDEMARK_COMPACTION_MAX_TOKENS` (1024; the compactor's completion limit).
 
 After a disconnect, run everything again from the top. Completed units are skipped, and an interrupted episode resumes from its journal.
 
@@ -328,36 +492,44 @@ Review checklist (not a gate on the next part):
   - pool `peak_inflight_bytes` ≤ the bound (or `oversized` counted), plus `min_ram_available_mib`;
   - shaper `reducer_s`, `queue_wait_s`, and `io_s`, and the `observations-scored` utilization summary (shaping overlapping slot occupancy);
   - `answers_with_evidence` and `read_blob_calls` (reported, not gated).
+- **Part 4** (`compaction-summary.json`, `compaction-corpus-live-judge.json`, `compactor-slot-policy.json`):
+  - live-judge corpus: `false_accepts` (inspect every one: an accepted unsupported entry is the failure that matters), `false_rejects`, `judge_calls`, `judge_failed`, `unsupported_before` → `unsupported_after`, and `replay_passed`;
+  - `compactions.committed` > 0, `compactions.failures` by kind, `unsupported_after` 0, and every committed compaction's `next_lint_status` is `expected_epoch`;
+  - per compaction (printed rows): rejected reasons, `prompt_tokens_before` → `prompt_tokens_after`, `next_prefill_evaluated`/`next_prefill_reused` (the epoch's cache break), compactor and judge tokens in `costs.compaction` next to `costs.agent`;
+  - `evidence_available` per task (whether the planted fact survived compaction) and `outcomes` (`compaction_failed` kept apart from task failure and infrastructure);
+  - the policy measurements for both candidates (tasks per minute, `slot_stats.kind_leases`, `max_busy`) and the frozen choice; `utilization` for `compaction-scored` with compactor/judge slot occupancy;
+  - `replay.passed` for every scored episode, and `drive_copies.failures` empty.
 
-Artifacts worth keeping: everything under `MyDrive/toolsmith/records/<gpu>/tidemark/` listed in *Durable artifacts*. In particular: the run specs, scores, journals, `resource_samples.jsonl`, `utilization.json`, `prefix-summary.json`, the parity and cache-probe records, the report folder, and the whole `observations/<obs_run_id>/` folder (journals and blobs together).
+Artifacts worth keeping: everything under `MyDrive/toolsmith/records/<gpu>/tidemark/` listed in *Durable artifacts*. In particular: the run specs, scores, journals, `resource_samples.jsonl`, `utilization.json`, `prefix-summary.json`, the parity and cache-probe records, the report folder, the whole `observations/<obs_run_id>/` folder (journals and blobs together), and the whole `compaction/<cmp_run_id>/` folder (journals, candidate artifacts, policy, summaries).
 
-## Next-session bootstrap (part 4)
+## Next-session bootstrap (part 5)
 
-1. Read this file and `Tidemark/04-cited-compaction-and-replay.md`. Check the repository:
+1. Read this file and `Tidemark/05-long-term-memory-and-retrieval.md`. Check the repository:
 
    ```bash
    git status --short --branch --untracked-files=all
    git pull --ff-only origin main            # only with a clean worktree
-   git merge-base --is-ancestor eaee4ed04fefaea1d3c984ba66f2019ea049f931 HEAD && echo part-3-present
+   git merge-base --is-ancestor cbcec53d242e345ce4035ebdb934c32896a71d58 HEAD && echo part-4-present
    ```
 
    If the Handoff and the repository disagree, stop and report the mismatch.
 2. Rerun the starting CPU gate:
 
    ```bash
-   .venv/bin/python -m pytest tests/test_notebook_04.py tests/test_tidemark_assembler.py \
-     tests/test_tidemark_observations.py tests/test_tidemark_blobs.py tests/test_steadyhand_context.py
+   .venv/bin/python -m pytest tests/test_tidemark_compaction.py tests/test_tidemark_source_check.py \
+     tests/test_tidemark_epochs.py tests/test_tidemark_compaction_replay.py tests/test_tidemark_assembler.py \
+     tests/test_steadyhand_context.py
    .venv/bin/python -m tidemark.eval.observation_corpus --check
    ```
 
-3. Begin part 4. It builds on these interfaces:
-   - `ContextState.advance_epoch(summary, keep_from)` and `ContextConfig.overflow` (only `exhaust` today; part 4 adds `compact`), with `compaction_pending` already on `context_render`.
-   - Shaped observations are immutable history: compaction may drop whole recent turns, but must never re-shape an old observation. Cite evidence by journal seq (`tool_result`/`observation_shaped` `source_seq`) and blob handle; a cited handle must stay restorable (`check_journal` / `tidemark.blobs.verify_references`).
-   - `RecitationState.open_blob_handles` is now filled from the session's shaped observations (newest kept).
-   - `read_blob`, `ToolExecutionContext`, and `CallEnvironment` are the pattern for part 6's memory tools; `steadyhand.store.ArgumentRejected` maps handler-side argument checks to `invalid_arguments`.
-   - Paired ablations can turn shaping on or off per mode: both `NaiveAppendTruncate` and `PrefixStableSession` take `observations=`.
-4. Deliver part 4 with the plan's pre-GPU protocol: CPU tests, implementation commit, `pushed_acceptance_pending` Handoff with its GPU run guide, one push, and remote verification. If a push is rejected or authentication fails, keep the local commits and stop; do not rebase, merge, force-push, or retry indefinitely.
+3. Begin part 5. It builds on these interfaces:
+   - Retrieval runs only at session start or a declared epoch. A committed `compaction` is that epoch boundary: `PrefixStableSession.prepare_compaction` is where a trusted `RetrievalPlan` could refresh the pinned block, and `ContextState.pinned_memory` changes only with an epoch (PrefixLint calls a mid-epoch change `pinned_changed_mid_epoch`).
+   - Summaries cite journal events only. A memory record is not evidence until part 5/6 defines a journaled memory event; extend `source_check.EVIDENCE_EVENTS` and the lineage rules deliberately, never by letting summary text certify itself.
+   - `ToolExecutionContext`, `CallEnvironment`, and `read_blob` remain the pattern for governed memory tools; candidate artifacts and blobs share one catalog per store, namespaced per episode.
+   - `CompactionConfig` and `ContextConfig.compaction` are identity fields; a memory configuration should follow the same "present only when set" rule so part 1–4 hashes stay unchanged.
+   - Scheduling: `SlotPool` priorities and the `compactor`/`judge` kinds exist; an embedding or memory-judge call should lease the same way, and `ModelCallPool` bounds fan-out.
+4. Deliver part 5 with the plan's pre-GPU protocol: CPU tests, implementation commit, `pushed_acceptance_pending` Handoff with its GPU run guide, one push, and remote verification. If a push is rejected or authentication fails, keep the local commits and stop; do not rebase, merge, force-push, or retry indefinitely.
 
 ## Safety
 
-Secrets are referred to by the names `HF_TOKEN` and `LOCAL_KEY` only. Journals redact both. The notebook passes them to clients and redaction and never prints or records them (a notebook test checks every live cell, the observation benchmark included). Records hold hashes and counts, not raw prompts or token ids; `observation_shaped` holds hashes, counts, ranges, and handles, never payloads. The corpus's script-held key (`sk_test_FAKE_...`) is a labeled fake used to prove script content stays out of previews. No API key, authorization header, environment dump, hidden reasoning, raw private prompt, or memory payload is in this file or the tree.
+Secrets are referred to by the names `HF_TOKEN` and `LOCAL_KEY` only. Journals redact both. The notebook passes them to clients and redaction and never prints or records them (a notebook test checks every live cell, the observation benchmark included). Records hold hashes and counts, not raw prompts or token ids; `observation_shaped` holds hashes, counts, ranges, and handles, never payloads. `compaction` holds hashes, refs, verdicts, bounded literal lists, and the bounded accepted summary, never source events or reasoning; candidate artifacts are redacted with the journal's secrets before they are written. The corpus's script-held key (`sk_test_FAKE_...`) is a labeled fake used to prove script content stays out of previews. The compaction corpus and its golden fixture are synthetic (mock-store data and invented logs). No API key, authorization header, environment dump, hidden reasoning, raw private prompt, or memory payload is in this file or the tree.
