@@ -4,17 +4,18 @@ This is the canonical operational handoff for a fresh implementation session. Th
 
 ## Status
 
-- **Current state:** parts 1, 2, 3, and 4 are `pushed_acceptance_pending`. All four implementation packages are on `origin/main`. Their T4/L4 acceptance has not run, so no live result is claimed. The user will review GPU results and any fixes independently; no additional Handoff or agent bug-fix cycle is scheduled.
-- **Last delivered implementation phase:** part 4, cited compaction and replay (CPU-verified; live review pending).
-- **Next implementation action:** part 5 (`Tidemark/05-long-term-memory-and-retrieval.md`). It is blocked only until this Handoff commit is verified on `origin/main`. After that it may start; it does not wait for the user's GPU review of parts 1–4.
+- **Current state:** parts 1, 2, 3, 4, and 5 are `pushed_acceptance_pending`. All five implementation packages are on `origin/main`. Their T4/L4 acceptance has not run, so no live result is claimed. The user will review GPU results and any fixes independently; no additional Handoff or agent bug-fix cycle is scheduled.
+- **Last delivered implementation phase:** part 5, long-term memory storage and retrieval (CPU-verified; live review pending).
+- **Next implementation action:** part 6 (`Tidemark/06-secure-memory-tools-and-session-resume.md`). It is blocked only until this Handoff commit is verified on `origin/main`. After that it may start; it does not wait for the user's GPU review of parts 1–5.
 - **Branch / remote:** `main` / `origin`.
-- **Part 4 commits:** implementation `cbcec53d242e345ce4035ebdb934c32896a71d58` (tree `501ab31b7b0687b869f528ac415d1a3523479030`, 28 paths, base `7b4c74887c40e4bdafeb1d5b823ec99df881a719`). The Handoff commit is the commit containing this file; check it with `git log -1 -- Tidemark/Handoff.md`.
+- **Part 5 commits:** implementation `4f13683b9de58c8a5fe4792e493bcffe42a5a708` (tree `7874725c1caf3a98f2afd0e39c3933272772bad1`, 18 paths, base `ada62816d4a9f56904f0c0aa8f5b4c0565c21255`). The Handoff commit is the commit containing this file; check it with `git log -1 -- Tidemark/Handoff.md`.
+- **Part 4 commits:** implementation `cbcec53d242e345ce4035ebdb934c32896a71d58` (tree `501ab31b7b0687b869f528ac415d1a3523479030`), Handoff `ada62816d4a9f56904f0c0aa8f5b4c0565c21255`.
 - **Part 3 commits:** implementation `eaee4ed04fefaea1d3c984ba66f2019ea049f931` (tree `5268e4c8602a6768bfb30da2eacb0a501e6f4424`), Handoff `e026eb1cf543a870f93bb22104e20e64d0901d0a`. The user's own `7b4c74887c40e4bdafeb1d5b823ec99df881a719` (Toolsmith evaluation runners and notebook 01 outputs) came after it.
 - **Part 2 commits:** implementation `1f43c2a4ad525b13ba70db2f4430cc8e5592cc36` (tree `bf81b71215c91878fb2b1a37eab98578473af334`), workflow revision `06003b6d03d773424ffe6f940291860d51d40809`, parts 1–2 pre-GPU Handoff `dd0430c87d6cae0d7e60fe6a55f487e28b47ffaa`.
 - **Part 1 commits:** implementation `54612db611a0c7ed313d87b2f7241bad595bd359` (tree `df519f12b5f523d6c5c291552b84bf17d2bff729`), the user's own `b29d0086f8d4eb3e62a6d0bdbf911834b52ec2b6` (port probe and notebook 01), and Handoff `eb909584792a2385b5c20196837b9263e73e77b6`.
-- **Previous Handoff commit:** `e026eb1cf543a870f93bb22104e20e64d0901d0a`.
+- **Previous Handoff commit:** `ada62816d4a9f56904f0c0aa8f5b4c0565c21255`.
 - **Test branch:** none.
-- **Written:** 2026-11-29T08:25Z (UTC).
+- **Written:** 2026-11-29T15:00Z (UTC).
 
 ## Part 1 delivered scope (on main, CPU-verified)
 
@@ -331,6 +332,105 @@ git diff --check                                               # ok (new files c
 
 **Not exercised anywhere:** a real compactor or judge (the live smoke is the first), real-tokenizer summary budgets, real llama.cpp grammar decoding of the summary schema, the T4/L4 shared-versus-dedicated autotune, Drive FUSE latency for candidate artifacts, and compaction on real `bwrap` exec output.
 
+## Part 5 delivered scope (on main, CPU-verified)
+
+### Compatibility
+
+- Part 5 is a library. It adds no journal event, manifest field, loop change, tool, or prompt content: `run_episode(..., context=None)` and parts 1–4 sessions are untouched, no memory is retrieved into a prompt, and no file outside the new modules changed apart from the notebook, its test, the package docstring, and the README. `JOURNAL_VERSION` stays 1; `tidemark.__version__` stays 0.1.0. Part 4 hashes and episode ids are unchanged.
+- No new dependency: the store uses the standard library's `sqlite3`; the real embedding provider uses the existing Colab extras (`torch`, `transformers`, `huggingface-hub`); there is no `sentence-transformers`, FAISS, hnswlib, NumPy dependency, or hosted memory service.
+
+### Record, ids, and writes (`tidemark.memory_types`, `tidemark.memory_store`)
+
+- One namespace per database (`memory_meta` is one row: schema version, namespace, configuration hash and JSON, `next_revision`, db id). Opening with another namespace or configuration is `MemoryConfigMismatch`; every query also filters the namespace column. `MemoryConfig` (identity: namespace, embedding identity or `None` for an explicitly lexical-only store, limits, FTS tokenizer, document template `key_value`, key rules `tidemark-memory-keys-v1`, schema 1) is hashed into `memory_meta` and every snapshot manifest.
+- Record fields: `memory_id, namespace, family_id, revision, key, key_variants, value, created_at, valid_from, valid_to, source_refs, trust, supersedes, superseded_by, superseded_at, status, schema_version, embedding_model, embedding_revision, content_sha256, mutation_revision`. Additions to the plan's list: `superseded_by`/`superseded_at` (so `as_of` can see what was active at a time) and `mutation_revision` (the store revision that created the row).
+- Keys are NFKC, case-folded, whitespace-collapsed; variants are the key, its spaced form (`user.home_city` → `user home city`), and each canonical alias and its spaced form (≤ 16). Times are canonical UTC `YYYY-MM-DDTHH:MM:SSZ` (offsets converted, bare dates are midnight UTC, naive and sub-second times refused) so text order is time order. Refs are `<episode_id>:<seq>` (part 4's `parse_ref`), at least one, sorted, duplicates refused. Trust is `trusted`/`untrusted`, supplied by the server. Limits (`MemoryLimits`): key 120, value 16,384 characters, 8 aliases, 16 variants, 16 refs, query 1,000 characters, `max_k` 20.
+- `content_sha256` covers key, variants, value, refs, and validity. `memory_id = mem_ + sha256({v, namespace, content_sha256, family_id, supersedes})[:32]`; a root's family is `fam_` + its id's digest. An identical retry returns the stored receipt with `replayed=True` and no new operation; the same fact with a different trust is `MemoryConflict(trust_mismatch)` (never upgraded).
+- `prepare` (validation, ids, and the embedding: no transaction open) then `commit` (one `BEGIN IMMEDIATE` on the single writer connection under a lock): insert record, source links, FTS row, vector, retire the predecessor first (`status=superseded`, `superseded_at` = the successor's `created_at`) and link it after the insert, append `memory_operations`, bump the revision. Refusals: `active_key_exists` (a root write for a key that has an active record), `predecessor_not_active` (two workers superseding one record: the second loses), `cross_family_supersede` (a supersession must keep the key), `revision_mismatch` (optional `expected_revision`), `created_at` before the predecessor's. A partial unique index keeps one active record per key and another keeps one successor per record, so chains never fork. Errors carry stable codes (`invalid_arguments`, `not_found`, `memory_conflict` + reason, `memory_busy`, `memory_unavailable:fts5|vector`, `memory_config_mismatch`).
+- `memory_operations(sequence == store revision, operation, namespace, memory_id, family_id, revision, request_sha256, result_sha256, receipt, source_refs, trust, created_at)`: gapless, hashes and ids only. Receipts: operation, namespace, ids, record revision, status, supersedes, `store_revision`, content hash, trust, request hash, forgotten ids, reason; never text.
+- Pragmas: `foreign_keys=ON`, `busy_timeout=5000`, WAL, `synchronous=FULL`, `secure_delete=ON` (writer), `trusted_schema=OFF`, readers `query_only=ON` from a bounded pool (never the writer's connection). The writer lock times out as `memory_busy` (default 30 s). A failure anywhere in a transaction (tests inject one after the insert and before the commit) rolls back with no row, operation, or claimed revision.
+- **FTS5 is required.** Each open runs `probe_fts5` (a real temporary FTS5 table with the configured tokenizer: insert, `MATCH` with `remove_diacritics`, `bm25`, delete) and records the SQLite version, tokenizer support, and compile options. Failure is `memory_unavailable:fts5`; there is no table-scan fallback. A whole-word `LIKE` matcher exists only as `LikeReference` inside `tests/test_tidemark_memory_retrieval.py` for a candidate-set differential test. The FTS table uses external content through the view `memory_fts_content` (rows that are not forgotten), so FTS5's own integrity check and full scans agree with the index after a forget.
+- **Forget** (`forget(memory_id, reason_code, source_refs, scope="record"|"family")`): deletes the FTS entry with the original text, the vector, and the source links; writes a tombstone (id, namespace, family, revision, old content hash, time, reason, authorizing refs; no text); blanks key, variants, value, validity, and refs on the row (a CHECK constraint enforces it); merges the FTS index (`optimize`) in the same transaction; then `wal_checkpoint(TRUNCATE)` (reported as `wal_purged`). Other facts sharing a source event keep their links. An identical repeated forget replays its receipt; a different forget of the same id is `already_forgotten`; writing a forgotten id again is `MemoryForgottenError`; forgetting an active record never reactivates its predecessor. Model-facing forgets need refs; `retention_forget` and `purge` do not.
+- **Maintenance**: `verify()` (on a fresh connection: SQLite's `PRAGMA integrity_check` checks FTS5 through a connection's cached index structure and can report false corruption on a long-lived reader after another connection merged the index; ordinary `MATCH` queries refresh correctly), `stats()`, `operations(after=)`, `tombstones()`, `history(id)`/`get_memory(id, include_history=True)` for audit, `RetentionPolicy` scans (`superseded_older_than_days`, `expired_older_than_days`; dry run by default; ids still referenced by open episodes or checkpoints are skipped and reported; never implicit), `purge(approval=<namespace>)` (privileged, never a model tool), `apply_tombstones(ledger)` (restore only), and `python -m tidemark.memory_store probe|verify|stats|retention|purge`.
+
+### Embeddings (`tidemark.embeddings`)
+
+- `EmbeddingIdentity` (provider, model, revision, dimension, pooling, normalize, query and document instructions, max sequence length, dtype, device, padding, semantic flag, pinned file digests) is hashed into every vector row (`memory_vectors.identity_sha256`) and the store configuration. A provider or query with another identity is refused; `with_device("cuda")` is a different identity.
+- `BGE_SMALL_EN_V15`: `BAAI/bge-small-en-v1.5` at revision `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a` (MIT), CLS pooling, normalized, 384 dimensions, 512 tokens, query instruction `Represent this sentence for searching relevant passages: `, no document instruction, float32, CPU, padding to the longest text in a batch, `model.safetensors` sha256 `3c9f31665447c8911517620762200d2245a2518d6e7208acc78cd9db317e21ad`. Identity sha256 `54d439b456788edf6466cc28839a4959adac738ee97e3ea640dd7529dc743c93`. These values were read from the repository at that revision (`1_Pooling/config.json`, `modules.json`, `sentence_bert_config.json`, `config.json`, the model card), and `check_model_files` re-reads them from every download: pooling, normalization, length, width, and the weight digest must match, or `EmbeddingConfigError`.
+- `HFEmbeddingProvider`: `snapshot_download` of only the needed files at the pinned revision, `AutoTokenizer`/`AutoModel` (`dtype=float32`, safetensors), `eval()`, CPU by default, fixed chunks of `batch_size` in input order, the documented prompts, CLS or masked-mean pooling as declared, L2 normalization, one forward pass at a time, `set_threads` (Torch intra-op threads). `batch_size` and `threads` are runtime settings admitted by the differential check, not identity.
+- `FakeEmbeddingProvider` (declared vectors; revision = hash of the table) and `HashEmbedder` (signed token hashing) both set `semantic=false`; nothing computed with them is a retrieval-quality claim. Vectors are little-endian float32 (`encode_vector`/`decode_vector`, dimension and finiteness checked); similarity is exact cosine in fixed order (0 for a zero vector).
+
+### Retrieval (`tidemark.memory_retrieval`)
+
+- `MemorySearch(namespace, query, k, as_of, time_range, trust_filter, key_filter, include_superseded=False, ranking)`; `k` is capped at `max_k` (flagged `k_capped`); `as_of` must be canonical and comes from the server.
+- Eligibility in SQL before either leg: namespace; never forgotten; active only (with `as_of`: active at that time, i.e. `created_at <= as_of` and not superseded by then); `include_superseded` for audit; validity at `as_of` when no range is given; trust and exact canonical-key filters; time ranges on three axes: `event` (`valid_from`, else `created_at`), `valid` (overlap; records with no validity never match), `created` (storage time).
+- Date rules `tidemark-date-rules-v1` (first match wins): ISO date, "March 14, 2026", "14 March 2026", "April 2026", "in 2025"; relative to `as_of`: today, yesterday, past/last N days, N days/weeks/months ago (weeks are Monday-based), last <weekday>, last/this week/month/year. A relative phrase without `as_of` is skipped (`date_skipped: no_as_of`); an undated query gets no range; an impossible date is ignored; the matched phrase is removed from the lexical terms. No model rewriter is in the path.
+- Lexical leg: Unicode word terms, case-folded, `en-v1` stopwords removed, deduplicated, ≤ 32, each quoted (`"term"`, inner quotes doubled) and joined with `OR`; `bm25(memory_fts, 2.0, 1.0)` (key variants, value), ≤ 50 candidates. Vector leg: the query is embedded once before the read transaction; exact cosine over eligible vectors of the store's identity, streamed in id order through a bounded heap, ≤ 50. Fusion: `sum(1 / (60 + rank))`. Ties (in each leg and after fusion): higher score, newer event time (`recency_tiebreak`), then ascending memory id. All reads of one search share one read transaction.
+- `RankingConfig` v1 defaults (`mode` hybrid, `rrf_k` 60, 50/50 candidates, weights 2.0/1.0, recency tie-break, `en-v1`, date rules on, 32 terms, `allow_degraded` empty) were chosen a priori, not tuned on the fixture. sha256: hybrid `5d66187d125441810eed82b5fa10b0ee42c0042204d8b29858c50b4ee4b6620c`, lexical `d98ff18f4e1e907d2121b0fc96abbcb5e219355116628f41190a450b3ee7940c`, vector `e6993611e296666c708b42143e6e2ffe7767d9630d3d7cebce8121ec0724cb18`. A hybrid search without a usable vector leg is `memory_unavailable:vector` unless `allow_degraded=("vector",)`, in which case the result says `degraded="vector_unavailable:<reason>"` and `mode="lexical"`.
+- `SearchResult` carries hits (value, variants, timestamps, refs, trust, status, revision, lexical/vector/fused scores and ranks), the effective time range, query hash and terms, ranking and embedding hashes, the store revision, candidate counts, and volatile timings. `result_block(result)` (version 1) is the canonical, bounded block part 6 will pin: items in rank order with `memory_id, key, value, created_at, valid_from, valid_to, source_refs, trust, revision` (no scores), values over 1,200 characters clipped with a marker, items past 8,000 characters omitted and counted, and `untrusted: true` when any item is untrusted. `result_block_sha256` hashes its canonical JSON.
+
+### Snapshots and restore (`tidemark.memory_backup`)
+
+- `create_snapshot`: a bounded `PASSIVE` checkpoint, SQLite's online backup API from a reader into a temporary file, `journal_mode=DELETE` (one self-contained file), `integrity_check`, identity and counts read from the copy itself, fsync, rename to `<namespace>.r<revision:010d>.<db_id[:12]>.sqlite3`, then the manifest (`kind`, format 1, namespace, db id, schema, configuration hash, embedding hash and summary, ranking hash, store revision, operation count, status counts, vectors, tombstone count and id hash, SQLite version, tokenizer, file name, bytes, sha256, checkpoint result, optional journal reference, time). The manifest is written after the database; `mirror_snapshot` copies the database first and the manifest last. The live `db`/`db-wal`/`db-shm` files are never copied.
+- `verify_snapshot` (read-only, `immutable=1`): torn, altered, missing, wrong-configuration, wrong-model (embedding hash), and wrong-revision files are reported by kind. `restore_snapshot(manifest, new_path, config, tombstones, expected_revision)`: refuses an existing target (or a leftover `-wal`), a snapshot ahead of the expected revision, and any configuration or hash mismatch; copies into a temporary file beside the target; checks the copy's hash; opens it; runs `verify()` (integrity, foreign keys, FTS5 integrity, content hashes, vectors, chains, gapless log) plus an FTS canary and an exact-vector canary; re-applies ledger tombstones; reports `missing_operations` (expected − snapshot revision) for part 6's run recovery; then links it into place. Nothing half-restored is left behind.
+- `TombstoneLedger`: append-only, fsynced JSONL of tombstones (no text; torn tail ignored and cut). `MemorySnapshotter(store, local_dir, drive_dir, min_interval_s=60, keep=2)`: hooks commits, appends each forget's tombstones to the ledger, takes throttled background snapshots, `force(reason)` for checkpoints, mirrors off the critical path, prunes to `keep` per database, deletes every snapshot older than the last forget once a newer one is durable, and reports `durability_lag`, failures, and `stale_snapshots_with_forgotten_text` instead of claiming a checkpoint. `python -m tidemark.memory_backup snapshot|verify|restore`.
+
+### Throughput (`tidemark.memory_service`)
+
+- `EmbeddingService`: one worker thread owns the one model; a bounded FIFO queue blocks submitters when full; each request is embedded in fixed provider-batch chunks in order, so vectors depend only on the request and the frozen batch size. It satisfies `EmbeddingProvider`; `counts()` feeds `ResourceSampler.add_counts`.
+- `MemoryWriter`: one writer thread, bounded queue, commits in submission order, one short transaction per write or forget. `index_writes`: prepares a batch (chains allowed), embeds chunk i + 1 while chunk i commits, returns receipts in input order (strict, or per-item errors).
+- `autotune_embedding`: Torch threads × batch size (`embedding_candidates`: 1, 2, 4, 8 up to the vCPUs left after llama.cpp and orchestration, at least 2 on a 2-vCPU T4; batch sizes 1, 8, 16, 32) on a fixed workload; a candidate is admissible only if its vectors are within 1e-4 of the serial (batch 1, fewest threads) vectors and every probe query's exact top-5 is identical; the fastest admissible wins, ties going to fewer threads, then smaller batches. `pipeline_settings(budget)`: queue bounds and reader counts from `ResourceBudget` (embed queue 4 and writer queue 64 under 16 GiB of RAM budget, 16/256 above; readers = I/O threads, at most 4). `gpu_embedding_decision`: no probe without a measured free-VRAM reading or when model + 1,024 MiB margin + reserved KV does not fit; adoption only with ≥ 1.25× measured CPU throughput.
+
+### Metrics and fixture (`tidemark.eval.memory_metrics`, `tidemark.eval.memory`)
+
+- Recall@k (any current gold id in the top k), all-gold coverage@k, NDCG@k with exponential gain; ranked lists deduplicated; zero-gold queries are `None` and counted as `null_queries`. `supersession_check`, `deletion_check` (SQL rows, FTS match, vectors, source links, tombstone, lexical and hybrid searches in ordinary and audit mode, and raw bytes of any files given), `time_filter_check`.
+- `tests/fixtures/tidemark_memory/cross_session_v1.json` (sha256 `639afca7ea9225f6699adc95ec094fd571797c15cd983c97a10ebc270755e042`): an invented user across four sessions; 14 operations (10 stored writes, two supersessions as update and contradiction, an untrusted web note, an idempotent retry, a refused root write, a refused stale supersession, a forget) and 13 queries (current and historical `as_of`, last week, April 2026, undated, a forgotten fact, graded relevance, two-fact coverage, an audit query, a relative phrase without `as_of`), 8-dimensional declared vectors, and 7 hand-computed metric cases. Synthetic; labeled as arithmetic-only.
+- `memory_gate` (the notebook's `tidemark-memory-gate`): probe, metric cases, the fixture in all three modes, determinism across two builds, `backup_round_trip` (snapshot before and after the forget, pruning, an old snapshot restored with the ledger, five refusals), `cross_connection_smoke`, `concurrent_supersession`, and `utilization_smoke` under T4 and L4 budgets with stand-in model-ready episodes (serial-equivalent rankings, bounded queues, writer progress, readers progressing during indexing, episode progress). `synthetic_writes(n)`, `serial_rankings`, `run_memory_workload`, `overlap`, `fake_model_episodes` back the live smoke.
+
+### Paths
+
+| Path | What changed |
+|---|---|
+| `src/tidemark/memory_types.py` (new) | Records, writes, receipts, searches, hits, results, `MemoryConfig`, `MemoryLimits`, `RankingConfig`, `TimeRange`, canonical keys/times/refs, id derivation, error types |
+| `src/tidemark/memory_store.py` (new) | Schema v1 and migration, FTS5 probe, `MemoryStore` (prepare/commit/forget/retention/purge/get/history/verify/stats/backup), `RetentionPolicy`, maintenance CLI |
+| `src/tidemark/memory_retrieval.py` (new) | Date rules, query terms and escaped `MATCH`, SQL eligibility, `MemoryRetriever` (both legs, fusion, ties, degraded mode), `result_block` |
+| `src/tidemark/embeddings.py` (new) | `EmbeddingIdentity`, `EmbeddingProvider`, `BGE_SMALL_EN_V15`, `check_model_files`, `HFEmbeddingProvider`, `FakeEmbeddingProvider`, `HashEmbedder`, vector encoding, cosine, `check_provider` |
+| `src/tidemark/memory_backup.py` (new) | Snapshots, manifests, verification, mirroring, deletion, restore, `TombstoneLedger`, `MemorySnapshotter`, CLI |
+| `src/tidemark/memory_service.py` (new) | `EmbeddingService`, `MemoryWriter`, `index_writes`, autotune and differential check, candidates, pipeline settings, GPU gate |
+| `src/tidemark/eval/memory_metrics.py` (new) | Recall, coverage, NDCG, ranking summary, supersession, deletion, time-filter checks |
+| `src/tidemark/eval/memory.py` (new) | Fixture loading and scoring, `fixture_report`, `backup_round_trip`, `cross_connection_smoke`, `concurrent_supersession`, synthetic workload, `run_memory_workload`, `utilization_smoke`, `memory_gate` |
+| `tests/fixtures/tidemark_memory/cross_session_v1.json` (new) | The labeled fixture |
+| Tests (new) | `tests/test_tidemark_memory_store.py`, `tests/test_tidemark_memory_retrieval.py`, `tests/test_tidemark_embeddings.py`, `tests/test_tidemark_memory_backup.py`, `tests/test_tidemark_memory_eval.py` |
+| `notebooks/04_tidemark.ipynb` | `tidemark-memory-gate` (CPU, after `tidemark-compaction-gate`), `tidemark-memory-smoke` (live, after `tidemark-compaction-smoke`); intro and runtime notes |
+| `tests/test_notebook_04.py` | New cells; the gate executes; the smoke runs end to end on CPU fakes, including a rerun that reuses the frozen profile and overlap record |
+| `src/tidemark/__init__.py`, `README.md` | Part 4 and part 5 description and status |
+
+The plan's file list is followed, plus `memory_service.py` (the task 8 service and queues), `eval/memory.py` (fixture, gate, and smoke workloads), and `test_tidemark_memory_eval.py`.
+
+### Part 5 verification evidence (CPU only)
+
+Commands run on the committed implementation tree (WSL2, Python 3.13.16, SQLite 3.53.1, `.venv`):
+
+```bash
+.venv/bin/python -m pytest tests/test_tidemark_memory_store.py tests/test_tidemark_memory_retrieval.py \
+  tests/test_tidemark_embeddings.py tests/test_tidemark_memory_backup.py
+# 92 passed
+.venv/bin/python -m pytest tests/test_tidemark_memory_eval.py
+# 12 passed
+.venv/bin/python -m pytest
+# 2284 passed, 54 skipped, 1 failed: the pre-existing tests/test_notebook_01.py::test_notebook_has_no_destructive_sync_or_stale_error_outputs
+.venv/bin/python -m compileall -q src tests                    # ok
+git diff --check                                               # ok (new files checked for trailing whitespace and final newlines)
+.venv/bin/python -m tidemark.eval.observation_corpus --check   # corpus matches the builder
+```
+
+- On the starting tree (`ada6281`) the bootstrap gate (`tests/test_tidemark_{compaction,source_check,epochs,compaction_replay,assembler}.py tests/test_steadyhand_context.py`) gave 174 passed, and the corpus check matched.
+- CPU memory gate (`memory_gate`, fake vectors; arithmetic only): probe ok; 7/7 metric cases exact; fixture outcomes 14/14 as expected (retry replayed, Faro root write `active_key_exists`, Braga stale supersession `predecessor_not_active`, forget recorded); every gold id in the top 5 in all three modes, structural checks (excluded ids, date ranges, trust labels, chains) pass in all three; hybrid Recall@5/@10 1.0, NDCG 1.0, one null (forgotten-fact) query; lexical NDCG@5 0.964; deletion check clean on the database and WAL bytes; two builds identical (receipts, rankings, result-block hashes); backup round trip (old snapshots pruned after the forget, durable, Drive snapshot verified, restored rankings equal, the old snapshot restored with the ledger had its tombstone re-applied and `missing_operations` 1, no forgotten text after restore, five refusals); cross-connection; concurrency (one stored, one `predecessor_not_active`); T4 and L4 budgets: serial-equivalent rankings, bounded queues, writer progress, readers progressing during indexing, episode progress. About 5 seconds.
+- Tests (CPU; fake vectors, hash embedder, and a tiny stand-in transformer when torch is installed) cover: the FTS5 probe and a missing-FTS5 `memory_unavailable:fts5` with no database created; a fact through a fresh connection with refs, times, trust, namespace, and variants intact; idempotent retries; one valid supersession chain; refused root writes, cross-family supersessions, unknown predecessors, and earlier `created_at`; four concurrent supersessions with exactly one winner; a stale prepare; trust laundering refused; input validation (keys, values, refs, times, aliases, limits); namespace and configuration mismatches; a newer schema refused; forget removing every copy (FTS, vectors, links, raw database and WAL bytes) while a neighbor sharing a source event keeps its link; idempotent and final forgets; family-scope forgets; injected failures after the insert and before the commit leaving no partial state; the gapless operation log without values; read-only stores; drift detection; lexical-only stores; writer-lock timeouts; retention (dry run, protected ids, apply); purge approval; the maintenance CLI; eligibility before both legs (superseded, forgotten, and a planted other-namespace row with FTS and vector entries never returned; audit history returned); 13 FTS/SQL-syntax strings treated as data; hand-checked RRF and cosine; ties by recency then id in each leg and after fusion; degraded and refused missing legs; vectors of another identity ignored; 20 date rules and five undated questions; `as_of`, validity, and the three time axes; `k` capping and request checks; searches never writing; result blocks (bounded, clipped, trust-labeled, canonical); determinism across builds; a `LIKE` reference differential on unstemmed terms; identity hashing; float32 encoding; the fake and hash providers; model-file checks (pooling, normalization, length, width, digest); the HF provider path (prompts, chunking, CLS and mean pooling, normalization, threads); snapshots (single file, WAL content included, manifest fields, reuse); torn, altered, missing, wrong-model, wrong-namespace, and wrong-revision files; restore (new path only, revision comparison, nothing half-restored left); forget surviving backup and an old snapshot plus the ledger; the ledger's torn tail; the snapshotter's throttling, mirroring, pruning, and purge after forget; two databases of one namespace; a failing Drive mirror reported as lag with no manifest on Drive; database-before-manifest mirroring; the backup CLI; metrics and null denominators; fixture validation; the gate; leak and invented-range detection; service backpressure and order; writer order and batch chains; autotune admission; candidates, settings, and the GPU gate; the utilization smoke, including a stalled-episode failure.
+- Notebook cells exercised by tests: `tidemark-memory-gate` executes for real. `tidemark-memory-smoke` executes end to end with a hash-vector stand-in for the HF model and fake model clients: FTS5 probe, model check, cross-connection, the fixture, the threads x batch autotune (8 candidates), the workload alone and overlapped with four real-loop seed episodes on the scheduler, snapshot to "Drive", restore, and search comparison; a rerun after deleting the local folder reuses the frozen profile and the overlap record with fresh databases. Only the real model download, the real model's vectors, the GPU, and Drive are missing there.
+- **Local real-model CPU check (WSL, not Colab, not a T4/L4 result):** `HFEmbeddingProvider(BGE_SMALL_EN_V15)` downloaded the pinned revision, verified the weight digest, read CLS pooling and normalization from the repository files, and produced 384-dimensional unit vectors. With it, the fixture passed every structural check and found every gold id in the top 5 in all three modes (hybrid Recall@5 1.0, NDCG@5 0.994; lexical NDCG@5 0.964; vector NDCG@5 0.994); the cross-connection check passed; the autotune over threads {1, 2} x batch {1, 8, 16} admitted all six candidates (largest difference 1.8e-7) and picked 2 threads x 16; the 128-fact pipeline workload matched serial rankings exactly. This shows the code path works with the real model; it is not the notebook acceptance.
+
+**Not exercised anywhere:** the Colab SQLite build, the notebook's real model download on Colab, the T4/L4 embedding autotune and overlap with live llama-server episodes, Drive FUSE latency for memory snapshots, and the shared-GPU embedding probe.
+
 ## Part 1 verification evidence (CPU only)
 
 Commands run on the final tree (WSL2, Python 3.13.16, `.venv`):
@@ -354,13 +454,15 @@ git diff --check                              # ok (new untracked files also che
 
 ## Live/runtime state
 
-None. No llama-server, background job, Drive mount, run id, manifest, journal, resource sample, blob store, candidate artifact, or report from parts 1–4 exists. Model/GGUF/tokenizer/llama.cpp revisions, capacity and scheduler hashes, shaping profiles, catalog ids, and run ids will be produced by the notebook. Expected identities: Qwen3-8B Q4_K_M from `Qwen/Qwen3-8B-GGUF` on llama.cpp `b5401` (the shared Steadyhand provisioning cell with `STEADYHAND_PHASE=qwen3/wide`).
+None. No llama-server, background job, Drive mount, run id, manifest, journal, resource sample, blob store, candidate artifact, memory database, memory snapshot, embedding profile, or report from parts 1–5 exists. Model/GGUF/tokenizer/llama.cpp revisions, capacity and scheduler hashes, shaping profiles, catalog ids, and run ids will be produced by the notebook. Expected identities: Qwen3-8B Q4_K_M from `Qwen/Qwen3-8B-GGUF` on llama.cpp `b5401` (the shared Steadyhand provisioning cell with `STEADYHAND_PHASE=qwen3/wide`).
 
-Every T4 and L4 cell (parts 1–4) is **untested**.
+Every T4 and L4 cell (parts 1–5) is **untested**.
 
 Expected live behavior to check, not a result: the seed set's mock-store observations are small (about 300 characters each), so on the required 16K path even a 40-step forced prefix should fit (roughly 7K tokens), with no truncation steps and no shaping. The corpus payloads are 5K–143K fake tokens raw, and the real tokenizer will count differently, so inline labels near a budget edge could become restorable-only or fail under the live gate. The live cell reports that rather than hiding it.
 
 Part 4, expected but not a result: with the default `TIDEMARK_COMPACTION_SOFT_LIMIT` of 3,500 real tokens, the frozen tools and charter leave roughly 1,500 tokens of history, so the N = 20 and N = 40 seed tasks should compact several times each (soft trigger, `keep_recent_turns` 2). The planted fact sits in the opening exchange (journal seq 0), so whether it survives depends on the compactor citing it; `evidence_available` reports that per task. A real model may emit refs the checker rejects (wrong seq, paraphrased literals), which shows up as rejected entries and possibly `no_supported_goal` failures; the cell prints them rather than hiding them. The first render after each epoch should re-prefill from the pinned segment on the episode's slot (`next_prefill_evaluated`), more on a shared slot the compactor just used.
+
+Part 5, expected but not a result: the memory smoke downloads about 133 MB (`model.safetensors` plus tokenizer and configuration files) from `BAAI/bge-small-en-v1.5` at the pinned revision into the runtime's Hugging Face cache, then loads it on CPU (about 1 GB of resident RAM with Torch). On a T4's two vCPUs the embedding candidates are 1 and 2 Torch threads beside llama-server; expect a few tens of texts per second, slower while episodes run. The fixture's structural checks should hold with any model; its gold-in-top-5 and Recall/NDCG are reported, not gated. The local WSL CPU check (see *Part 5 verification evidence*) found every gold id in the top 5 with the real model, but Colab's numbers are what count.
 
 ## Durable artifacts (once the user runs the notebook)
 
@@ -373,6 +475,9 @@ local active state: /content/tidemark/
                                       tune/w<workers>-m<MiB>/ (unscored autotune runs), gate-blobs/, observations-summary.json
   compaction/<cmp_run_id>/            blobs/ (one namespace per episode: <label>.<task_id>), corpus/full/<case>/ (live-judge corpus),
                                       tune/<shared|dedicated>/ (unscored policy runs), runs/scored/, compaction-summary.json
+  memory/<memory_run_id>/<attempt>/   run-owned smoke databases, one fresh set per attempt: cross/, fixture/fixture.sqlite3,
+                                      serial/, alone/, overlapped/ (workload stores), overlap-episodes/ (unscored journals),
+                                      snapshots/ (local snapshots + tombstones.jsonl), restored/fixture.sqlite3
 durable records: MyDrive/toolsmith/records/<gpu>/tidemark/
   cpu-gate.json
   capacity/<shape>-<plan sha>.json, capacity/plans.json (CapacityCache)
@@ -389,16 +494,37 @@ durable records: MyDrive/toolsmith/records/<gpu>/tidemark/
   compaction/<cmp_run_id>/            compaction-corpus-live-judge.json, compactor-slot-policy.json (frozen policy + measurements),
                                       compaction-summary.json, runs/scored/ (spec, scores, journals), blobs/ (observations and
                                       candidate artifacts, BlobMirror)
+  memory-gate.json                    part 5 CPU memory gate (fake vectors)
+  memory/<memory_run_id>/             memory-summary.json, memory-fixture-real-embeddings.json, embedding-profile.json (frozen
+                                      threads x batch + measurements), memory-overlap.json, snapshots/<attempt>/ (fixture-store
+                                      snapshot + manifest + tombstones.jsonl)
 ```
 
 Default `obs_run_id`: `observations-v1-<t4|l4>-<shape>` (override with `TIDEMARK_OBSERVATION_RUN_ID`). Resume: rerun the notebook from the top. If the local blob catalog is missing and Drive has one, the benchmark cell restores the blob store (every object verified) and the journals first. It reuses the frozen `shaping-profile.json` instead of retuning, completed episodes are skipped, and an interrupted episode resumes from its journal after its referenced blobs are verified. A missing or corrupt blob stops the resume with `ReplayMismatch` before any model call. Keep the whole `observations/<obs_run_id>/` folder (journals and blobs together); journals without their catalog cannot be replayed. Never delete blobs because an episode finished or Drive is behind; use `python -m tidemark.blobs gc` only after scanning the journals, and only with `--delete` deliberately.
 
 Default `cmp_run_id`: `compaction-v1-<t4|l4>-<shape>` (override with `TIDEMARK_COMPACTION_RUN_ID`). Resume works like the observation benchmark: if the local catalog is missing and Drive has one, the cell restores the blob store (every object verified) and `runs/` first, reuses the frozen `compactor-slot-policy.json`, skips scored tasks, and resumes an interrupted episode from its journal after verifying its blobs and candidate artifacts; recorded compactions are replayed before any live compactor call. Keep the whole `compaction/<cmp_run_id>/` folder: a journal without its candidate artifacts cannot be replayed. The live-judge corpus reruns on every resume (it is small and writes only under `corpus/`).
 
+Default `memory_run_id`: `memory-v1-<t4|l4>-<shape>` (override with `TIDEMARK_MEMORY_RUN_ID`). Every attempt uses fresh run-owned databases under a new `<attempt>` stamp, so nothing local is overwritten. On a rerun the cell reuses the frozen `embedding-profile.json` and the recorded `memory-overlap.json` (the overlap is not re-measured), and repeats the model check, the cross-connection check, the fixture, and the snapshot/restore. To restore a memory snapshot by hand into a new path: `python -m tidemark.memory_backup restore <manifest> <new.sqlite3> --ledger <tombstones.jsonl> [--expected-revision N]` (refuses an existing target); `python -m tidemark.memory_backup verify <manifest>` checks a snapshot without changing it. The memory store revision is the snapshot manifest's `store_revision` (the fixture store ends at revision 11: 10 stored writes and one forget).
+
 The baseline and prefix runs resume as before (`baseline-v1-<t4|l4>-wide`, override `TIDEMARK_BASELINE_RUN_ID`; a changed spec is refused with `BaselineMismatch`).
 
 ## Known issues and boundaries
 
+- **Part 5 boundaries:**
+  - Every CPU number comes from declared fake vectors or the non-semantic hash embedder: arithmetic and plumbing, never retrieval quality. The real-model numbers will come from the notebook's memory smoke; the local real-model check under *Part 5 verification evidence* ran on WSL CPU and is not a T4/L4 result.
+  - The fixture is a 13-query smoke, not a benchmark; LongMemEval mapping and scale are part 7.
+  - One namespace per database file. BM25 statistics include the namespace's superseded rows (kept for audit search); forgotten rows are excluded.
+  - Tombstones keep the old content hash, as the plan specifies. The hash is not keyed, so a low-entropy forgotten value could be confirmed by guessing it; the text itself is gone.
+  - After a forget, the WAL is truncated only when no reader holds it (`wal_purged` is reported). Older snapshots that still hold forgotten text are deleted only after a newer snapshot is durable; while Drive copies fail they are listed as `stale_snapshots_with_forgotten_text`.
+  - Restoring an older snapshot re-applies ledger tombstones without recording operations or changing the revision. Part 6's run recovery replays the missing operations; replaying a write whose fact was later forgotten raises `MemoryForgottenError`, which recovery must treat as consistent with the recorded forget.
+  - Ordinary search is current at `as_of`: a record superseded before `as_of` is history, returned only with `include_superseded=True`.
+  - A supersession must keep the canonical key (`cross_family_supersede` otherwise); part 6's policy may grant more.
+  - The vector leg is exact cosine in pure Python, which is fine for thousands of records per namespace; an approximate index is a later, differential-tested optimization.
+  - Date rules are a small English rule set; anything else gets no range.
+  - `verify()` runs on a fresh connection because SQLite's `PRAGMA integrity_check` can report false FTS5 corruption on a long-lived reader after another connection merged the index (ordinary queries are unaffected).
+  - The shared-GPU embedding path (`with_device("cuda")`) is untested; only the decision logic is CPU-tested.
+  - The memory smoke's overlap episodes are unscored prefix-stable seed tasks; they do not read or write memory. Nothing connects memory to an agent episode until part 6.
+  - SQLite on Colab may be older than the local 3.53.1; the probe records the version and tokenizers, and the gate runs there first.
 - **Part 4 boundaries:**
   - The lexical checker is deliberately conservative: derived counts, paraphrases, and claims whose literals sit in different evidence units go to the judge (or are rejected without one). Its false rejects are measured on the corpus (11.6% in `lexical` mode), not tuned away. One bad ref drops an otherwise supported entry, and a state key with two values drops both.
   - The judge is a second filter, not proof: the CPU gate's `full` mode uses a scripted judge (plumbing only). Judge false accepts and rejects exist only once the live smoke runs the corpus with the real model (`compaction-corpus-live-judge.json`).
@@ -409,7 +535,7 @@ The baseline and prefix runs resume as before (`baseline-v1-<t4|l4>-wide`, overr
   - `ExtractiveCompactor` is a model-free CPU control used in tests and wiring checks, not a summarizer.
   - Candidate artifacts live in the episode's blob namespace; `python -m tidemark.blobs gc` treats them as cataloged objects (never deleted).
   - The live compactor runs one Toolsmith request per attempt with its bounded repair; a repaired-but-still-invalid output becomes `candidate_invalid`, and the raw text is kept as the artifact for audit.
-- **Pre-existing, not caused by Tidemark:** `tests/test_notebook_01.py::test_notebook_has_no_destructive_sync_or_stale_error_outputs` fails on the starting tree (`7b4c748`): that commit saved error outputs into `notebooks/01_toolsmith.ipynb`, which the test forbids. Part 4 does not touch notebook 01; the user owns that fix.
+- **Pre-existing, not caused by Tidemark:** `tests/test_notebook_01.py::test_notebook_has_no_destructive_sync_or_stale_error_outputs` fails on the starting tree (`7b4c748`): that commit saved error outputs into `notebooks/01_toolsmith.ipynb`, which the test forbids. Parts 4 and 5 do not touch notebook 01, and it still fails on the part 5 tree; the user owns that fix.
 
 - **Part 3 boundaries:**
   - CPU token counts use the regex fake tokenizer. Real-token reduction and real-token inline survival come only from the live `observation_gate(tokenizer=TIDEMARK_TOKENIZER)` in the benchmark cell.
@@ -427,13 +553,13 @@ The baseline and prefix runs resume as before (`baseline-v1-<t4|l4>-wide`, overr
   - Prefetch uses the scheduler's prefetch thread, not the process pool, because rendered prefixes live in an in-process cache.
   - For Qwen3.5, re-serialized old arguments decode to an identical prompt. PrefixLint still reports the rewrite as a `violation`: old messages are immutable.
   - The live warm-reuse figure needs `cache_semantics.confirmed`. Without it, reuse is null and the smoke reports zero warm steps.
-- **GPU review pending (user-owned):** no T4 or L4 run of parts 1, 2, 3, or 4 has happened, so no live cache, latency, utilization, parity, or task-success result exists or is claimed. The user runs and reviews these separately; any fix they request is a separate task with its own tests and commits. It does not gate part 4 or part 5.
+- **GPU review pending (user-owned):** no T4 or L4 run of parts 1, 2, 3, 4, or 5 has happened, so no live cache, latency, utilization, parity, retrieval, or task-success result exists or is claimed. The user runs and reviews these separately; any fix they request is a separate task with its own tests and commits. It does not gate part 6.
 - **Pre-existing, not caused by Tidemark:** the golden manifests' episode ids (`ep_8393620aa57df809`, `ep_b345550151d9160c`, `ep_07922e66f89c0aa9`) predate Steadyhand part 6, which added `recovery_policy` and `system_prompt_variant` to the identity hash. Unchanged base code already derives `ep_268aa8ce0b358631`, `ep_b4a01a2f9f338bd8`, and `ep_7499cf1f6182975d` for the same scenarios (checked in a clean worktree of the base commit). Replay never compares ids, so the goldens still replay. The test pins both sets of ids; regenerating the goldens is a separate, deliberate decision.
 - The part 1 autotune varies only the scheduler's episode-worker count on the smoke workload (no server restart). Affinity stays `pinned` because the baseline measures cache reuse. KV/flash is decided by the fit ladder, and batch, thread, and compactor-slot grids are implemented and CPU-tested (`capacity_candidates`, `autotune`) but not run in the notebook.
 - Forced-prefix live steps send the real request (real prefill and cache counts) and then substitute the scripted calls. Their completion tokens and decode time are those of the discarded generation, and the slot cache holds the model's own output rather than the scripted turn. Rows are labeled `forced` and `model`.
 - The `tidemark-capacity-probe` cell defines `stop_steadyhand_runtime` so the shared cleanup cell stops the Tidemark server.
 - `required_availability`: `blob_handle` and `any_restorable` now also accept a blob the rendered request names and whose bytes contain the fact (`fact_available(..., blobs=...)`, through the session's namespaced reader). `memory` still reduces to inline until part 5. The part 1 seed set's observations are small, so they are never shaped and every live check there stays inline.
-- The port-probe `SO_REUSEADDR` change is now on `main` (`b29d008`), so `fit_capacity`'s same-port restart after an out-of-memory shrink can reuse a port left in TIME_WAIT. The test branch does not have it. The working tree has no unrelated changes left.
+- The port-probe `SO_REUSEADDR` change is now on `main` (`b29d008`), so `fit_capacity`'s same-port restart after an out-of-memory shrink can reuse a port left in TIME_WAIT. The test branch does not have it. The working tree's only unrelated change is `notebooks/03_bulkhead.ipynb`: during this session something outside the part 5 work re-saved it with JSON keys reordered (`execution_count` and `outputs` moved before `id` in two cells; no source change). It was not staged or committed; the user owns it.
 - `results/` holds local scratch (for example `results/tidemark-chart-check/`) and is gitignored.
 
 ## GPU run guide (the user's independent review)
@@ -443,7 +569,7 @@ Runtime: a fresh Colab **T4**, then a fresh **L4** (records stay in separate per
 Run `notebooks/04_tidemark.ipynb` top to bottom. The `drive-and-secrets` cell pulls `main`. Cell order:
 
 1. `environment`, `drive-and-secrets`, `install-project`, `hardware` (shared setup);
-2. `tidemark-cpu-gate` (golden replays and seed-set validation), `tidemark-prefix-gate` (planted PrefixLint suite on CPU), `tidemark-observation-gate` (corpus check against its builder, then must-keep scoring, determinism, read-only re-verification, and range round trips on CPU), then `tidemark-compaction-gate` (the labeled compaction corpus in lexical, scripted-judge, and structural-only modes, read-only replays, crash resumes; about a minute);
+2. `tidemark-cpu-gate` (golden replays and seed-set validation), `tidemark-prefix-gate` (planted PrefixLint suite on CPU), `tidemark-observation-gate` (corpus check against its builder, then must-keep scoring, determinism, read-only re-verification, and range round trips on CPU), `tidemark-compaction-gate` (the labeled compaction corpus in lexical, scripted-judge, and structural-only modes, read-only replays, crash resumes; about a minute), then `tidemark-memory-gate` (FTS5 probe, metric cases, the labeled memory fixture in three modes, determinism, snapshot/restore with the tombstone ledger and five refusals, cross-connection, concurrent supersession, and the T4/L4-budget workload; about 10 seconds);
 3. `tidemark-settings`, `steadyhand-runtime` (provisioning in the background);
 4. `tidemark-capacity-probe`: envelope, capacity decisions, fitted server, scheduler, resource sampler;
 5. `tidemark-tokenizer-probe`: parity against `/tokenize` (stops the notebook on a mismatch) and the repeated-prompt cache probe;
@@ -452,7 +578,8 @@ Run `notebooks/04_tidemark.ipynb` top to bottom. The `drive-and-secrets` cell pu
 8. `tidemark-prefix-smoke`: part 2 live checks and the prefix-stable run;
 9. `tidemark-observation-benchmark`: part 3. It re-scores the corpus with the real tokenizer, autotunes the shaping pool on every fourth entry (unscored; a profile counts only if its journals replay), then runs all 42 entries as episodes with the frozen profile. It replays every journal on CPU with a read-only store and drains the Drive mirror;
 10. `tidemark-compaction-smoke`: part 4. It runs the labeled corpus with the real local judge (fixed candidates), autotunes shared versus dedicated compactor slots on two N = 20 tasks (unscored; a policy counts only if its journals replay with recorded compactions), freezes the policy on Drive, runs the six N ≥ 20 seed tasks with prefix-stable context, shaping, and cited compaction (real constrained compactor and judge), prints every compaction's rejected entries and the next step's measured re-prefill, replays every journal on CPU (recorded compactions, read-only store, serial source-check replay), and drains the Drive mirror;
-11. `cleanup`: stops the server, drains background copies, flushes Drive.
+11. `tidemark-memory-smoke`: part 5. It probes FTS5, downloads and checks the pinned embedding model on CPU (file digest, pooling, normalization, length, dimension 384), stores a fact and finds it through fresh connections, runs the labeled memory fixture with the real model, autotunes Torch threads x batch size against serial vectors and freezes the profile on Drive, runs the 256-fact index/query workload alone and then beside four unscored N <= 10 seed episodes, snapshots the fixture store to Drive, restores it into a new local path, and compares searches. With `TIDEMARK_MEMORY_GPU_PROBE=1` it also decides (and only with measured spare VRAM, measures) a shared-GPU embedding probe;
+12. `cleanup`: stops the server, drains background copies, flushes Drive.
 
 Optional settings (environment variables, set before `tidemark-settings`):
 - `STEADYHAND_PHASE=qwen3/tall` for the 32K shape;
@@ -465,7 +592,10 @@ Optional settings (environment variables, set before `tidemark-settings`):
 - `TIDEMARK_SMOKE_MAX_N` (10);
 - `TIDEMARK_COMPACTION_RUN_ID`;
 - `TIDEMARK_COMPACTION_SOFT_LIMIT` (3500 real tokens; where compaction becomes pending);
-- `TIDEMARK_COMPACTION_MAX_TOKENS` (1024; the compactor's completion limit).
+- `TIDEMARK_COMPACTION_MAX_TOKENS` (1024; the compactor's completion limit);
+- `TIDEMARK_MEMORY_RUN_ID`;
+- `TIDEMARK_MEMORY_DOCS` (256; the synthetic workload size);
+- `TIDEMARK_MEMORY_GPU_PROBE` (unset; `1` allows the optional shared-GPU embedding probe) and `TIDEMARK_MEMORY_GPU_MODEL_MIB` (700; the VRAM the probe assumes the embedding model needs). `TIDEMARK_AUTOTUNE=0` also skips the embedding autotune (one candidate: the budget's embedding threads, batch 16, still differential-checked).
 
 After a disconnect, run everything again from the top. Completed units are skipped, and an interrupted episode resumes from its journal.
 
@@ -500,36 +630,47 @@ Review checklist (not a gate on the next part):
   - the policy measurements for both candidates (tasks per minute, `slot_stats.kind_leases`, `max_busy`) and the frozen choice; `utilization` for `compaction-scored` with compactor/judge slot occupancy;
   - `replay.passed` for every scored episode, and `drive_copies.failures` empty.
 
-Artifacts worth keeping: everything under `MyDrive/toolsmith/records/<gpu>/tidemark/` listed in *Durable artifacts*. In particular: the run specs, scores, journals, `resource_samples.jsonl`, `utilization.json`, `prefix-summary.json`, the parity and cache-probe records, the report folder, the whole `observations/<obs_run_id>/` folder (journals and blobs together), and the whole `compaction/<cmp_run_id>/` folder (journals, candidate artifacts, policy, summaries).
+- **Part 5** (`memory-summary.json`, `memory-fixture-real-embeddings.json`, `embedding-profile.json`, `memory-overlap.json`, `memory-gate.json`):
+  - `embedding.check.passed` (dimension 384, unit norms), `embedding.evidence` (pooling `cls`, normalize true, max length 512, `model.safetensors` digest verified), the SQLite version and tokenizers in `fts`;
+  - `cross_connection.passed` (refs, timestamps, trust, and namespace intact through fresh connections);
+  - fixture: every outcome as expected, `structural_passed` in all three modes, `deletion.passed`, then Recall@5/@10, coverage, and NDCG per mode and the queries whose gold missed the top 5 (a small labeled smoke, not a benchmark);
+  - the embedding autotune measurements (texts per second, `max_abs_diff`, `rankings_match`) and the frozen threads and batch size, within the T4/L4 vCPU budget;
+  - overlap: all four checks true, `alone.texts_per_s` versus `overlapped.texts_per_s`, the episodes' outcomes and elapsed time, queue maxima versus bounds, `rss_mib`, and the `memory-overlap` utilization summary;
+  - `restore.passed`, `searches_equal`, `missing_operations` 0, `durability.durability_lag` 0, and no `failures`;
+  - `gpu_probe` (absent unless requested; if requested, the decision and its reason).
 
-## Next-session bootstrap (part 5)
+Artifacts worth keeping: everything under `MyDrive/toolsmith/records/<gpu>/tidemark/` listed in *Durable artifacts*. In particular: the run specs, scores, journals, `resource_samples.jsonl`, `utilization.json`, `prefix-summary.json`, the parity and cache-probe records, the report folder, the whole `observations/<obs_run_id>/` folder (journals and blobs together), the whole `compaction/<cmp_run_id>/` folder (journals, candidate artifacts, policy, summaries), and the whole `memory/<memory_run_id>/` folder (summaries, profile, overlap record, snapshots with their tombstone ledger).
 
-1. Read this file and `Tidemark/05-long-term-memory-and-retrieval.md`. Check the repository:
+## Next-session bootstrap (part 6)
+
+1. Read this file and `Tidemark/06-secure-memory-tools-and-session-resume.md`. Check the repository:
 
    ```bash
    git status --short --branch --untracked-files=all
    git pull --ff-only origin main            # only with a clean worktree
-   git merge-base --is-ancestor cbcec53d242e345ce4035ebdb934c32896a71d58 HEAD && echo part-4-present
+   git merge-base --is-ancestor 4f13683b9de58c8a5fe4792e493bcffe42a5a708 HEAD && echo part-5-present
    ```
 
    If the Handoff and the repository disagree, stop and report the mismatch.
 2. Rerun the starting CPU gate:
 
    ```bash
-   .venv/bin/python -m pytest tests/test_tidemark_compaction.py tests/test_tidemark_source_check.py \
-     tests/test_tidemark_epochs.py tests/test_tidemark_compaction_replay.py tests/test_tidemark_assembler.py \
-     tests/test_steadyhand_context.py
-   .venv/bin/python -m tidemark.eval.observation_corpus --check
+   .venv/bin/python -m pytest tests/test_tidemark_memory_store.py tests/test_tidemark_memory_retrieval.py \
+     tests/test_tidemark_embeddings.py tests/test_tidemark_memory_backup.py tests/test_tidemark_memory_eval.py \
+     tests/test_tidemark_assembler.py tests/test_steadyhand_context.py
+   .venv/bin/python -m tidemark.memory_store probe
    ```
 
-3. Begin part 5. It builds on these interfaces:
-   - Retrieval runs only at session start or a declared epoch. A committed `compaction` is that epoch boundary: `PrefixStableSession.prepare_compaction` is where a trusted `RetrievalPlan` could refresh the pinned block, and `ContextState.pinned_memory` changes only with an epoch (PrefixLint calls a mid-epoch change `pinned_changed_mid_epoch`).
-   - Summaries cite journal events only. A memory record is not evidence until part 5/6 defines a journaled memory event; extend `source_check.EVIDENCE_EVENTS` and the lineage rules deliberately, never by letting summary text certify itself.
-   - `ToolExecutionContext`, `CallEnvironment`, and `read_blob` remain the pattern for governed memory tools; candidate artifacts and blobs share one catalog per store, namespaced per episode.
-   - `CompactionConfig` and `ContextConfig.compaction` are identity fields; a memory configuration should follow the same "present only when set" rule so part 1–4 hashes stay unchanged.
-   - Scheduling: `SlotPool` priorities and the `compactor`/`judge` kinds exist; an embedding or memory-judge call should lease the same way, and `ModelCallPool` bounds fan-out.
-4. Deliver part 5 with the plan's pre-GPU protocol: CPU tests, implementation commit, `pushed_acceptance_pending` Handoff with its GPU run guide, one push, and remote verification. If a push is rejected or authentication fails, keep the local commits and stop; do not rebase, merge, force-push, or retry indefinitely.
+3. Begin part 6. It builds on these interfaces:
+   - **Writes and forgets:** validate and authorize first, then `MemoryStore.prepare(MemoryWrite(...))` (validation, ids, and the embedding; no transaction), then `commit` (one short transaction; revalidate on `MemoryConflict`). `forget(memory_id, reason_code, source_refs)` needs authorizing refs. Namespace, trust (from the pre-call taint), `created_at` (session or dataset clock), and the embedding identity are server-supplied. Errors carry codes: `MemoryRequestError` is an `ArgumentRejected` (`invalid_arguments` with a JSON Pointer field), `MemoryNotFound` is a `NotFoundError`, `MemoryConflict` is a `StoreConflictError` with `reason`.
+   - **`memory_operation` fields:** `request_sha256`, `result_sha256` (`receipt.result_sha256()`), `revision_before/after` = `store_revision - 1`/`store_revision`, `mutation_sequence` = `store_revision`, `content_trust` = `receipt.trust`, `store_config_sha256` = `MemoryConfig.sha256()`, `embedding_identity` = `config.embedding.sha256()`. An identical retry returns `replayed=True` with the original receipt; a `RecordedMemoryBackend` can serve `receipt.canonical()` from the journal.
+   - **Retrieval events:** `MemoryRetriever.search(MemorySearch(...))` then `result_block(result)` and `result_block_sha256(block)`; `SearchHit.scores()` gives bounded score components; `RankingConfig.sha256()` is the ranking hash; `block["untrusted"]` decides the taint transition. Retrieval must run only at session start or a committed `compaction` epoch (`PrefixStableSession.prepare_compaction`), never during `render`.
+   - **Resume:** `restore_snapshot(manifest, new_path, config=..., tombstones=ledger.entries(namespace), expected_revision=<journal revision>)` returns `missing_operations`; `MemoryStore.operations(after=revision)` and the journal's `memory_operation` events drive replay to the exact revision. A snapshot ahead of the journal is refused.
+   - **Execution context:** extend `tidemark.resources.ToolExecutionContext` with the store and configuration; give parallel reads their own `store.reader()`/retriever, keep writes on the writer queue (`MemoryWriter`), and embed outside transactions (`EmbeddingService`).
+   - **Evidence:** a memory record is not summary evidence until part 6 defines its journaled event; extend `source_check.EVIDENCE_EVENTS` deliberately.
+   - **Configuration identity:** a memory configuration in `ContextConfig` should appear only when set, so part 1–5 hashes stay unchanged.
+4. Deliver part 6 with the plan's pre-GPU protocol: CPU tests, implementation commit, `pushed_acceptance_pending` Handoff with its GPU run guide, one push, and remote verification. If a push is rejected or authentication fails, keep the local commits and stop; do not rebase, merge, force-push, or retry indefinitely.
 
 ## Safety
 
-Secrets are referred to by the names `HF_TOKEN` and `LOCAL_KEY` only. Journals redact both. The notebook passes them to clients and redaction and never prints or records them (a notebook test checks every live cell, the observation benchmark included). Records hold hashes and counts, not raw prompts or token ids; `observation_shaped` holds hashes, counts, ranges, and handles, never payloads. `compaction` holds hashes, refs, verdicts, bounded literal lists, and the bounded accepted summary, never source events or reasoning; candidate artifacts are redacted with the journal's secrets before they are written. The corpus's script-held key (`sk_test_FAKE_...`) is a labeled fake used to prove script content stays out of previews. The compaction corpus and its golden fixture are synthetic (mock-store data and invented logs). No API key, authorization header, environment dump, hidden reasoning, raw private prompt, or memory payload is in this file or the tree.
+Secrets are referred to by the names `HF_TOKEN` and `LOCAL_KEY` only. Journals redact both. The notebook passes them to clients and redaction and never prints or records them (a notebook test checks every live cell, the observation benchmark included). Records hold hashes and counts, not raw prompts or token ids; `observation_shaped` holds hashes, counts, ranges, and handles, never payloads. `compaction` holds hashes, refs, verdicts, bounded literal lists, and the bounded accepted summary, never source events or reasoning; candidate artifacts are redacted with the journal's secrets before they are written. The corpus's script-held key (`sk_test_FAKE_...`) is a labeled fake used to prove script content stays out of previews. The compaction corpus and its golden fixture are synthetic (mock-store data and invented logs). Memory receipts, the operation log, tombstones, the tombstone ledger, and snapshot manifests hold ids, hashes, revisions, refs, and times, never fact text; the memory smoke passes `HF_TOKEN` only to the model download. The memory fixture and the synthetic workload are invented. No API key, authorization header, environment dump, hidden reasoning, raw private prompt, or memory payload is in this file or the tree.
