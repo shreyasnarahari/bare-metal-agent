@@ -2,7 +2,13 @@
 
 - **Slot pool**: at most ``usable`` agent, compactor, and judge calls are inside
   llama-server at once, each under an explicit ``id_slot`` lease. There is no
-  unbounded HTTP queue. Waiters are served in arrival order.
+  unbounded HTTP queue. Waiters are served by priority, then arrival order: a
+  due hard-limit compaction (priority 0) goes before ordinary calls (1).
+- **Compactor policy**: ``shared`` (no compactor slots) lets compactor and judge
+  calls lease any free agent slot, including the calling episode's own pinned
+  slot (its agent is waiting on the compaction; that eviction is recorded by
+  the next ``backend_timings``). ``dedicated`` reserves compactor slots: the
+  compactor uses only those, and judge calls prefer them.
 - **Affinity**: ``pinned`` keeps an episode on one slot from its first call to
   its end (for cache measurements; a pinned slot idles while its episode runs
   tools). ``work_conserving`` leases per call and prefers the episode's previous
@@ -99,6 +105,8 @@ class _Ticket:
     owner: str
     kind: str
     created: float
+    priority: int = 1
+    order: int = 0
     event: threading.Event = field(default_factory=threading.Event)
     lease: SlotLease | None = None
 
@@ -124,6 +132,9 @@ class SlotPool:
         self._clock = clock
         self._lock = threading.Lock()
         self._busy: dict[int, str] = {}  # slot -> owner, while a call runs
+        self._busy_kind: dict[int, str] = {}  # slot -> lease kind, while a call runs
+        self._order = itertools.count()
+        self.kind_leases: dict[str, int] = {kind: 0 for kind in SLOT_KINDS}
         self._pinned: dict[str, int] = {}  # owner -> slot (pinned policy)
         self._last: dict[str, int] = {}  # owner -> last slot used
         self._waiters: deque[_Ticket] = deque()
@@ -136,10 +147,12 @@ class SlotPool:
     def usable(self) -> int:
         return self.agent_slots + self.compactor_slots
 
-    def _candidates(self, kind: str) -> range:
+    def _candidates(self, kind: str) -> list[int]:
         if kind == "compactor" and self.compactor_slots:
-            return range(self.agent_slots, self.usable)
-        return range(self.agent_slots)
+            return list(range(self.agent_slots, self.usable))
+        if kind == "judge" and self.compactor_slots:
+            return [*range(self.agent_slots, self.usable), *range(self.agent_slots)]
+        return list(range(self.agent_slots))
 
     def _choose(self, ticket: _Ticket) -> int | None:
         candidates = self._candidates(ticket.kind)
@@ -150,28 +163,38 @@ class SlotPool:
             taken = set(self._pinned.values())
             free = [slot for slot in candidates if slot not in self._busy and slot not in taken]
             return free[0] if free else None
-        taken = set(self._pinned.values()) if self.affinity == "pinned" else set()
+        # A compactor or judge call may use its own episode's pinned slot (that agent is waiting on it),
+        # never another episode's; an unpinned free slot is preferred so the agent's cache survives.
+        own = self._pinned.get(ticket.owner) if self.affinity == "pinned" and ticket.kind != "agent" else None
+        taken = set(self._pinned.values()) - {own} if self.affinity == "pinned" else set()
         free = [slot for slot in candidates if slot not in self._busy and slot not in taken]
         if not free:
             return None
-        previous = self._last.get(ticket.owner)
-        return previous if previous in free else free[0]
+        others = [slot for slot in free if slot != own]
+        if others:
+            previous = self._last.get(ticket.owner)
+            return previous if previous in others else others[0]
+        return free[0]
 
     def _dispatch(self) -> None:
         # Earlier waiters get the first chance at a slot; a waiter that cannot be served (its pinned
         # slot is busy, or no slot of its kind is free) does not block later ones.
-        for ticket in list(self._waiters):
+        for ticket in sorted(self._waiters, key=lambda waiting: (waiting.priority, waiting.order)):
             slot = self._choose(ticket)
             if slot is None:
                 continue
             self._waiters.remove(ticket)
             previous = self._last.get(ticket.owner)
-            migrated = previous is not None and previous != slot
+            # Only an agent call moving to another slot is a migration (its cached prefix moves with it).
+            migrated = ticket.kind == "agent" and previous is not None and previous != slot
             self.migrations += migrated
             if self.affinity == "pinned" and ticket.kind == "agent":
                 self._pinned[ticket.owner] = slot
             self._busy[slot] = ticket.owner
-            self._last[ticket.owner] = slot
+            self._busy_kind[slot] = ticket.kind
+            self.kind_leases[ticket.kind] += 1
+            if ticket.kind == "agent" or self.affinity != "pinned":
+                self._last[ticket.owner] = slot
             self.leases += 1
             self.max_busy = max(self.max_busy, len(self._busy))
             waited = self._clock() - ticket.created
@@ -179,10 +202,10 @@ class SlotPool:
             ticket.lease = SlotLease(slot, ticket.owner, ticket.kind, waited, migrated)
             ticket.event.set()
 
-    def acquire(self, owner: str, kind: str = "agent", timeout: float | None = None) -> SlotLease:
+    def acquire(self, owner: str, kind: str = "agent", timeout: float | None = None, *, priority: int = 1) -> SlotLease:
         if kind not in SLOT_KINDS:
             raise ValueError(f"kind must be one of {SLOT_KINDS}")
-        ticket = _Ticket(owner, kind, self._clock())
+        ticket = _Ticket(owner, kind, self._clock(), priority, next(self._order))
         with self._lock:
             self._waiters.append(ticket)
             self._dispatch()
@@ -199,11 +222,12 @@ class SlotPool:
             if self._busy.get(lease.slot_id) != lease.owner:
                 raise RuntimeError(f"Slot {lease.slot_id} is not leased to {lease.owner}")
             del self._busy[lease.slot_id]
+            self._busy_kind.pop(lease.slot_id, None)
             self._dispatch()
 
     @contextmanager
-    def lease(self, owner: str, kind: str = "agent") -> Iterator[SlotLease]:
-        held = self.acquire(owner, kind)
+    def lease(self, owner: str, kind: str = "agent", *, priority: int = 1) -> Iterator[SlotLease]:
+        held = self.acquire(owner, kind, priority=priority)
         try:
             yield held
         finally:
@@ -219,11 +243,15 @@ class SlotPool:
     def snapshot(self) -> dict[str, int]:
         with self._lock:
             pinned_idle = sum(1 for slot in self._pinned.values() if slot not in self._busy)
+            kinds = list(self._busy_kind.values())
             return {
                 "slots_busy": len(self._busy),
                 "slots_usable": self.usable,
                 "slots_pinned_idle": pinned_idle,
                 "model_waiting": len(self._waiters),
+                "slots_busy_compactor": kinds.count("compactor"),
+                "slots_busy_judge": kinds.count("judge"),
+                "compaction_waiting": sum(1 for ticket in self._waiters if ticket.kind != "agent"),
             }
 
     def stats(self) -> dict[str, Any]:
@@ -231,6 +259,7 @@ class SlotPool:
             return {
                 "affinity": self.affinity, "usable": self.usable, "leases": self.leases,
                 "migrations": self.migrations, "max_busy": self.max_busy, "total_wait_s": round(self.wait_s, 6),
+                "compactor_slots": self.compactor_slots, "kind_leases": dict(self.kind_leases),
             }
 
 

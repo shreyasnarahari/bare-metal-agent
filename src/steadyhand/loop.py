@@ -287,7 +287,8 @@ def run_episode(
             call = seam.call(history, tools, step=controller.steps)
             if call.exhausted:
                 assert call.rendered is not None
-                controller.abort(CONTEXT_BUDGET_EXHAUSTED, call.rendered.detail)
+                # A failed compaction at the hard limit names itself (compaction_failed, compaction_budget_exhausted).
+                controller.abort(call.rendered.error_code or CONTEXT_BUDGET_EXHAUSTED, call.rendered.detail)
                 break
             assert call.turn is not None
             turn = _visible_or_parse_error(call.turn.with_call_ids(controller.steps))

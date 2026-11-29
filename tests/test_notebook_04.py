@@ -1,4 +1,4 @@
-"""Structure, shared cells, the CPU gate, and the part 1 live cells of the Tidemark notebook."""
+"""Structure, shared cells, the CPU gates, and the live cells of the Tidemark notebook (parts 1-4)."""
 
 import ast
 import json
@@ -13,6 +13,7 @@ SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "ha
 LIVE_CELLS = (
     "tidemark-capacity-probe", "tidemark-tokenizer-probe", "tidemark-utilization-smoke",
     "tidemark-baseline", "tidemark-baseline-report", "tidemark-prefix-smoke", "tidemark-observation-benchmark",
+    "tidemark-compaction-smoke",
 )
 
 
@@ -38,6 +39,7 @@ def test_the_cells_are_valid_ordered_and_have_no_outputs():
         "tidemark-cpu-gate",
         "tidemark-prefix-gate",
         "tidemark-observation-gate",
+        "tidemark-compaction-gate",
         "tidemark-runtime-notes",
         "tidemark-settings",
         "steadyhand-runtime",
@@ -65,8 +67,9 @@ def test_the_introduction_names_the_other_notebooks_plan_and_evidence_boundary()
     intro = notebook_source("introduction")
     assert all(name in intro for name in ("01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb"))
     assert "Tidemark/" in intro and "tests/test_notebook_04.py" in intro
-    assert "Parts 1–3 checkpoint" in intro and "later parts are not implemented yet" in intro
+    assert "Parts 1–4 checkpoint" in intro and "later parts are not implemented yet" in intro
     assert "observation benchmark" in intro and "inline or restorable through its blob handle" in intro
+    assert "compaction smoke" in intro and "no unsupported summary entry accepted" in intro
     assert "Nothing above the live cells runs a model" in intro and "both a T4 and an L4" in intro
 
 
@@ -156,7 +159,7 @@ def test_the_settings_cell_pins_qwen3_and_derives_paths(tmp_path, monkeypatch):
 
 
 def test_the_live_cells_follow_the_part_1_contract():
-    capacity, parity, smoke, baseline, report, prefix, observations = (notebook_source(cell_id) for cell_id in LIVE_CELLS)
+    capacity, parity, smoke, baseline, report, prefix, observations, compaction = (notebook_source(cell_id) for cell_id in LIVE_CELLS)
     # The shared cleanup cell stops the Tidemark server through this name.
     assert "def stop_steadyhand_runtime():" in capacity and "global TIDEMARK_ACTIVE" in capacity
     assert "fit_capacity(" in capacity and "plan_capacity(" in capacity and "did_not_fit" in capacity
@@ -178,7 +181,15 @@ def test_the_live_cells_follow_the_part_1_contract():
     assert "add_counts('shaping'" in observations and "set_phase(f'observations-{label}')" in observations
     assert "shaping-profile.json" in observations and "observations-summary.json" in observations
     assert "raise RuntimeError(f'Observation benchmark problems" in observations
-    for source in (capacity, parity, smoke, baseline, report, prefix, observations):
+    assert "run_corpus(load_compaction_corpus()" in compaction and "judge_factory=tidemark_live_judge" in compaction
+    assert "ToolsmithCompactor(" in compaction and "ToolsmithJudge(" in compaction and "ModelCallPool(" in compaction
+    assert "autotune_compactor_policy(" in compaction and "compactor_policy_candidates(TIDEMARK_PLAN.total_slots)" in compaction
+    assert "compactor-slot-policy.json" in compaction and "compaction-summary.json" in compaction
+    assert "replay_source_checks(" in compaction and "live=False" in compaction and "read_only=True" in compaction
+    assert "next_prefill_evaluated" in compaction and "cpu_submit=scheduler.submit_cpu" in compaction
+    assert "BlobMirror(" in compaction and "restore(" in compaction and "secrets=(HF_TOKEN, LOCAL_KEY)" in compaction
+    assert "raise RuntimeError(f'Compaction smoke problems" in compaction
+    for source in (capacity, parity, smoke, baseline, report, prefix, observations, compaction):
         # Secrets are passed to clients and redaction, never printed or written into a record.
         assert not [line for line in source.splitlines() if ("print(" in line or "atomic_write_json(" in line)
                     and ("LOCAL_KEY" in line or "HF_TOKEN" in line)]
@@ -208,9 +219,19 @@ def test_the_observation_gate_scores_the_corpus_on_cpu(tmp_path):
     assert json.loads((tmp_path / "tidemark" / "observation-gate.json").read_text())["passed"] is True
 
 
-def test_the_runtime_notes_describe_the_observation_benchmark():
+def test_the_runtime_notes_describe_the_observation_benchmark_and_compaction_smoke():
     notes = notebook_source("tidemark-runtime-notes")
     assert "8. **Observation benchmark** (part 3)" in notes and "read-only blob store" in notes
+    assert "9. **Compaction smoke** (part 4)" in notes and "recorded compactions" in notes
+
+
+def test_the_compaction_gate_runs_the_labeled_corpus_on_cpu(tmp_path):
+    namespace = {"DRIVE_RECORDS": tmp_path, "Path": Path, "json": json}
+    exec(compile(notebook_source("tidemark-compaction-gate"), str(NOTEBOOK_PATH), "exec"), namespace)
+    gate = namespace["TIDEMARK_COMPACTION_GATE"]
+    assert gate["passed"] is True and gate["lexical"]["false_accepts"] == 0 and gate["lexical"]["unsupported_after"] == 0
+    assert gate["structural_unchecked"]["false_accepts"] > 0 and gate["corpus"]["cases"] >= 20
+    assert json.loads((tmp_path / "tidemark" / "compaction-gate.json").read_text())["passed"] is True
 
 
 class FakeLive:
@@ -290,6 +311,101 @@ def test_the_observation_benchmark_cell_runs_end_to_end_on_cpu_fakes(tmp_path, m
         again = namespace["TIDEMARK_OBSERVATIONS"]
         assert again["episodes"] == summary["episodes"] and again["replay"]["passed"]
         assert again["shaping_profile"] == summary["shaping_profile"]
+    finally:
+        sampler.stop()
+        scheduler.close()
+
+
+class FakeJudge:
+    """Stands in for ToolsmithJudge in the compaction smoke: every question gets a yes (plumbing only)."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def judge(self, request):
+        from tidemark.source_check import JudgeAnswer
+
+        return JudgeAnswer("yes", "ok", 50, 2)
+
+
+def test_the_compaction_smoke_cell_runs_end_to_end_on_cpu_fakes(tmp_path, monkeypatch):
+    """The live cell's wiring (corpus with a judge, policy autotune, scored run, replay, Drive mirror, resume)."""
+    import shutil
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    import steadyhand
+    import tidemark.compaction
+    from tidemark.assembler import SpanRenderer
+    from tidemark.eval.baseline import BaselineSpec, dataset_sha256, load_long_horizon
+    from tidemark.eval.compaction import ExtractiveCompactor
+    from tidemark.eval.prefix import ChatMLTemplate
+    from tidemark.runtime import ResourceSampler
+    from tidemark.scheduler import Scheduler, SchedulerPlan
+    from tidemark.tokenizer import RegexTokenizer
+    from tidemark.types import ContextConfig
+    from toolsmith.artifacts import copy_snapshot
+    from toolsmith.protocols import QWEN3_PROFILE
+
+    monkeypatch.setattr(steadyhand, "worker_service", lambda *args, **kwargs: None)
+    monkeypatch.setattr(steadyhand, "SteadyhandClient", FakeLive)
+    monkeypatch.setattr(tidemark.compaction, "ToolsmithCompactor", lambda *args, **kwargs: ExtractiveCompactor())
+    monkeypatch.setattr(tidemark.compaction, "ToolsmithJudge", FakeJudge)
+    monkeypatch.setenv("TIDEMARK_AUTOTUNE", "1")
+    monkeypatch.setenv("TIDEMARK_COMPACTION_SOFT_LIMIT", "2700")
+    monkeypatch.delenv("TIDEMARK_COMPACTION_RUN_ID", raising=False)
+
+    def mirror(source, destination):
+        for path in sorted(Path(source).rglob("*")):
+            if path.is_file() and not path.name.endswith(".claim"):
+                copy_snapshot(path, Path(destination) / path.relative_to(source))
+
+    base_plan = SchedulerPlan(agent_slots=2, episode_workers=3)
+    plan = SimpleNamespace(per_slot_context=16384, total_slots=2, scheduler_plan=lambda: base_plan, sha256=lambda: "p" * 64)
+    tasks = [task for task in load_long_horizon() if task.distance_N == 20]
+    tokenizer = RegexTokenizer()
+    prefix = ContextConfig(slot_context=16384, max_tokens=256, strategy="prefix_stable", tokenizer=tokenizer.identity())
+
+    def spec(run_id, chosen, _plan):
+        return BaselineSpec(run_id=run_id, task_ids=tuple(t.task_id for t in chosen), dataset_sha256=dataset_sha256(chosen),
+                            context_config=prefix.as_dict(), mode="forced_prefix", gpu="t4",
+                            model={"profile": "fake"}, server={"plan_sha256": "p" * 64}, scheduler=base_plan.as_dict())
+
+    scheduler = Scheduler(base_plan, cpu_executor=lambda: ThreadPoolExecutor(1))
+    sampler = ResourceSampler(tmp_path / "samples.jsonl", interval=0.2, snapshot=lambda: namespace["TIDEMARK_ACTIVE"]["scheduler"].snapshot(),
+                              disk_path=tmp_path)
+    sampler.start()
+    namespace = {
+        "os": os, "json": json, "Path": Path, "time": time, "HARDWARE": FakeHardware(), "TIDEMARK_SHAPE": "wide",
+        "TIDEMARK_LOCAL": tmp_path / "local", "TIDEMARK_RECORDS": tmp_path / "drive", "TIDEMARK_OBSERVATIONS": {"run_id": "x"},
+        "TIDEMARK_TOKENIZER": tokenizer, "TIDEMARK_PREFIX_CONTEXT": prefix, "TIDEMARK_TASKS": tasks, "tidemark_spec": spec,
+        "tidemark_span_renderer": lambda: SpanRenderer(ChatMLTemplate(), RegexTokenizer(), protocol=QWEN3_PROFILE.protocol),
+        "TIDEMARK_ACTIVE": {"client": None, "renderer": None, "profile": QWEN3_PROFILE, "scheduler": scheduler, "sampler": sampler},
+        "TIDEMARK_GENERATION_PATH": "buffered_stream", "TIDEMARK_GRAMMARS": None, "TIDEMARK_MAX_TOKENS": 256,
+        "TIDEMARK_PLAN": plan, "HF_TOKEN": "hf-fake-token", "LOCAL_KEY": "local-fake-key",
+        "TIDEMARK_SERVING": {"model_file": "fake.gguf"}, "tidemark_mirror": mirror,
+    }
+    try:
+        exec(compile(notebook_source("tidemark-compaction-smoke"), str(NOTEBOOK_PATH), "exec"), namespace)
+        summary = namespace["TIDEMARK_COMPACTION"]
+        assert summary["compactions"]["committed"] >= len(tasks) and summary["replay"]["passed"]
+        assert summary["drive_copies"]["failures"] == [] and summary["compactions"]["unsupported_after"] == 0
+        assert summary["corpus_live_judge"]["replay_passed"] and summary["corpus_live_judge"]["cases"] >= 20
+        assert len(summary["compactor_policy"]["measurements"]) == 2  # shared versus dedicated on two slots
+        assert summary["costs"]["compaction"]["committed"] == summary["compactions"]["committed"]
+        assert {row["next_lint_status"] for row in summary["compaction_rows"] if row["outcome"] == "committed"} == {"expected_epoch"}
+        assert namespace["TIDEMARK_ACTIVE"]["scheduler"] is scheduler  # the base scheduler is restored
+        drive = tmp_path / "drive" / "compaction" / "compaction-v1-t4-wide"
+        assert (drive / "compaction-summary.json").exists() and (drive / "compactor-slot-policy.json").exists()
+        assert (drive / "blobs" / "_catalog" / "catalog.jsonl").exists() and list((drive / "runs").rglob("*.jsonl"))
+        # Resume on a fresh runtime: Drive restores the store and journals, nothing reruns, the policy is reused.
+        shutil.rmtree(tmp_path / "local")
+        exec(compile(notebook_source("tidemark-compaction-smoke"), str(NOTEBOOK_PATH), "exec"), namespace)
+        again = namespace["TIDEMARK_COMPACTION"]
+        assert again["outcomes"] == summary["outcomes"] and again["replay"]["passed"]
+        assert again["compactor_policy"] == summary["compactor_policy"]
+        assert again["compactions"]["committed"] == summary["compactions"]["committed"]
     finally:
         sampler.stop()
         scheduler.close()

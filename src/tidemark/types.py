@@ -17,9 +17,9 @@ from steadyhand.types import AttemptMetrics, TurnMetrics
 CONFIG_VERSION = 1
 STRATEGIES = ("naive_append_truncate", "prefix_stable")
 SEGMENT_NAMES = ("frozen", "pinned", "summary", "recent", "tail")
-# What a strategy does when the exact prompt would pass the hard limit: part 2 has no compactor,
-# so the prefix-stable strategy stops with context_budget_exhausted (part 4 adds "compact").
-OVERFLOW_POLICIES = ("exhaust",)
+# What a strategy does when the exact prompt passes the soft or hard limit: "exhaust" stops with
+# context_budget_exhausted at the hard limit (part 2); "compact" runs a cited compaction (part 4) first.
+OVERFLOW_POLICIES = ("exhaust", "compact")
 DEFAULT_TAIL_CAP = 512
 DEFAULT_RECITATION = {"max_items": 5, "max_item_chars": 120, "max_handles": 4}
 GENERATION_PATHS = ("non_streaming", "buffered_stream")
@@ -73,6 +73,9 @@ class ContextConfig:
     # Part 3: the observation shaping configuration (tidemark.observations.ObservationConfig.as_dict: reducer
     # policy, blob namespace, catalog id, formats). None disables shaping and leaves the canonical form unchanged.
     observations: Mapping[str, Any] | None = None
+    # Part 4: the compaction configuration (tidemark.compaction.CompactionConfig.as_dict). Required by
+    # overflow "compact" and forbidden otherwise; absent from the canonical form when None.
+    compaction: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if self.strategy not in STRATEGIES:
@@ -96,6 +99,10 @@ class ContextConfig:
             raise ValueError("segment caps must be positive integers")
         if self.overflow not in OVERFLOW_POLICIES:
             raise ValueError(f"overflow must be one of {OVERFLOW_POLICIES}")
+        if (self.overflow == "compact") != (self.compaction is not None):
+            raise ValueError("overflow 'compact' needs a compaction configuration, and only it may have one")
+        if self.compaction is not None and self.strategy != "prefix_stable":
+            raise ValueError("only the prefix_stable strategy compacts")
         if self.allowed_tool_names is not None and (
             not self.allowed_tool_names or len(set(self.allowed_tool_names)) != len(self.allowed_tool_names)
         ):
@@ -142,6 +149,8 @@ class ContextConfig:
             "overflow": self.overflow,
             # Present only with shaping, so part 1 and 2 configuration hashes are unchanged.
             **({"observations": dict(self.observations)} if self.observations is not None else {}),
+            # Present only with compaction, so part 1-3 configuration hashes are unchanged.
+            **({"compaction": dict(self.compaction)} if self.compaction is not None else {}),
         }
 
     def sha256(self) -> str:
@@ -152,7 +161,7 @@ class ContextConfig:
         known = {
             "version", "strategy", "slot_context", "max_tokens", "safety_margin", "soft_limit", "segment_caps",
             "tokenizer", "template_sha256", "generation_path", "cache_semantics", "pinned_memory",
-            "allowed_tool_names", "recitation", "overflow", "observations",
+            "allowed_tool_names", "recitation", "overflow", "observations", "compaction",
         }
         unexpected = set(value) - known
         if unexpected:

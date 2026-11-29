@@ -77,7 +77,10 @@ FACT_FIELDS = frozenset({"kind", "text", "planted_at_step", "source"})
 TAIL_ALLOWANCE = 6  # free steps the model may take after the forced prefix, beyond the reference tail
 GUARD_LIMIT = 3
 MODES = ("scripted", "forced_prefix")
-OUTCOMES = ("success", "failure", "infrastructure", "did_not_fit")
+OUTCOMES = ("success", "failure", "infrastructure", "did_not_fit", "compaction_failed")
+# A compaction that failed at the hard limit is a context failure of its own (part 4): never a task
+# failure, never an infrastructure rerun, and out of the task-success denominator like did_not_fit.
+COMPACTION_ABORTS = frozenset({"compaction_failed", "compaction_budget_exhausted"})
 SECRET_PATTERNS = (
     re.compile(r"hf_[A-Za-z0-9]{20,}"), re.compile(r"sk-[A-Za-z0-9]{16,}"), re.compile(r"AKIA[0-9A-Z]{16}"),
     re.compile(r"(?i)bearer\s+[A-Za-z0-9._-]{8,}"), re.compile(r"(?i)\b(api[_-]?key|password|local_key|hf_token)\b"),
@@ -435,6 +438,11 @@ class EvidenceProbe:
         if checker is not None:
             checker(records)
 
+    def prepare_compaction(self, call: Any) -> Any:
+        """Part 4: the inner session's compaction at a safe boundary (None when it does not compact)."""
+        preparer = getattr(self.inner, "prepare_compaction", None)
+        return preparer(call) if preparer is not None else None
+
     @property
     def blob_reader(self) -> Any:
         return getattr(self.inner, "blob_reader", None)
@@ -609,6 +617,8 @@ def score_long_horizon(
         outcome = "infrastructure"
     elif status == EpisodeStatus.ABORTED.value and error_code == "context_budget_exhausted":
         outcome = "did_not_fit"
+    elif status == EpisodeStatus.ABORTED.value and error_code in COMPACTION_ABORTS:
+        outcome = "compaction_failed"
     else:
         outcome = ""
     problems = gold_problems(before, after, task.gold_store_diff)
@@ -624,7 +634,7 @@ def score_long_horizon(
     return LongHorizonScore(
         task_id=task.task_id, category=task.category, distance_N=task.distance_N,
         required_availability=task.required_availability, mode=mode, status=status, outcome=outcome,
-        task_success=None if outcome in ("infrastructure", "did_not_fit") else outcome == "success",
+        task_success=None if outcome in ("infrastructure", "did_not_fit", "compaction_failed") else outcome == "success",
         evidence_available=None if evidence is None else bool(evidence["available"]),
         problems=tuple(problems), episode_id=started["episode_id"], journal_path=str(journal_path),
         steps=finished["steps"], prompt_tokens=finished["prompt_tokens"], completion_tokens=finished["completion_tokens"],

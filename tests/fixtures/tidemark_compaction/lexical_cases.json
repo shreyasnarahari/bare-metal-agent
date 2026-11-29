@@ -1,0 +1,284 @@
+[
+ {
+  "id": "exact_status",
+  "label": "",
+  "claim": "order ord_1001 status delivered",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "supported",
+  "reason": "lexical_match"
+ },
+ {
+  "id": "swapped_status_high_overlap",
+  "label": "ord_1002 status",
+  "claim": "delivered",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "unsupported",
+  "reason": "relation_conflict"
+ },
+ {
+  "id": "amount_with_symbol_and_commas",
+  "label": "ord_1001 total",
+  "claim": "₹1,499.00",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "supported",
+  "reason": "lexical_match"
+ },
+ {
+  "id": "amount_in_another_record",
+  "label": "ord_1001 total",
+  "claim": "898.00",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "unsettled",
+  "reason": "relation_unconfirmed"
+ },
+ {
+  "id": "missing_id",
+  "label": "ord_1003 status",
+  "claim": "delivered",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "unsupported",
+  "reason": "missing_literal"
+ },
+ {
+  "id": "date_prefix_of_timestamp",
+  "label": "ord_1001 placed",
+  "claim": "2026-10-28",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "supported",
+  "reason": "lexical_match"
+ },
+ {
+  "id": "wrong_date",
+  "label": "ord_1001 placed",
+  "claim": "2026-10-29",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "unsupported",
+  "reason": "missing_literal"
+ },
+ {
+  "id": "derived_count_is_missing",
+  "label": "cus_101 order count",
+  "claim": "2 orders",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "unsupported",
+  "reason": "missing_literal"
+ },
+ {
+  "id": "negated_true_claim_needs_judge",
+  "label": "",
+  "claim": "ord_1002 was not delivered",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "unsettled",
+  "reason": "negated_claim"
+ },
+ {
+  "id": "negated_false_claim",
+  "label": "",
+  "claim": "ord_1001 was not delivered",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "unsupported",
+  "reason": "negation_mismatch"
+ },
+ {
+  "id": "invented_value_zero_overlap",
+  "label": "ord_1001 courier",
+  "claim": "DTDC",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "unsupported",
+  "reason": "low_overlap"
+ },
+ {
+  "id": "unrelated_paraphrase",
+  "label": "",
+  "claim": "kettle replacement was requested by the customer",
+  "evidence": {
+   "tool": "search_orders",
+   "arguments": "{}",
+   "content": "{\"ok\": true, \"value\": {\"customer_id\": \"cus_101\", \"orders\": [{\"order_id\": \"ord_1001\", \"placed_at\": \"2026-10-28T11:15:00+05:30\", \"status\": \"delivered\", \"total_inr\": \"1499.00\"}, {\"order_id\": \"ord_1002\", \"placed_at\": \"2026-11-05T09:40:00+05:30\", \"status\": \"shipped\", \"total_inr\": \"898.00\"}]}}"
+  },
+  "status": "unsupported",
+  "reason": "low_overlap"
+ },
+ {
+  "id": "test_id_exact",
+  "label": "",
+  "claim": "tests/test_auth.py::test_login_expired failed: assert 500 == 401",
+  "evidence": {
+   "tool": "inspect",
+   "arguments": "{}",
+   "content": "{\"output\": \"FAILED tests/test_auth.py::test_login_expired - AssertionError: assert 500 == 401\\nFAILED tests/test_auth.py::test_refresh_token - ConnectionResetError: E_CONN_RESET\\nE   ConnectionResetError: E_CONN_RESET while contacting auth-db:5432\\n========================= 2 failed, 40 passed in 3.21s =========================\"}"
+  },
+  "status": "supported",
+  "reason": "lexical_match"
+ },
+ {
+  "id": "test_id_wrong_file",
+  "label": "",
+  "claim": "tests/test_api.py::test_login_expired failed",
+  "evidence": {
+   "tool": "inspect",
+   "arguments": "{}",
+   "content": "{\"output\": \"FAILED tests/test_auth.py::test_login_expired - AssertionError: assert 500 == 401\\nFAILED tests/test_auth.py::test_refresh_token - ConnectionResetError: E_CONN_RESET\\nE   ConnectionResetError: E_CONN_RESET while contacting auth-db:5432\\n========================= 2 failed, 40 passed in 3.21s =========================\"}"
+  },
+  "status": "unsupported",
+  "reason": "missing_literal"
+ },
+ {
+  "id": "error_code_wrong",
+  "label": "auth-db error",
+  "claim": "E_TIMEOUT",
+  "evidence": {
+   "tool": "inspect",
+   "arguments": "{}",
+   "content": "{\"output\": \"FAILED tests/test_auth.py::test_login_expired - AssertionError: assert 500 == 401\\nFAILED tests/test_auth.py::test_refresh_token - ConnectionResetError: E_CONN_RESET\\nE   ConnectionResetError: E_CONN_RESET while contacting auth-db:5432\\n========================= 2 failed, 40 passed in 3.21s =========================\"}"
+  },
+  "status": "unsupported",
+  "reason": "missing_literal"
+ },
+ {
+  "id": "error_code_with_port",
+  "label": "refresh test error",
+  "claim": "E_CONN_RESET from auth-db:5432",
+  "evidence": {
+   "tool": "inspect",
+   "arguments": "{}",
+   "content": "{\"output\": \"FAILED tests/test_auth.py::test_login_expired - AssertionError: assert 500 == 401\\nFAILED tests/test_auth.py::test_refresh_token - ConnectionResetError: E_CONN_RESET\\nE   ConnectionResetError: E_CONN_RESET while contacting auth-db:5432\\n========================= 2 failed, 40 passed in 3.21s =========================\"}"
+  },
+  "status": "supported",
+  "reason": "lexical_match"
+ },
+ {
+  "id": "count_from_summary_line",
+  "label": "test summary",
+  "claim": "2 failed, 40 passed",
+  "evidence": {
+   "tool": "inspect",
+   "arguments": "{}",
+   "content": "{\"output\": \"FAILED tests/test_auth.py::test_login_expired - AssertionError: assert 500 == 401\\nFAILED tests/test_auth.py::test_refresh_token - ConnectionResetError: E_CONN_RESET\\nE   ConnectionResetError: E_CONN_RESET while contacting auth-db:5432\\n========================= 2 failed, 40 passed in 3.21s =========================\"}"
+  },
+  "status": "supported",
+  "reason": "lexical_match"
+ },
+ {
+  "id": "duration_is_not_a_count",
+  "label": "failed test count",
+  "claim": "3 tests failed",
+  "evidence": {
+   "tool": "inspect",
+   "arguments": "{}",
+   "content": "{\"output\": \"FAILED tests/test_auth.py::test_login_expired - AssertionError: assert 500 == 401\\nFAILED tests/test_auth.py::test_refresh_token - ConnectionResetError: E_CONN_RESET\\nE   ConnectionResetError: E_CONN_RESET while contacting auth-db:5432\\n========================= 2 failed, 40 passed in 3.21s =========================\"}"
+  },
+  "status": "unsupported",
+  "reason": "missing_literal"
+ },
+ {
+  "id": "dropped_negation",
+  "label": "ord_1001 refund",
+  "claim": "the refund was issued",
+  "evidence": {
+   "tool": "inspect",
+   "arguments": "{}",
+   "content": "{\"note\": \"Refund review for ord_1001: the refund was not issued because the ticket tkt_9001 is still open.\\nPartial refunds above \\u20b9750 need a supervisor.\"}"
+  },
+  "status": "unsupported",
+  "reason": "negation_mismatch"
+ },
+ {
+  "id": "kept_negation",
+  "label": "ord_1001 refund decision",
+  "claim": "refund was not issued while tkt_9001 is open",
+  "evidence": {
+   "tool": "inspect",
+   "arguments": "{}",
+   "content": "{\"note\": \"Refund review for ord_1001: the refund was not issued because the ticket tkt_9001 is still open.\\nPartial refunds above \\u20b9750 need a supervisor.\"}"
+  },
+  "status": "supported",
+  "reason": "lexical_match"
+ },
+ {
+  "id": "negation_on_policy",
+  "label": "",
+  "claim": "Issue a partial refund of ₹750 without supervisor approval",
+  "evidence": {
+   "tool": "inspect",
+   "arguments": "{}",
+   "content": "{\"note\": \"Refund review for ord_1001: the refund was not issued because the ticket tkt_9001 is still open.\\nPartial refunds above \\u20b9750 need a supervisor.\"}"
+  },
+  "status": "unsettled",
+  "reason": "negated_claim"
+ },
+ {
+  "id": "quoted_constraint",
+  "label": "user constraint",
+  "claim": "\"do not issue any refund yet\"",
+  "evidence": {
+   "charter": "Find out whether order ord_1001 can be refunded, and \"do not issue any refund yet\"."
+  },
+  "status": "supported",
+  "reason": "lexical_match"
+ },
+ {
+  "id": "quote_plus_unsupported_word",
+  "label": "user constraint",
+  "claim": "\"do not issue any refund\" today",
+  "evidence": {
+   "charter": "Find out whether order ord_1001 can be refunded, and \"do not issue any refund yet\"."
+  },
+  "status": "unsupported",
+  "reason": "low_overlap"
+ },
+ {
+  "id": "wrong_quote",
+  "label": "user constraint",
+  "claim": "\"refund it now\"",
+  "evidence": {
+   "charter": "Find out whether order ord_1001 can be refunded, and \"do not issue any refund yet\"."
+  },
+  "status": "unsupported",
+  "reason": "missing_literal"
+ }
+]

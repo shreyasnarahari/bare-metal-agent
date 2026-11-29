@@ -1,0 +1,2 @@
+{"catalog_id": "cat_5351e044b2954fb5a91ee93ce905a377", "kind": "tidemark-blob-catalog", "version": 1}
+{"byte_length": 952, "catalog_revision": 1, "created_seq": null, "encoding": "utf-8", "handle": "blob://sha256:e77c0eb397ae8f81c27cf271659ae04459ef0787629decd5dcbaeed52b5557f7", "media_type": "application/json", "namespace": "corpus.supported_core", "reducer_version": null, "retained_until": null, "sha256": "e77c0eb397ae8f81c27cf271659ae04459ef0787629decd5dcbaeed52b5557f7", "source_episode_id": null, "source_event_seq": null, "source_tool": null}

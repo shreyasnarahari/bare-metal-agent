@@ -49,6 +49,22 @@ them (``execution_context``; the ``read_blob`` tool) and check a recorded
 journal's references before replay or resume (``check_journal``). Both are
 optional; the seam skips a session that does not define them.
 
+Compaction (Tidemark part 4) happens only at a safe boundary: before an agent
+turn's render (never the paraphrase), after every tool call of the previous
+turn has been answered and journaled. A session that defines
+``prepare_compaction(call: CompactionCall)`` decides whether a compaction is
+due and runs it *without changing its state*, returning a
+``PreparedCompaction`` (or None). The seam then journals, in order: the
+``context_transition`` records for history the session had to append first,
+the ``compaction`` event (the commit point, fsynced), then calls
+``prepared.commit(seq)`` so the session applies the transition, then the
+``context_transition`` records that follow from it (the epoch). Only after that
+does it render. A failed attempt is journaled the same way and its commit keeps
+the old summary and epoch. In replay and resume the journal compares the
+``compaction`` event with the recording before the commit runs, so a session
+never enters an epoch the journal does not contain. The compactor's own model
+calls never pass through ``client.complete`` and never add a hidden tool turn.
+
 A session is per episode and is not shared between concurrent episodes.
 """
 
@@ -206,6 +222,10 @@ class RenderedContext:
     prefix: dict[str, Any] | None = None
     transitions: tuple[dict[str, Any], ...] = ()
     allowed_tool_names: tuple[str, ...] | None = None
+    # Part 4: the seq of the compaction that started this epoch (0 in epoch 0), and the episode's abort code
+    # when an exhausted render follows a failed compaction (None means context_budget_exhausted).
+    epoch_start_seq: int = 0
+    error_code: str | None = None
 
     def __post_init__(self) -> None:
         if self.status not in RENDER_STATUSES:
@@ -267,6 +287,38 @@ class ContextSession(Protocol):
     def backend_timings(self, turn: ModelTurn, rendered: RenderedContext) -> dict[str, Any]:
         """The ``backend_timings`` fields (except ``step``) for one recorded turn."""
         ...
+
+
+@dataclass(frozen=True)
+class CompactionCall:
+    """What a session's ``prepare_compaction`` sees at a safe boundary (the same inputs ``render`` gets, plus
+    a read-only view of the journal and whether the journal is still verifying a recorded prefix)."""
+
+    episode_id: str
+    step: int
+    history: Sequence[Mapping[str, Any]]
+    tools: Sequence[Mapping[str, Any]]
+    tool_choice: str | dict[str, Any]
+    initial_count: int
+    seqs: Sequence[int | None] | None
+    budget_state: Mapping[str, Any] | None
+    journal: JournalView
+    verifying: bool = False
+
+
+@dataclass(frozen=True)
+class PreparedCompaction:
+    """A checked compaction attempt that has not changed the session yet.
+
+    ``event`` holds every ``compaction`` field except ``step``. ``commit(seq)`` applies the outcome once the
+    event is journaled at ``seq``. ``transitions_before`` (history the session appended while deciding) are
+    journaled before the event and ``transitions_after`` (the epoch) after the commit.
+    """
+
+    event: dict[str, Any]
+    commit: Callable[[int], None]
+    transitions_before: tuple[dict[str, Any], ...] = ()
+    transitions_after: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -339,9 +391,13 @@ class ModelSeam:
         known = history_seqs(self.journal.records)
         journaled = len(history) - unjournaled
         seqs = [*known[:journaled], *([None] * unjournaled)] if len(known) >= journaled else None
+        budget = dict(self.budget_state()) if self.budget_state is not None else None
+        if not unjournaled and tool_choice != "none":
+            # A safe boundary: every call of the previous turn is answered and journaled.
+            self._compact(history, tools, step=step, tool_choice=tool_choice, seqs=seqs, budget_state=budget)
         rendered = self.context.render(
             history, step=step, tools=tools, tool_choice=tool_choice, initial_count=self.initial_count,
-            seqs=seqs, budget_state=dict(self.budget_state()) if self.budget_state is not None else None,
+            seqs=seqs, budget_state=budget,
         )
         if rendered.exhausted:
             self._transitions(step, rendered)
@@ -407,9 +463,39 @@ class ModelSeam:
         provider = getattr(self.context, "execution_context", None) if self.context is not None else None
         return provider(environment) if provider is not None else None
 
-    def _transitions(self, step: int, rendered: RenderedContext) -> None:
-        for transition in rendered.transitions:
+    def _compact(
+        self,
+        history: Sequence[Mapping[str, Any]],
+        tools: Sequence[Mapping[str, Any]],
+        *,
+        step: int,
+        tool_choice: str | dict[str, Any],
+        seqs: Sequence[int | None] | None,
+        budget_state: Mapping[str, Any] | None,
+    ) -> PreparedCompaction | None:
+        """Ask the session for a compaction; journal it (the commit point) before the session applies it."""
+        preparer = getattr(self.context, "prepare_compaction", None)
+        if preparer is None:
+            return None
+        prepared = preparer(CompactionCall(
+            episode_id=self.journal.episode_id, step=step, history=history, tools=tools, tool_choice=tool_choice,
+            initial_count=self.initial_count, seqs=seqs, budget_state=budget_state,
+            journal=JournalView(self.journal.records), verifying=self.journal.verifying,
+        ))
+        if prepared is None:
+            return None
+        self._journal_transitions(step, prepared.transitions_before)
+        record = self.journal.compaction(step=step, **prepared.event)
+        prepared.commit(int(record["seq"]))
+        self._journal_transitions(step, prepared.transitions_after)
+        return prepared
+
+    def _journal_transitions(self, step: int, transitions: Sequence[Mapping[str, Any]]) -> None:
+        for transition in transitions:
             self.journal.context_transition(step=step, **{name: transition[name] for name in TRANSITION_FIELDS})
+
+    def _transitions(self, step: int, rendered: RenderedContext) -> None:
+        self._journal_transitions(step, rendered.transitions)
 
     def _context_render(self, step: int, rendered: RenderedContext, messages_sha256: str | None) -> None:
         last_seq = self.journal.records[-1]["seq"] if self.journal.records else 0
@@ -428,9 +514,9 @@ class ModelSeam:
             segment_tokens=dict(rendered.segment_tokens),
             max_tokens=rendered.max_tokens,
             slot_headroom=rendered.slot_headroom,
-            # Part 1 has one epoch, starting at the episode's first record. Compaction (part 4)
-            # moves it; history_end_seq is the newest journal record the history reflects.
-            epoch_start_seq=0,
+            # Epoch 0 starts at the episode's first record; a later epoch at its compaction event.
+            # history_end_seq is the newest journal record the history reflects.
+            epoch_start_seq=rendered.epoch_start_seq,
             history_end_seq=last_seq,
             recitation_sha256=rendered.recitation_sha256,
             tool_schema_sha256=canonical_hash(rendered.tool_list()),
@@ -452,6 +538,8 @@ def check_recorded_journal(context: ContextSession | None, records: Sequence[Map
 __all__ = [
     "CONTEXT_BUDGET_EXHAUSTED",
     "CallEnvironment",
+    "CompactionCall",
+    "PreparedCompaction",
     "ContextSession",
     "JournalView",
     "ModelCall",

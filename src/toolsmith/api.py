@@ -24,7 +24,8 @@ for a failed request). See ``toolsmith.timings``.
 the prompt still renders every tool in the request, but the grammar and the
 validator accept only the named subset, so a call outside it fails validation.
 ``None`` (the default) keeps every request byte-for-byte as before. An optional
-``grammar_cache`` reuses compiled tool grammars keyed by their exact inputs.
+``grammar_cache`` reuses compiled tool grammars and response-schema grammars
+keyed by their exact inputs (schema or tools, choice, protocol, compiler version).
 
 Every attempt can be written to a ``JsonlRecorder`` with the raw prompt, raw
 model output, grammar hash, and outcome. ``chat_stream`` streams the same
@@ -646,7 +647,7 @@ class ToolsmithService:
             if not self.use_grammars:
                 compiled = None
             elif structured_schema is not None:
-                compiled = self.grammar_compiler.compile_schema(structured_schema)
+                compiled = self._schema_grammar(structured_schema)
             else:
                 compiled = self._tool_grammar(callable_tools, choice)
         except SchemaNotSupportedError as exc:
@@ -712,6 +713,20 @@ class ToolsmithService:
         if cached is not None:
             return cached
         compiled = self.grammar_compiler.compile_tools(tools, choice)
+        self.grammar_cache.put(key, compiled)
+        return compiled
+
+    def _schema_grammar(self, schema: Mapping[str, Any]) -> CompiledGrammar:
+        """Compile (or reuse) a response-schema grammar, keyed by the schema, protocol, and compiler version."""
+        if self.grammar_cache is None:
+            return self.grammar_compiler.compile_schema(schema)
+        key = "schema-grammar:" + hashlib.sha256(json.dumps({
+            "version": GRAMMAR_CACHE_VERSION, "protocol": self.profile.protocol.value, "schema": schema,
+        }, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+        cached = self.grammar_cache.get(key)
+        if cached is not None:
+            return cached
+        compiled = self.grammar_compiler.compile_schema(schema)
         self.grammar_cache.put(key, compiled)
         return compiled
 

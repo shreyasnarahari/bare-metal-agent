@@ -1,0 +1,365 @@
+{
+  "episode_id": "ep_e3dea68adde718a8",
+  "steadyhand_version": "0.1.0",
+  "toolsmith_version": "0.1.0",
+  "journal_version": 1,
+  "profile": "scripted",
+  "model": "scripted/compaction",
+  "protocol": null,
+  "use_grammars": true,
+  "enable_thinking": false,
+  "seed": 0,
+  "temperature": 0.0,
+  "max_tokens": 256,
+  "budgets": {
+    "max_steps": 5,
+    "max_prompt_tokens": 24000,
+    "max_completion_tokens": 8000,
+    "max_wall_clock_s": null
+  },
+  "guard_limit": 3,
+  "paraphrase_final": false,
+  "fixture_sha256": "467b1b081d01127c768cef37a1659f1636973561ad93c455d58f4260fadc0d1c",
+  "schema_sha256": "198bd2b04bbf5765c2c5f1e3511072f4c775b10d7648dc8b282bd45d8d7ba38f",
+  "policy_sha256": "cbc514cce1582a052f8e4fd5e8213c23028839b0a72ee85a5d9146a2a461f2e3",
+  "system_prompt_sha256": "246f9f1550ebe605742f8b765f8fa38dda3aeb9974ba0ef3b5b8b3bb35d50bda",
+  "task_sha256": "4cb989704b2c792c0f5326b123eb0e49f8413c93b09f890a4a947dba05c46f52",
+  "fault_schedule_sha256": null,
+  "run_label": null,
+  "fault_schedule": null,
+  "recovery_policy": "typed_hint",
+  "system_prompt_variant": "plain",
+  "server_parallel": null,
+  "context_size": null,
+  "per_slot_context": null,
+  "context_config": {
+    "version": 1,
+    "strategy": "prefix_stable",
+    "slot_context": 32768,
+    "max_tokens": 256,
+    "safety_margin": 64,
+    "soft_limit": null,
+    "segment_caps": {},
+    "tokenizer": {
+      "kind": "fake",
+      "name": "regex-fake-v1",
+      "parity": "not_applicable"
+    },
+    "template_sha256": null,
+    "generation_path": "non_streaming",
+    "cache_semantics": {
+      "confirmed": false,
+      "new_tokens_field": null,
+      "total_tokens_field": null
+    },
+    "pinned_memory": [],
+    "allowed_tool_names": null,
+    "recitation": {
+      "max_handles": 4,
+      "max_item_chars": 120,
+      "max_items": 5
+    },
+    "overflow": "compact",
+    "observations": {
+      "version": 1,
+      "policy": {
+        "version": 1,
+        "audit": false,
+        "default": {
+          "reducer": "json_bounded_v1",
+          "preview_tokens": 768,
+          "text_pointer": "",
+          "pointers": [],
+          "required": [],
+          "head_lines": 30,
+          "tail_lines": 40,
+          "max_line_chars": 800,
+          "must_keep_patterns": [],
+          "marks": true,
+          "media_type": null
+        },
+        "rules": {
+          "build_project": {
+            "reducer": "exec_streams_v1",
+            "preview_tokens": 1200,
+            "text_pointer": "",
+            "pointers": [],
+            "required": [],
+            "head_lines": 20,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          },
+          "fetch_page": {
+            "reducer": "html_text_v1",
+            "preview_tokens": 1000,
+            "text_pointer": "/body",
+            "pointers": [],
+            "required": [],
+            "head_lines": 40,
+            "tail_lines": 20,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": false,
+            "media_type": null
+          },
+          "get_order": {
+            "reducer": "json_projection_v1",
+            "preview_tokens": 768,
+            "text_pointer": "",
+            "pointers": [
+              "/order_id",
+              "/customer_id",
+              "/status",
+              "/placed_at",
+              "/total_inr",
+              "/cancelled_at",
+              "/items/*/sku",
+              "/items/*/name",
+              "/items/*/quantity",
+              "/items/*/unit_price_inr",
+              "/notes/*/note_id",
+              "/notes/*/created_at"
+            ],
+            "required": [
+              "/order_id",
+              "/customer_id",
+              "/status",
+              "/total_inr"
+            ],
+            "head_lines": 30,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          },
+          "get_ticket": {
+            "reducer": "json_projection_v1",
+            "preview_tokens": 768,
+            "text_pointer": "",
+            "pointers": [
+              "/ticket_id",
+              "/customer_id",
+              "/order_id",
+              "/subject",
+              "/status",
+              "/created_at",
+              "/transitions/*/status",
+              "/transitions/*/at"
+            ],
+            "required": [
+              "/ticket_id",
+              "/customer_id",
+              "/status"
+            ],
+            "head_lines": 30,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          },
+          "list_payments": {
+            "reducer": "json_projection_v1",
+            "preview_tokens": 768,
+            "text_pointer": "",
+            "pointers": [
+              "/order_id",
+              "/captured_total_inr",
+              "/refunded_total_inr",
+              "/payments/*/payment_id",
+              "/payments/*/method",
+              "/payments/*/status",
+              "/payments/*/amount_inr",
+              "/payments/*/created_at",
+              "/refunds/*/refund_id",
+              "/refunds/*/amount_inr",
+              "/refunds/*/status",
+              "/refunds/*/created_at",
+              "/ledger_entries/*/entry_id",
+              "/ledger_entries/*/amount_inr",
+              "/ledger_entries/*/created_at"
+            ],
+            "required": [
+              "/order_id",
+              "/captured_total_inr",
+              "/refunded_total_inr"
+            ],
+            "head_lines": 30,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          },
+          "read_blob": {
+            "reducer": "none",
+            "preview_tokens": 1048576,
+            "text_pointer": "",
+            "pointers": [],
+            "required": [],
+            "head_lines": 30,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          },
+          "read_log": {
+            "reducer": "log_head_tail_v1",
+            "preview_tokens": 1200,
+            "text_pointer": "",
+            "pointers": [],
+            "required": [],
+            "head_lines": 20,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          },
+          "read_text": {
+            "reducer": "text_head_tail_v1",
+            "preview_tokens": 1000,
+            "text_pointer": "",
+            "pointers": [],
+            "required": [],
+            "head_lines": 30,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": false,
+            "media_type": null
+          },
+          "run_command": {
+            "reducer": "exec_streams_v1",
+            "preview_tokens": 1200,
+            "text_pointer": "",
+            "pointers": [],
+            "required": [],
+            "head_lines": 20,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          },
+          "run_python": {
+            "reducer": "exec_streams_v1",
+            "preview_tokens": 1200,
+            "text_pointer": "",
+            "pointers": [],
+            "required": [],
+            "head_lines": 20,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          },
+          "run_shell": {
+            "reducer": "exec_streams_v1",
+            "preview_tokens": 1200,
+            "text_pointer": "",
+            "pointers": [],
+            "required": [],
+            "head_lines": 20,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          },
+          "run_tests": {
+            "reducer": "exec_streams_v1",
+            "preview_tokens": 1200,
+            "text_pointer": "",
+            "pointers": [],
+            "required": [],
+            "head_lines": 20,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          },
+          "search_orders": {
+            "reducer": "json_projection_v1",
+            "preview_tokens": 768,
+            "text_pointer": "",
+            "pointers": [
+              "/customer_id",
+              "/status",
+              "/orders/*/order_id",
+              "/orders/*/status",
+              "/orders/*/placed_at",
+              "/orders/*/total_inr"
+            ],
+            "required": [
+              "/customer_id",
+              "/status"
+            ],
+            "head_lines": 30,
+            "tail_lines": 40,
+            "max_line_chars": 800,
+            "must_keep_patterns": [],
+            "marks": true,
+            "media_type": null
+          }
+        }
+      },
+      "namespace": "corpus.supported_core",
+      "catalog_id": "cat_5351e044b2954fb5a91ee93ce905a377",
+      "max_read_bytes": 16384,
+      "blob_format_version": 1,
+      "reducer_version": "tidemark-reducers-v1"
+    },
+    "compaction": {
+      "artifact_namespace": "corpus.supported_core",
+      "catalog_id": "cat_5351e044b2954fb5a91ee93ce905a377",
+      "check_mode": "full",
+      "judge": {
+        "prompt_version": "tidemark-judge-v1",
+        "seed": 0,
+        "temperature": 0.0,
+        "max_tokens": 16,
+        "excerpt_chars": 1200
+      },
+      "model": "scripted/compaction",
+      "seed": 0,
+      "temperature": 0.0,
+      "max_tokens": 1024,
+      "prompt_version": "tidemark-compactor-v1",
+      "schema_version": 1,
+      "schema_sha256": "9d935f06793f2bef6a91f096c17417fe9a7ec0d24e45a6c799d1e606327931d8",
+      "limits": {
+        "max_entries": {
+          "state": 16,
+          "decisions": 8,
+          "failed_attempts": 8,
+          "open_items": 8,
+          "handles": 8
+        },
+        "max_src": 4,
+        "max_text_chars": 400,
+        "max_goal_chars": 800,
+        "max_key_chars": 120
+      },
+      "keep_recent_turns": 0,
+      "summary_token_cap": 1536,
+      "min_steps_between_attempts": 0,
+      "force_at_steps": [
+        3
+      ],
+      "max_event_chars": 2400,
+      "max_source_chars": 48000,
+      "min_overlap": 0.5
+    }
+  },
+  "context_config_sha256": "a24e20e92766f05150d244b7d746e5e99936a2f4b9691f1ad6fced58d3422a07",
+  "tidemark_version": "0.1.0",
+  "completed": true
+}

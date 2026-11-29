@@ -45,6 +45,16 @@ and catalog revision, and bounded preview metadata, never the raw or shaped
 payload (the ``tool_result`` and the shaped request history hold those). Every
 field compares exactly in replay. An unshaped observation writes no event.
 
+Tidemark part 4 adds ``compaction``: one record per compaction attempt, written
+at a safe step boundary before that step's ``context_render``. A committed
+record is the epoch's commit point (written and fsynced before the session
+changes state); a failed one leaves the epoch unchanged and names the failure.
+It carries the range, lineage links, prompt and schema versions, the request,
+candidate, and accepted-summary hashes, the candidate's blob artifact handle,
+the bounded accepted summary, per-entry verdicts with citations and literal
+lists, counts, judge metrics, and usage, never source payloads or reasoning.
+Everything except ``timings`` compares exactly in replay.
+
 Only genuinely variable fields are volatile: model and tool timings, and a
 sandbox run's or egress decision's elapsed time, resource usage, and proxy
 byte counts. Verdicts, rule ids, taint labels, request hashes, and every
@@ -157,8 +167,39 @@ EVENT_FIELDS: dict[str, frozenset[str]] = {
         "raw_bytes", "shaped_bytes", "raw_tokens", "shaped_tokens", "omitted_ranges", "blob_handle", "blob_bytes",
         "blob_parts", "catalog_revision", "preview_metadata",
     }),
+    # Tidemark part 4: one compaction attempt (committed: the epoch commit point; failed: the state is unchanged).
+    "compaction": frozenset({
+        "step", "outcome", "failure", "trigger", "epoch_before", "epoch_after", "epoch_id", "previous_epoch_id",
+        "parent_compaction_seq", "source_start_seq", "compacted_through_seq", "compactor_prompt_version",
+        "summary_schema_version", "check_mode", "request_sha256", "candidate_sha256", "candidate_artifact_handle",
+        "candidate_bytes", "accepted_summary", "accepted_sha256", "entry_results", "unsupported_before",
+        "unsupported_after", "dropped_entry_counts", "judge_metrics", "usage", "timings", "context_config_sha256",
+        "state_sha256",
+    }),
 }
-CONTEXT_EVENTS = frozenset({"context_render", "backend_timings", "context_transition", "observation_shaped"})
+CONTEXT_EVENTS = frozenset({"context_render", "backend_timings", "context_transition", "observation_shaped", "compaction"})
+# Bounds and labels for compaction evidence: hashes, refs, verdicts, and a bounded accepted summary, never sources.
+COMPACTION_OUTCOMES = ("committed", "failed")
+COMPACTION_TRIGGERS = ("soft", "hard", "scheduled")
+COMPACTION_FAILURES = (
+    "compactor_unavailable", "candidate_invalid", "candidate_truncated", "no_supported_goal",
+    "compaction_budget_exhausted", "artifact_unavailable",
+)
+COMPACTION_CHECK_MODES = ("full", "lexical", "structural")
+ENTRY_VERDICTS = (
+    "supported", "unchecked", "unsupported", "uncited", "invalid_ref", "judge_unavailable", "contradictory",
+    "over_limit", "duplicate", "budget_dropped",
+)
+JUDGE_ANSWER_STATUSES = ("ok", "malformed", "unavailable", "timeout", "truncated")
+ENTRY_RESULT_KEYS = frozenset({
+    "entry_path", "entry_key", "verdict", "reason", "src", "matched_literals", "missing_literals", "judge",
+})
+MAX_ENTRY_RESULTS = 64
+MAX_ENTRY_STRINGS = 16
+MAX_ENTRY_STRING_CHARS = 200
+MAX_ACCEPTED_SUMMARY_BYTES = 64 * 1024
+_EPOCH_ID = re.compile(r"epoch-[0-9a-f]{24}")
+_ENTRY_PATH = re.compile(r"/(goal|(state|decisions|failed_attempts|open_items|handles)/(0|[1-9][0-9]*))")
 # Bounds on observation_shaped evidence: it describes a payload, it never carries one.
 MAX_OMITTED_RANGES = 64
 MAX_PREVIEW_METADATA_BYTES = 4096
@@ -179,6 +220,7 @@ VOLATILE_FIELDS: dict[str, frozenset[str]] = {
     "model_turn": frozenset({"elapsed_s"}),
     "tool_result": frozenset({"elapsed_s"}),
     "backend_timings": frozenset({"attempt_timings", "ttft_ms", "prompt_ms", "predicted_ms", "response_elapsed_ms"}),
+    "compaction": frozenset({"timings"}),
     **audit.VOLATILE_SECURITY_FIELDS,
 }
 
@@ -387,12 +429,124 @@ def check_observation_values(record: Mapping[str, Any]) -> tuple[str, str] | Non
     return None
 
 
+def _bounded_strings(value: Any) -> bool:
+    return isinstance(value, list) and len(value) <= MAX_ENTRY_STRINGS and all(
+        isinstance(item, str) and len(item) <= MAX_ENTRY_STRING_CHARS for item in value)
+
+
+def _check_entry_result(item: Any) -> str | None:
+    if not isinstance(item, dict) or set(item) != ENTRY_RESULT_KEYS:
+        return f"each entry result has exactly {sorted(ENTRY_RESULT_KEYS)}"
+    if not isinstance(item["entry_path"], str) or not _ENTRY_PATH.fullmatch(item["entry_path"]):
+        return "entry_path must point at the goal or a list entry"
+    if not isinstance(item["entry_key"], str) or not _SHA256.fullmatch(item["entry_key"]):
+        return "entry_key must be a sha256 hex digest"
+    if item["verdict"] not in ENTRY_VERDICTS:
+        return f"unknown verdict {item['verdict']!r}"
+    if not isinstance(item["reason"], str) or not 0 < len(item["reason"]) <= 64:
+        return "reason must be a short non-empty code"
+    for name in ("src", "matched_literals", "missing_literals"):
+        if not _bounded_strings(item[name]):
+            return f"{name} holds at most {MAX_ENTRY_STRINGS} strings of {MAX_ENTRY_STRING_CHARS} characters"
+    judge = item["judge"]
+    if judge is not None:
+        if not isinstance(judge, dict) or set(judge) != {"answer", "status", "prompt_tokens", "completion_tokens"}:
+            return "judge is null or {answer, status, prompt_tokens, completion_tokens}"
+        if judge["status"] not in JUDGE_ANSWER_STATUSES or (judge["status"] == "ok") != (judge["answer"] in ("yes", "no")):
+            return "a judge answer is yes or no exactly when its status is ok"
+        if judge["status"] != "ok" and judge["answer"] is not None:
+            return "a failed judge call has no answer"
+        if not _count(judge["prompt_tokens"]) or not _count(judge["completion_tokens"]):
+            return "judge token counts must be non-negative integers"
+    return None
+
+
+def check_compaction_values(record: Mapping[str, Any]) -> tuple[str, str] | None:
+    """The first bad value in a ``compaction`` record, as ``(field, problem)``, or None."""
+    outcome, failure = record["outcome"], record["failure"]
+    if outcome not in COMPACTION_OUTCOMES:
+        return "outcome", f"unknown outcome {outcome!r}"
+    committed = outcome == "committed"
+    if committed != (failure is None) or (failure is not None and failure not in COMPACTION_FAILURES):
+        return "failure", "a committed compaction has no failure; a failed one names a known failure"
+    if record["trigger"] not in COMPACTION_TRIGGERS:
+        return "trigger", f"unknown trigger {record['trigger']!r}"
+    for name in ("epoch_before", "epoch_after", "source_start_seq", "compacted_through_seq"):
+        if not _count(record[name]):
+            return name, f"{name} must be a non-negative integer"
+    if record["epoch_after"] != record["epoch_before"] + (1 if committed else 0):
+        return "epoch_after", "a committed compaction advances the epoch by one; a failed one leaves it"
+    if record["source_start_seq"] > record["compacted_through_seq"]:
+        return "compacted_through_seq", "the compacted range must not end before it starts"
+    epoch_id = record["epoch_id"]
+    if committed != (isinstance(epoch_id, str) and bool(_EPOCH_ID.fullmatch(epoch_id))) or (not committed and epoch_id is not None):
+        return "epoch_id", "a committed compaction names its derived epoch id; a failed one has none"
+    previous = record["previous_epoch_id"]
+    if previous is not None and not (isinstance(previous, str) and _EPOCH_ID.fullmatch(previous)):
+        return "previous_epoch_id", "previous_epoch_id must be an epoch id or null"
+    if (previous is None) != (record["parent_compaction_seq"] is None) or not _optional_count(record["parent_compaction_seq"]):
+        return "parent_compaction_seq", "the parent compaction seq and the previous epoch id are both set or both null"
+    if not isinstance(record["compactor_prompt_version"], str) or not record["compactor_prompt_version"]:
+        return "compactor_prompt_version", "compactor_prompt_version must be a non-empty string"
+    if not _count(record["summary_schema_version"]) or record["summary_schema_version"] < 1:
+        return "summary_schema_version", "summary_schema_version must be a positive integer"
+    if record["check_mode"] not in COMPACTION_CHECK_MODES:
+        return "check_mode", f"unknown check mode {record['check_mode']!r}"
+    for name in ("request_sha256", "context_config_sha256", "state_sha256"):
+        if record[name] is None or not _optional_hash(record[name]):
+            return name, f"{name} must be a sha256 hex digest"
+    handle, size, digest = record["candidate_artifact_handle"], record["candidate_bytes"], record["candidate_sha256"]
+    if not _optional_hash(digest):
+        return "candidate_sha256", "candidate_sha256 must be a sha256 hex digest or null"
+    if handle is not None and not (isinstance(handle, str) and _BLOB_HANDLE.fullmatch(handle)):
+        return "candidate_artifact_handle", "candidate_artifact_handle must be a full blob handle or null"
+    if (handle is None) != (size is None) or not _optional_count(size) or (handle is not None and digest is None):
+        return "candidate_bytes", "an artifact handle comes with its byte count and candidate hash"
+    summary, summary_sha = record["accepted_summary"], record["accepted_sha256"]
+    if committed != isinstance(summary, dict) or (not committed and summary is not None):
+        return "accepted_summary", "a committed compaction carries its accepted summary; a failed one has none"
+    if (summary is None) != (summary_sha is None) or not _optional_hash(summary_sha):
+        return "accepted_sha256", "accepted_sha256 hashes the accepted summary (null without one)"
+    if summary is not None:
+        try:
+            size_bytes = len(json.dumps(summary, ensure_ascii=False, allow_nan=False, sort_keys=True).encode("utf-8"))
+        except (TypeError, ValueError):
+            return "accepted_summary", "accepted_summary must be plain, finite JSON"
+        if size_bytes > MAX_ACCEPTED_SUMMARY_BYTES or "goal" not in summary:
+            return "accepted_summary", f"accepted_summary needs a goal and stays under {MAX_ACCEPTED_SUMMARY_BYTES} bytes"
+    results = record["entry_results"]
+    if not isinstance(results, list) or len(results) > MAX_ENTRY_RESULTS:
+        return "entry_results", f"entry_results holds at most {MAX_ENTRY_RESULTS} results"
+    for item in results:
+        problem = _check_entry_result(item)
+        if problem is not None:
+            return "entry_results", problem
+    for name in ("unsupported_before", "unsupported_after"):
+        if not _count(record[name]):
+            return name, f"{name} must be a non-negative integer"
+    for name in ("dropped_entry_counts", "judge_metrics"):
+        value = record[name]
+        if not isinstance(value, dict) or not all(isinstance(k, str) and _count(v) for k, v in value.items()):
+            return name, f"{name} must map names to non-negative integers"
+    usage = record["usage"]
+    if not isinstance(usage, dict) or usage.get("purpose") != "compaction" or not all(
+            _count(usage.get(name)) for name in ("prompt_tokens", "completion_tokens")):
+        return "usage", "usage has purpose 'compaction' and non-negative token counts"
+    timings = record["timings"]
+    if not isinstance(timings, dict) or not all(isinstance(k, str) and _optional_ms(v) and v is not None
+                                                for k, v in timings.items()):
+        return "timings", "timings maps names to non-negative milliseconds"
+    return None
+
+
 def check_context_values(event: str, record: Mapping[str, Any]) -> tuple[str, str] | None:
     """The first bad value in a Tidemark context record, as ``(field, problem)``, or None."""
     if not _count(record.get("step")):
         return "step", "step must be a non-negative integer"
     if event == "observation_shaped":
         return check_observation_values(record)
+    if event == "compaction":
+        return check_compaction_values(record)
     if event == "context_transition":
         if record["transition"] not in TRANSITIONS:
             return "transition", f"unknown transition {record['transition']!r}"
@@ -801,6 +955,18 @@ class EpisodeJournal:
             "catalog_revision": catalog_revision, "preview_metadata": dict(preview_metadata),
         })
 
+    def compaction(self, *, step: int, **fields: Any) -> dict[str, Any]:
+        """One compaction attempt (Tidemark part 4). A committed record is the epoch's commit point: it is
+        written and fsynced before the session changes its state, so a crash leaves zero or one epoch."""
+        unknown = set(fields) - EVENT_FIELDS["compaction"]
+        if unknown:
+            raise ValueError(f"compaction: unknown fields {sorted(unknown)}")
+        writing = not self.verifying and self._write
+        record = self._context("compaction", {"step": step, **fields})
+        if writing:
+            _fsync(self.path)
+        return record
+
     def _context(self, event: str, fields: dict[str, Any]) -> dict[str, Any]:
         # Checked before writing, so an invalid context record never reaches the file.
         problem = check_context_values(event, fields)
@@ -1164,6 +1330,15 @@ def _round_ms(value: float | None) -> float | None:
     return None if value is None else round(float(value), 3)
 
 
+def _fsync(path: Path) -> None:
+    """Flush a written journal file to disk (the compaction commit point)."""
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def dump_record(record: Mapping[str, Any]) -> str:
     """A record serialized exactly as ``JsonlRecorder`` writes it."""
     return json.dumps(dict(record), ensure_ascii=False, sort_keys=True)
@@ -1179,6 +1354,7 @@ __all__ = [
     "JournalFormatError",
     "LOCAL_JOURNAL_DIR",
     "ReplayMismatch",
+    "check_compaction_values",
     "check_context_values",
     "check_record",
     "comparable",

@@ -54,7 +54,8 @@ def test_work_conserving_fills_every_free_slot_in_arrival_order():
     for thread in threads:
         thread.start()
         wait_for(lambda: pool.snapshot()["model_waiting"] == threads.index(thread) + 1)
-    assert pool.snapshot() == {"slots_busy": 2, "slots_usable": 2, "slots_pinned_idle": 0, "model_waiting": 2}
+    assert pool.snapshot() == {"slots_busy": 2, "slots_usable": 2, "slots_pinned_idle": 0, "model_waiting": 2,
+                               "slots_busy_compactor": 0, "slots_busy_judge": 0, "compaction_waiting": 0}
     pool.release(first)
     wait_for(lambda: len(order) == 1)
     assert order[0][0] == "c" and order[0][1].slot_id == first.slot_id  # the free slot went to the earliest waiter
@@ -87,7 +88,8 @@ def test_pinned_affinity_keeps_a_slot_through_tool_waits_until_the_episode_ends(
     pool = SlotPool(1, affinity="pinned")
     lease = pool.acquire("a")
     pool.release(lease)  # a is running a tool; its slot stays pinned
-    assert pool.snapshot() == {"slots_busy": 0, "slots_usable": 1, "slots_pinned_idle": 1, "model_waiting": 0}
+    assert pool.snapshot() == {"slots_busy": 0, "slots_usable": 1, "slots_pinned_idle": 1, "model_waiting": 0,
+                               "slots_busy_compactor": 0, "slots_busy_judge": 0, "compaction_waiting": 0}
     got = []
     waiter = threading.Thread(target=lambda: got.append(pool.acquire("b")))
     waiter.start()
