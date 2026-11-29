@@ -17,6 +17,14 @@ shaping at arrival (``tidemark.observations``, ``reducers``), the immutable,
 content-addressed blob store behind ``read_blob`` (``tidemark.blobs``), the
 trusted execution resources handlers receive (``tidemark.resources``), and the
 observation corpus, gate, and benchmark (``tidemark.eval.observations``).
+Part 4 adds cited compaction (``tidemark.compaction``, ``source_check``,
+``epochs``, ``summary_schema``, ``replay``). Part 5 adds long-term memory as a
+library: the namespace-scoped SQLite/FTS5 store (``tidemark.memory_store``,
+``memory_types``), pinned local embeddings (``tidemark.embeddings``), hybrid
+time-aware retrieval (``tidemark.memory_retrieval``), snapshots and verified
+restore (``tidemark.memory_backup``), the shared embedding and writer queues
+(``tidemark.memory_service``), and retrieval metrics (``tidemark.eval.memory``,
+``tidemark.eval.memory_metrics``). Nothing retrieves memory into a prompt yet.
 
 Nothing is enabled by installing the package. Steadyhand only uses Tidemark when
 a caller passes a session as ``run_episode(context=...)``.

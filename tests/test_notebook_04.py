@@ -1,4 +1,4 @@
-"""Structure, shared cells, the CPU gates, and the live cells of the Tidemark notebook (parts 1-4)."""
+"""Structure, shared cells, the CPU gates, and the live cells of the Tidemark notebook (parts 1-5)."""
 
 import ast
 import json
@@ -13,7 +13,7 @@ SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "ha
 LIVE_CELLS = (
     "tidemark-capacity-probe", "tidemark-tokenizer-probe", "tidemark-utilization-smoke",
     "tidemark-baseline", "tidemark-baseline-report", "tidemark-prefix-smoke", "tidemark-observation-benchmark",
-    "tidemark-compaction-smoke",
+    "tidemark-compaction-smoke", "tidemark-memory-smoke",
 )
 
 
@@ -40,6 +40,7 @@ def test_the_cells_are_valid_ordered_and_have_no_outputs():
         "tidemark-prefix-gate",
         "tidemark-observation-gate",
         "tidemark-compaction-gate",
+        "tidemark-memory-gate",
         "tidemark-runtime-notes",
         "tidemark-settings",
         "steadyhand-runtime",
@@ -67,7 +68,8 @@ def test_the_introduction_names_the_other_notebooks_plan_and_evidence_boundary()
     intro = notebook_source("introduction")
     assert all(name in intro for name in ("01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb"))
     assert "Tidemark/" in intro and "tests/test_notebook_04.py" in intro
-    assert "Parts 1–4 checkpoint" in intro and "later parts are not implemented yet" in intro
+    assert "Parts 1–5 checkpoint" in intro and "later parts are not implemented yet" in intro
+    assert "memory gate" in intro and "memory smoke" in intro and "pinned embedding model on CPU" in intro
     assert "observation benchmark" in intro and "inline or restorable through its blob handle" in intro
     assert "compaction smoke" in intro and "no unsupported summary entry accepted" in intro
     assert "Nothing above the live cells runs a model" in intro and "both a T4 and an L4" in intro
@@ -159,7 +161,8 @@ def test_the_settings_cell_pins_qwen3_and_derives_paths(tmp_path, monkeypatch):
 
 
 def test_the_live_cells_follow_the_part_1_contract():
-    capacity, parity, smoke, baseline, report, prefix, observations, compaction = (notebook_source(cell_id) for cell_id in LIVE_CELLS)
+    capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory = (
+        notebook_source(cell_id) for cell_id in LIVE_CELLS)
     # The shared cleanup cell stops the Tidemark server through this name.
     assert "def stop_steadyhand_runtime():" in capacity and "global TIDEMARK_ACTIVE" in capacity
     assert "fit_capacity(" in capacity and "plan_capacity(" in capacity and "did_not_fit" in capacity
@@ -189,7 +192,16 @@ def test_the_live_cells_follow_the_part_1_contract():
     assert "next_prefill_evaluated" in compaction and "cpu_submit=scheduler.submit_cpu" in compaction
     assert "BlobMirror(" in compaction and "restore(" in compaction and "secrets=(HF_TOKEN, LOCAL_KEY)" in compaction
     assert "raise RuntimeError(f'Compaction smoke problems" in compaction
-    for source in (capacity, parity, smoke, baseline, report, prefix, observations, compaction):
+    assert "HFEmbeddingProvider(BGE_SMALL_EN_V15" in memory and "check_provider(TIDEMARK_EMBEDDER)" in memory
+    assert "threads=tidemark_budget.embedding_threads" in memory and "probe_fts5()" in memory
+    assert "cross_connection_smoke(" in memory and "require_gold=False" in memory
+    assert "autotune_embedding(" in memory and "embedding_candidates(TIDEMARK_ENVELOPE.cpu_count" in memory
+    assert "embedding-profile.json" in memory and "memory-overlap.json" in memory and "memory-summary.json" in memory
+    assert "overlap(" in memory and "serial_rankings(" in memory and "set_phase('memory-overlap')" in memory
+    assert "add_counts('memory_embedding'" in memory and "MemorySnapshotter(" in memory and "restore_snapshot(" in memory
+    assert "TIDEMARK_MEMORY_GPU_PROBE" in memory and "gpu_embedding_decision(" in memory and "with_device('cuda')" in memory
+    assert "raise RuntimeError(f'Memory smoke problems" in memory and "secrets=(HF_TOKEN, LOCAL_KEY)" in memory
+    for source in (capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory):
         # Secrets are passed to clients and redaction, never printed or written into a record.
         assert not [line for line in source.splitlines() if ("print(" in line or "atomic_write_json(" in line)
                     and ("LOCAL_KEY" in line or "HF_TOKEN" in line)]
@@ -223,6 +235,7 @@ def test_the_runtime_notes_describe_the_observation_benchmark_and_compaction_smo
     notes = notebook_source("tidemark-runtime-notes")
     assert "8. **Observation benchmark** (part 3)" in notes and "read-only blob store" in notes
     assert "9. **Compaction smoke** (part 4)" in notes and "recorded compactions" in notes
+    assert "10. **Memory smoke** (part 5)" in notes and "bge-small-en-v1.5" in notes and "measured spare VRAM" in notes
 
 
 def test_the_compaction_gate_runs_the_labeled_corpus_on_cpu(tmp_path):
@@ -232,6 +245,14 @@ def test_the_compaction_gate_runs_the_labeled_corpus_on_cpu(tmp_path):
     assert gate["passed"] is True and gate["lexical"]["false_accepts"] == 0 and gate["lexical"]["unsupported_after"] == 0
     assert gate["structural_unchecked"]["false_accepts"] > 0 and gate["corpus"]["cases"] >= 20
     assert json.loads((tmp_path / "tidemark" / "compaction-gate.json").read_text())["passed"] is True
+
+
+def test_the_memory_gate_runs_on_cpu(tmp_path):
+    namespace = {"DRIVE_RECORDS": tmp_path, "Path": Path, "json": json}
+    exec(compile(notebook_source("tidemark-memory-gate"), str(NOTEBOOK_PATH), "exec"), namespace)
+    gate = namespace["TIDEMARK_MEMORY_GATE"]
+    assert gate["passed"] is True and all(gate["parts"].values()) and "not a semantic" in gate["note"]
+    assert json.loads((tmp_path / "tidemark" / "memory-gate.json").read_text())["passed"] is True
 
 
 class FakeLive:
@@ -406,6 +427,110 @@ def test_the_compaction_smoke_cell_runs_end_to_end_on_cpu_fakes(tmp_path, monkey
         assert again["outcomes"] == summary["outcomes"] and again["replay"]["passed"]
         assert again["compactor_policy"] == summary["compactor_policy"]
         assert again["compactions"]["committed"] == summary["compactions"]["committed"]
+    finally:
+        sampler.stop()
+        scheduler.close()
+
+
+class FakeHFProvider:
+    """Stands in for the pinned HF model in the memory smoke: hash vectors (non-semantic), tunable knobs."""
+
+    def __init__(self, identity=None, *, threads=None, batch_size=16, **kwargs):
+        from tidemark.embeddings import HashEmbedder
+
+        self._inner = HashEmbedder(48)
+        self.threads, self.batch_size = threads, batch_size
+        self.evidence, self.load_s = {"pooling": "fake"}, 0.0
+
+    @property
+    def identity(self):
+        return self._inner.identity
+
+    def set_threads(self, threads):
+        self.threads = threads
+
+    def embed_documents(self, texts):
+        return self._inner.embed_documents(texts)
+
+    def embed_query(self, text):
+        return self._inner.embed_query(text)
+
+
+def test_the_memory_smoke_cell_runs_end_to_end_on_cpu_fakes(tmp_path, monkeypatch):
+    """The live cell's wiring (model check, cross-connection, fixture, autotune, overlap, snapshot/restore, resume)."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    import steadyhand
+    import tidemark.embeddings
+    from tidemark.assembler import SpanRenderer
+    from tidemark.eval.baseline import BaselineSpec, dataset_sha256, load_long_horizon
+    from tidemark.eval.prefix import ChatMLTemplate
+    from tidemark.runtime import ResourceSampler
+    from tidemark.scheduler import Scheduler, SchedulerPlan
+    from tidemark.tokenizer import RegexTokenizer
+    from tidemark.types import ContextConfig
+    from toolsmith.protocols import QWEN3_PROFILE
+
+    monkeypatch.setattr(steadyhand, "worker_service", lambda *args, **kwargs: None)
+    monkeypatch.setattr(steadyhand, "SteadyhandClient", FakeLive)
+    monkeypatch.setattr(tidemark.embeddings, "HFEmbeddingProvider", FakeHFProvider)
+    monkeypatch.setenv("TIDEMARK_AUTOTUNE", "1")
+    monkeypatch.setenv("TIDEMARK_MEMORY_DOCS", "96")
+    monkeypatch.delenv("TIDEMARK_MEMORY_RUN_ID", raising=False)
+    monkeypatch.delenv("TIDEMARK_MEMORY_GPU_PROBE", raising=False)
+
+    base_plan = SchedulerPlan(agent_slots=2, episode_workers=3)
+    plan = SimpleNamespace(per_slot_context=16384, total_slots=2, scheduler_plan=lambda: base_plan, sha256=lambda: "p" * 64)
+    tasks = load_long_horizon()
+    tokenizer = RegexTokenizer()
+    prefix = ContextConfig(slot_context=16384, max_tokens=256, strategy="prefix_stable", tokenizer=tokenizer.identity())
+
+    def spec(run_id, chosen, _plan):
+        return BaselineSpec(run_id=run_id, task_ids=tuple(t.task_id for t in chosen), dataset_sha256=dataset_sha256(chosen),
+                            context_config=prefix.as_dict(), mode="forced_prefix", gpu="t4",
+                            model={"profile": "fake"}, server={"plan_sha256": "p" * 64}, scheduler=base_plan.as_dict())
+
+    scheduler = Scheduler(base_plan, cpu_executor=lambda: ThreadPoolExecutor(1))
+    sampler = ResourceSampler(tmp_path / "samples.jsonl", interval=0.2, snapshot=scheduler.snapshot, disk_path=tmp_path)
+    sampler.start()
+    budget = SimpleNamespace(embedding_threads=1, llama_threads=1, orchestration_cpus=1, ram_budget_mib=8192, io_threads=2)
+    namespace = {
+        "os": os, "json": json, "Path": Path, "time": time, "HARDWARE": FakeHardware(), "TIDEMARK_SHAPE": "wide",
+        "TIDEMARK_LOCAL": tmp_path / "local", "TIDEMARK_RECORDS": tmp_path / "drive", "TIDEMARK_COMPACTION": {"run_id": "x"},
+        "TIDEMARK_TOKENIZER": tokenizer, "TIDEMARK_PREFIX_CONTEXT": prefix, "TIDEMARK_TASKS": tasks, "tidemark_spec": spec,
+        "tidemark_span_renderer": lambda: SpanRenderer(ChatMLTemplate(), RegexTokenizer(), protocol=QWEN3_PROFILE.protocol),
+        "TIDEMARK_ACTIVE": {"client": None, "renderer": None, "profile": QWEN3_PROFILE, "scheduler": scheduler, "sampler": sampler},
+        "TIDEMARK_GENERATION_PATH": "buffered_stream", "TIDEMARK_GRAMMARS": None, "TIDEMARK_MAX_TOKENS": 256,
+        "TIDEMARK_PLAN": plan, "HF_TOKEN": "hf-fake-token", "LOCAL_KEY": "local-fake-key",
+        "TIDEMARK_SERVING": {"model_file": "fake.gguf"}, "tidemark_budget": budget,
+        "TIDEMARK_ENVELOPE": SimpleNamespace(cpu_count=2),
+    }
+    try:
+        exec(compile(notebook_source("tidemark-memory-smoke"), str(NOTEBOOK_PATH), "exec"), namespace)
+        summary = namespace["TIDEMARK_MEMORY"]
+        assert summary["cross_connection"]["passed"] and summary["fixture"]["passed"]
+        assert all(summary["fixture"]["structural_passed"].values()) and summary["restore"]["searches_equal"]
+        assert summary["overlap"]["checks"] == {"serial_equivalent_rankings": True, "bounded_queues": True,
+                                                "writer_progress": True, "episode_progress": True}
+        assert summary["overlap"]["episodes"]["episodes_completed"] == 4
+        assert len(summary["embedding_profile"]["measurements"]) == 8  # threads (1, 2) x batch sizes (1, 8, 16, 32)
+        assert summary["durability"]["durability_lag"] == 0 and summary["gpu_probe"] == {"requested": False, "decision": None}
+        assert summary["embedding"]["identity"]["semantic"] is False
+        drive = tmp_path / "drive" / "memory" / "memory-v1-t4-wide"
+        for name in ("memory-summary.json", "embedding-profile.json", "memory-overlap.json", "memory-fixture-real-embeddings.json"):
+            assert (drive / name).exists(), name
+        assert list((drive / "snapshots").rglob("*.manifest.json"))
+        # A rerun (a fresh runtime after a disconnect) reuses the frozen profile and the overlap record, with fresh
+        # run-owned smoke databases.
+        import shutil
+
+        shutil.rmtree(tmp_path / "local")
+        exec(compile(notebook_source("tidemark-memory-smoke"), str(NOTEBOOK_PATH), "exec"), namespace)
+        again = namespace["TIDEMARK_MEMORY"]
+        assert again["embedding_profile"] == summary["embedding_profile"] and again["overlap"] == summary["overlap"]
+        assert again["attempt"] != summary["attempt"] and again["restore"]["searches_equal"]
     finally:
         sampler.stop()
         scheduler.close()
