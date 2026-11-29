@@ -3,8 +3,10 @@
 MaskBench times each engine on the same schemas and token sequences: compile the
 grammar (TTFM, time to first mask), then compute the mask and commit one token
 per step (TBM, time between masks). This adapter wires in Toolsmith's grammar
-compiler, automaton, and trie-walking mask engine, using the slow Llama
-tokenizer MaskBench uses for every engine.
+compiler, automaton, and trie-walking mask engine. A slow SentencePiece
+Llama tokenizer is decoded from ``▁`` and ``<0xNN>`` pieces. Transformers v5
+reports Llama 3.1 as a fast byte-level tokenizer, and those pieces use the
+same byte-to-unicode map as Qwen.
 """
 
 from __future__ import annotations
@@ -31,8 +33,14 @@ class ToolsmithMaskEngine:
     # MaskBench assigns ``tokenizer`` first, then calls init().
     def init(self) -> None:
         if self.tokenizer is None:
-            raise RuntimeError("Assign a slow Llama tokenizer before init()")
-        self.vocabulary = Vocabulary.from_llama_tokenizer(self.tokenizer)
+            raise RuntimeError("Assign a Llama tokenizer before init()")
+        # The SentencePiece builder refuses a fast tokenizer because it hides
+        # ▁ and <0xNN>. Llama 3.1's vocab is byte-level BPE, so that builder
+        # is the wrong one; the Qwen builder reads those bytes directly.
+        if getattr(self.tokenizer, "is_fast", False):
+            self.vocabulary = Vocabulary.from_qwen_tokenizer(self.tokenizer)
+        else:
+            self.vocabulary = Vocabulary.from_llama_tokenizer(self.tokenizer)
 
     def get_id(self) -> str:
         return "toolsmith"

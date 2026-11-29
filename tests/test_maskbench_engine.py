@@ -50,6 +50,38 @@ def test_llama_codec_recovers_bytes_specials_and_padding():
         Vocabulary.from_llama_tokenizer(SimpleNamespace(is_fast=True))
 
 
+def test_a_fast_byte_level_llama_tokenizer_builds_a_vocabulary():
+    def bytes_to_unicode():
+        values = list(range(ord("!"), ord("~") + 1))
+        values += list(range(ord("¡"), ord("¬") + 1))
+        values += list(range(ord("®"), ord("ÿ") + 1))
+        characters = values[:]
+        extra = 0
+        for byte in range(256):
+            if byte not in values:
+                values.append(byte)
+                characters.append(256 + extra)
+                extra += 1
+        return {byte: chr(character) for byte, character in zip(values, characters)}
+
+    encoder = bytes_to_unicode()
+
+    class FastLlama:
+        is_fast = True
+        eos_token_id = 90
+        added_tokens_decoder = {90: Added("<|end_of_text|>", True)}
+
+        def get_vocab(self):
+            return {encoder[ord("a")]: 0, encoder[32]: 1, "<|end_of_text|>": 90}
+
+    engine = ToolsmithMaskEngine(cache_size=0)
+    engine.tokenizer = FastLlama()
+    engine.init()
+    assert engine.vocabulary.raw_bytes(0) == b"a"
+    assert engine.vocabulary.raw_bytes(1) == b" "
+    assert engine.vocabulary.raw_tokens[90] is None
+
+
 def test_mask_commit_reset_and_disallowed_token_does_not_advance():
     engine = ToolsmithMaskEngine(cache_size=0)
     engine.tokenizer = FakeLlamaTokenizer()

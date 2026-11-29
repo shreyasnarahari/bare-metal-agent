@@ -9,7 +9,7 @@ from toolsmith.evaluation.bfcl_adapter import (
     result_entry,
 )
 from toolsmith.evaluation.bfcl_handler import decode_standardized_result
-from toolsmith.evaluation.bfcl_runner import BFCLRunner
+from toolsmith.evaluation.bfcl_runner import BFCLRunner, register_handlers_for_score_dir
 from toolsmith.evaluation.models import CaseResult, Mode, RunConfig
 from toolsmith.evaluation.policies import (
     DeferredSchemaValidator,
@@ -17,7 +17,7 @@ from toolsmith.evaluation.policies import (
     reuse_grammar_result,
     service_options,
 )
-from toolsmith.protocols import ToolProtocol
+from toolsmith.protocols import QWEN3_PROFILE, QWEN35_PROFILE, ToolProtocol
 
 WEATHER = {
     "type": "function",
@@ -197,6 +197,32 @@ def test_prompt_policy_defers_schema_without_compiling_pattern():
     assert service.chat(request)["choices"][0]["message"]["content"] == "Done"
     assert "grammar" not in client.settings
     assert isinstance(DeferredSchemaValidator, type)
+
+
+def test_score_dir_directories_are_registered_before_bfcl_reloads_them(tmp_path, monkeypatch):
+    # A previous kernel left thinking scores on disk. Scoring prompt must still
+    # register that directory, because BFCL's leaderboard walk looks it up.
+    score_dir = tmp_path / "bfcl-score"
+    (score_dir / "toolsmith-qwen3-thinking").mkdir(parents=True)
+    (score_dir / "toolsmith_qwen35_prompt").mkdir()
+    (score_dir / "data_overall.csv").write_text("not a model\n")
+    registered = []
+    monkeypatch.setattr(
+        "toolsmith.evaluation.bfcl_handler.register_handler",
+        lambda registry_name, *, model_name: registered.append((registry_name, model_name)),
+    )
+
+    register_handlers_for_score_dir(
+        str(score_dir),
+        current_registry="toolsmith-qwen3-prompt",
+        current_model=QWEN3_PROFILE.model,
+    )
+
+    assert ("toolsmith-qwen3-prompt", QWEN3_PROFILE.model) in registered
+    assert ("toolsmith-qwen3-thinking", QWEN3_PROFILE.model) in registered
+    # Underscores are what BFCL turns back into slashes for the lookup.
+    assert ("toolsmith/qwen35/prompt", QWEN35_PROFILE.model) in registered
+    assert all(name != "data_overall.csv" for name, _ in registered)
 
 
 def test_repair_reuse_never_retries_backend_or_truncation():

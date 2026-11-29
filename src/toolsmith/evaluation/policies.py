@@ -70,8 +70,20 @@ INFRASTRUCTURE_CODES = frozenset({
 })
 
 
+def _context_overflow(exc: BaseException) -> bool:
+    """True when llama.cpp rejected the prompt for being longer than the slot."""
+    text = str(exc)
+    return "exceed_context_size_error" in text or "exceeds the available context size" in text
+
+
 def is_infrastructure_error(exc: BaseException) -> bool:
-    """True when the shim or llama-server failed (down, hung, timed out), not the model's output."""
+    """True when the shim or llama-server failed (down, hung, timed out), not the model's output.
+
+    A prompt longer than the slot is one failed request. llama.cpp answers HTTP 400
+    and the shim reports that as 502; the server itself is still up.
+    """
+    if _context_overflow(exc):
+        return False
     if isinstance(exc, (ConnectionError, TimeoutError)):
         return True
     try:

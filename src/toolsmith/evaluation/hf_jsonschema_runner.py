@@ -95,12 +95,43 @@ def run_unit(unit: HfUnit, directory: str | Path, identity: Mapping[str, Any], m
         return "skipped"
     model, tokenizer, vocabulary = _STATE["model"], _STATE["tokenizer"], _STATE["vocabulary"]
     if unit.mode == "fixed":
-        result = _STATE["constrained"](
-            model, tokenizer, vocabulary, unit.prompt, _STATE["make_controller"](vocabulary, unit.schema),
+        # JSONSchemaBench includes dialects this compiler rejects. That is one
+        # unsupported schema, not a dead worker.
+        try:
+            controller = _STATE["make_controller"](vocabulary, unit.schema)
+        except Exception as exc:
+            from ..grammar import SchemaNotSupportedError
+
+            if not isinstance(exc, SchemaNotSupportedError):
+                raise
+            write_identified_json(
+                path,
+                {"text": "", "token_ids": [], "stop_reason": "unsupported_schema", "error": str(exc)},
+                identity,
+            )
+            return "written"
+        generate = lambda: _STATE["constrained"](
+            model, tokenizer, vocabulary, unit.prompt, controller,
             max_new_tokens=max_new_tokens, seed=0,
         )
     else:
-        result = _STATE["unconstrained"](model, tokenizer, vocabulary, unit.prompt, max_new_tokens=max_new_tokens, seed=0)
+        generate = lambda: _STATE["unconstrained"](
+            model, tokenizer, vocabulary, unit.prompt, max_new_tokens=max_new_tokens, seed=0,
+        )
+    try:
+        result = generate()
+    except Exception as exc:
+        # A prompt long enough to exhaust the T4 is one unit. The worker keeps the
+        # model and continues with the rest of the queue.
+        if type(exc).__name__ != "OutOfMemoryError" and "CUDA out of memory" not in str(exc):
+            raise
+        import torch
+
+        torch.cuda.empty_cache()
+        write_identified_json(
+            path, {"text": "", "token_ids": [], "stop_reason": "cuda_oom", "error": str(exc)}, identity,
+        )
+        return "written"
     write_identified_json(
         path, {"text": result.text, "token_ids": list(result.token_ids), "stop_reason": result.stop_reason}, identity,
     )

@@ -153,6 +153,47 @@ def score_entries(results: list[Any], *, full: bool) -> list[dict[str, Any]]:
     return entries
 
 
+def _model_name_for_registry(registry_name: str, default: str) -> str:
+    """The Hugging Face id for a Toolsmith score directory; ``default`` when it is not one of ours."""
+    from ..protocols import QWEN3_PROFILE, QWEN35_PROFILE
+
+    # qwen35 shares a prefix with qwen3, so it has to be tested first.
+    if registry_name.startswith(("toolsmith-qwen35", "toolsmith/qwen35")):
+        return QWEN35_PROFILE.model
+    if registry_name.startswith(("toolsmith-qwen3", "toolsmith/qwen3")):
+        return QWEN3_PROFILE.model
+    return default
+
+
+def register_handlers_for_score_dir(
+    score_dir: str,
+    *,
+    current_registry: str,
+    current_model: str,
+) -> None:
+    """Register the model being scored and every model directory already in ``score_dir``.
+
+    BFCL's leaderboard writer lists every directory under the score root and looks
+    each one up in ``MODEL_CONFIG_MAPPING``. A directory left by an earlier kernel
+    is not registered merely because this process is scoring a different mode.
+    """
+    from .bfcl_handler import register_handler
+
+    register_handler(current_registry, model_name=current_model)
+    root = Path(score_dir)
+    if not root.is_dir():
+        return
+    for child in root.iterdir():
+        if not child.is_dir():
+            continue
+        # BFCL turns underscores back into slashes before the lookup.
+        registry_name = child.name.replace("_", "/")
+        register_handler(
+            registry_name,
+            model_name=_model_name_for_registry(registry_name, current_model),
+        )
+
+
 # Run BFCL's official scorer over the result files Toolsmith wrote.
 def evaluate_bfcl(
     *,
@@ -163,10 +204,11 @@ def evaluate_bfcl(
     score_dir: str,
     partial: bool,
 ) -> None:
-    from .bfcl_handler import register_handler
     from bfcl_eval.eval_checker.eval_runner import main
 
-    register_handler(registry_name, model_name=model_name)
+    register_handlers_for_score_dir(
+        score_dir, current_registry=registry_name, current_model=model_name,
+    )
     main([registry_name], categories, result_dir, score_dir, partial_eval=partial)
 
 

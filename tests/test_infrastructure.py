@@ -49,6 +49,18 @@ def test_model_and_request_failures_are_not(error):
     assert not is_infrastructure_error(error)
 
 
+def test_a_prompt_longer_than_the_slot_is_a_result_not_a_dead_server():
+    # The shim wraps llama.cpp's HTTP 400 as a 502. Restarting would hit the same prompt.
+    error = APIError(
+        "Model backend failed: llama.cpp returned HTTP 400: "
+        "request (4817 tokens) exceeds the available context size (4096 tokens), "
+        'type exceed_context_size_error',
+        status_code=502,
+        code="backend_error",
+    )
+    assert not is_infrastructure_error(error)
+
+
 def ok(case_id):
     return CaseResult(case_id, "simple", "m", "prompt", "success")
 

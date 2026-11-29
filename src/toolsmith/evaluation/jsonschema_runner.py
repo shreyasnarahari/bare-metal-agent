@@ -4,11 +4,36 @@
 from __future__ import annotations
 
 import json
+import math
+import numbers
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from typing import Any
 
 from .runner import EVAL_WORKERS
+
+
+def json_compatible(value: Any) -> Any:
+    """A JSON value: non-finite floats become null, NumPy scalars become Python numbers.
+
+    JSONSchemaBench's ``bootstrap`` calls ``np.mean`` on an empty sample when a
+    split has no compiled schema or no valid output. That mean is ``NaN``, and
+    the report writer rejects it.
+    """
+    if isinstance(value, dict):
+        return {str(key): json_compatible(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_compatible(item) for item in value]
+    if isinstance(value, bool) or value is None:
+        return value
+    # NumPy 2 scalars are not Python int or float, but they are numbers.Real.
+    # np.mean([]) is np.float64(nan), which json.dumps rejects when allow_nan is false.
+    if isinstance(value, numbers.Integral):
+        return int(value)
+    if isinstance(value, numbers.Real):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    return value
 
 
 # Generate for every selected schema (``workers`` at a time, one per server slot), then
@@ -41,7 +66,7 @@ def run_selected_generation(
         with ThreadPoolExecutor(max_workers=min(workers, len(items))) as pool:
             outputs = list(pool.map(generate_one, items))
     declared, empirical, compliance, performance, output_tokens = evaluate(outputs)
-    return {
+    return json_compatible({
         "split": split,
         "outputs": [asdict(output) for output in outputs],
         "declared_coverage": asdict(declared),
@@ -49,7 +74,7 @@ def run_selected_generation(
         "compliance": asdict(compliance),
         "performance": asdict(performance),
         "output_tokens": asdict(output_tokens),
-    }
+    })
 
 
-__all__ = ["run_selected_generation"]
+__all__ = ["json_compatible", "run_selected_generation"]

@@ -1,5 +1,9 @@
+import pytest
+
 from toolsmith.api import APIError
 from toolsmith.evaluation.jsonschema_engine import JSONSchemaEngineCore
+from toolsmith.evaluation.jsonschema_runner import json_compatible
+from toolsmith.evaluation.runner import atomic_write_json
 from toolsmith.evaluation.models import Mode
 from toolsmith.evaluation.schema_coverage import (
     compile_coverage,
@@ -7,6 +11,23 @@ from toolsmith.evaluation.schema_coverage import (
     pending_file_is_stale,
     replay_schema,
 )
+
+
+def test_empty_bootstrap_scores_are_written_as_null(tmp_path):
+    numpy = pytest.importorskip("numpy")
+    # NumPy 2's np.float64 is not a Python float. np.mean([]) returns np.float64(nan).
+    report = json_compatible({
+        "compliance": {
+            "median": numpy.float64("nan"),
+            "values": [numpy.float64("nan"), numpy.float64("inf"), numpy.float64(0.0)],
+        },
+        "output_tokens": numpy.int64(0),
+    })
+
+    assert report["compliance"]["median"] is None
+    assert report["compliance"]["values"] == [None, None, 0.0]
+    assert report["output_tokens"] == 0
+    atomic_write_json(tmp_path / "report.json", report)
 
 
 def test_compile_and_replay_distinguish_valid_invalid_and_unsupported():
