@@ -1,4 +1,4 @@
-"""Structure, shared cells, the CPU gates, and the live cells of the Tidemark notebook (parts 1-7)."""
+"""Structure, shared cells, the CPU gates, and the live cells of the Tidemark notebook (parts 1-8)."""
 
 import ast
 import json
@@ -16,6 +16,7 @@ LIVE_CELLS = (
     "tidemark-compaction-smoke", "tidemark-memory-smoke", "tidemark-session-smoke", "tidemark-slot-smoke",
     "tidemark-ablations", "tidemark-longmemeval", "tidemark-context-rot",
 )
+PART8_CELLS = ("tidemark-live-gate", "tidemark-cache-probe", "tidemark-autotune", "tidemark-smoke", "tidemark-report")
 
 
 def load(path=NOTEBOOK_PATH):
@@ -45,11 +46,20 @@ def test_the_cells_are_valid_ordered_and_have_no_outputs():
         "tidemark-security-gate",
         "tidemark-session-gate",
         "tidemark-eval-gate",
+        "tidemark-live-gate",
         "tidemark-runtime-notes",
         "tidemark-settings",
         "steadyhand-runtime",
-        *LIVE_CELLS,
-        "tidemark-live-plan",
+        "tidemark-capacity-probe",
+        "tidemark-tokenizer-probe",
+        "tidemark-cache-probe",
+        *LIVE_CELLS[2:11],
+        "tidemark-live-notes",
+        "tidemark-autotune",
+        "tidemark-smoke",
+        *LIVE_CELLS[11:],
+        "tidemark-report",
+        "steadyhand-server-stop",
         "cleanup",
     ]
     assert notebook["metadata"]["accelerator"] == "GPU"
@@ -64,7 +74,7 @@ def test_the_cells_are_valid_ordered_and_have_no_outputs():
 def test_setup_cells_match_toolsmith_and_runtime_and_cleanup_match_steadyhand():
     for cell_id in SHARED_SETUP_CELLS:
         assert notebook_source(cell_id) == notebook_source(cell_id, TOOLSMITH_NOTEBOOK), cell_id
-    for cell_id in ("steadyhand-runtime", "cleanup"):
+    for cell_id in ("steadyhand-runtime", "steadyhand-server-stop", "cleanup"):
         assert notebook_source(cell_id) == notebook_source(cell_id, STEADYHAND_NOTEBOOK), cell_id
 
 
@@ -72,7 +82,9 @@ def test_the_introduction_names_the_other_notebooks_plan_and_evidence_boundary()
     intro = notebook_source("introduction")
     assert all(name in intro for name in ("01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb"))
     assert "Tidemark/" in intro and "tests/test_notebook_04.py" in intro
-    assert "Parts 1–7 checkpoint" in intro and "later parts are not implemented yet" in intro
+    assert "Parts 1–8 checkpoint" in intro and "all eight parts are implemented" in intro
+    assert "live-run gate" in intro and "bounded grid" in intro and "seven-mode smoke" in intro and "`RESULTS.md`" in intro
+    assert "cache_prompt is sent only when the probe shows it works" in intro
     assert "evaluation gate" in intro and "seven paired context modes" in intro and "LongMemEval" in intro
     assert "knee rule declared before the run" in intro and "held-out task ids" in intro
     assert "security and session gates" in intro and "session smoke" in intro and "slot smoke" in intro
@@ -82,11 +94,12 @@ def test_the_introduction_names_the_other_notebooks_plan_and_evidence_boundary()
     assert "Nothing above the live cells runs a model" in intro and "both a T4 and an L4" in intro
 
 
-def test_the_live_plan_requires_both_gpus_and_measured_useful_utilization():
-    plan = notebook_source("tidemark-live-plan")
+def test_the_live_notes_require_both_gpus_and_measured_useful_utilization():
+    plan = notebook_source("tidemark-live-notes")
     assert "both T4 and L4" in plan and "both a T4 and an L4" in plan
     assert "Autotune, then freeze" in plan and "95%" in plan and "85%" in plan
     assert "work_conserving" in plan and "pinned" in plan and "artificial work" in plan
+    assert "Seven-mode smoke" in plan and "RESULTS.md" in plan and "new segment" in plan
 
 
 def test_the_plan_requires_tested_phase_commits_and_a_canonical_handoff():
@@ -209,33 +222,58 @@ def test_the_live_cells_follow_the_part_1_contract():
     assert "TIDEMARK_MEMORY_GPU_PROBE" in memory and "gpu_embedding_decision(" in memory and "with_device('cuda')" in memory
     assert "raise RuntimeError(f'Memory smoke problems" in memory and "secrets=(HF_TOKEN, LOCAL_KEY)" in memory
     assert "--slot-save-path" in capacity and "TIDEMARK_SLOT_SAVE_PATH" in capacity and "'slot_save': 'local'" in parity
+    assert "TIDEMARK_ACTIVE['server'].process.pid" in capacity  # the sampler follows a restarted server
     assert "run_live_memory_episode(" in sessions and "pause_resume_check(" in sessions and "SessionCheckpointer(" in sessions
     assert "prepare_memory_for_resume(" in sessions and "validate_resume(" in sessions and "MemorySnapshotter(" in sessions
     assert "autotune_session_policy(" in sessions and "session-policy.json" in sessions and "session-summary.json" in sessions
     assert "replay=True" in sessions and "end_owner(" in sessions and "raise RuntimeError(f'Session smoke problems" in sessions
     assert "probe_slot_capabilities(" in slots and "measure_restore(" in slots and "slot-smoke.json" in slots
     assert "TIDEMARK_SLOT_SAVE_PATH" in slots and "mismatched_fingerprint" in slots
-    assert "plan_ablation(" in ablations and "run_ablation(" in ablations and "autotune_ablation(" in ablations
-    assert "eligibility(" in ablations and "restore_run(" in ablations and "unit_mirror(" in ablations
+    assert "plan_ablation(" in ablations and "run_ablation(" in ablations and "TIDEMARK_SMOKE7" in ablations
+    assert "verify_mirror(" in ablations and "restore_run(" in ablations and "unit_mirror(" in ablations
     assert "replay_check(" in ablations and "write_ablation_report(" in ablations and "ablation-summary.json" in ablations
     assert "ablation-scheduler.json" in ablations and "raise RuntimeError(f'Ablation problems" in ablations
-    assert "'ablation-scored'" in ablations and "TIDEMARK_ABLATION_CACHE_STATE" in ablations
-    assert "prepare=tidemark_abl_prepare" in ablations and "TIDEMARK_ABLATION_CANDIDATES" in ablations
+    assert "record_phase(TIDEMARK_LIVE_MANIFEST, 'ablations'" in ablations and "utilization_gate(" in ablations
+    assert "'ablation-scored'" in ablations and "TIDEMARK_ABLATION_CACHE_STATE" in notebook_source("tidemark-autotune")
+    assert "prepare=tidemark_abl_prepare" in ablations and "TIDEMARK_ABLATION_CANDIDATES" in notebook_source("tidemark-autotune")
     assert "download(" in longmemeval and "select_instances(" in longmemeval and "LocalJudge(" in longmemeval
     assert "full_history_fit(" in longmemeval and "LOCAL_JUDGE_NOTE" in longmemeval and "longmemeval-summary.json" in longmemeval
     assert "needle-manifest.json" in needle and "find_knee(" in needle and "split_ids(" in needle
     assert "declared_sha256=" in needle and "paired_difference(" in needle and "needle-summary.json" in needle
     for source in (capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory, sessions, slots,
-                   ablations, longmemeval, needle):
+                   ablations, longmemeval, needle, *(notebook_source(cell_id) for cell_id in PART8_CELLS)):
         # Secrets are passed to clients and redaction, never printed or written into a record.
         assert not [line for line in source.splitlines() if ("print(" in line or "atomic_write_json(" in line)
                     and ("LOCAL_KEY" in line or "HF_TOKEN" in line)]
 
 
+def test_the_part8_cells_follow_the_plan_contract():
+    gate, features, autotune, smoke, report = (notebook_source(cell_id) for cell_id in PART8_CELLS)
+    assert "live_gate(" in gate and "live-gate.json" in gate and "raise RuntimeError" in gate
+    assert "probe_server_features(" in features and "server-features.json" in features
+    assert "def tidemark_apply_cache_prompt():" in features and "TIDEMARK_FEATURES.serving_fields()" in features
+    assert "declared_grid(" in autotune and "run_grid(" in autotune and "restart=tidemark_restart" in autotune
+    assert "grid_workload(" in autotune and "measure_workload(" in autotune and "replay_check(" in autotune
+    assert "load_grid(" in autotune and "confirm_grid(" in autotune and "write_grid(" in autotune
+    assert "check_live_identity(" in autotune and "open_live_manifest(" in autotune and "TIDEMARK_GRID_MAX" in autotune
+    assert "MIN_DECODE_TPS" in autotune and "tidemark_apply_cache_prompt()" in autotune and "eligibility(" in autotune
+    assert "TIDEMARK_AUTOTUNE" in autotune and "-untuned.json" in autotune
+    assert "plan_ablation(" in smoke and "replay_check(" in smoke and "smoke-summary.json" in smoke
+    assert "requests without server timings" in smoke and "slot overcommit" in smoke and "set_phase('smoke7')" in smoke
+    assert "raise RuntimeError(f'Seven-mode smoke problems" in smoke and "utilization_gate(" in smoke
+    assert "write_results(" in report and "verify_mirror(" in report and "BACKGROUND.drain(" in report
+    assert "PROJECT_DIR / 'results' / 'tidemark'" in report and "record_phase(" in report
+    # The model stops as soon as its queue drains; the shared stop cell precedes cleanup.
+    ids = [cell["id"] for cell in load()["cells"]]
+    assert ids.index("tidemark-report") < ids.index("steadyhand-server-stop") < ids.index("cleanup")
+    assert ids.index("tidemark-cache-probe") < ids.index("tidemark-utilization-smoke")
+
+
 def test_the_runtime_notes_and_live_plan_describe_the_evidence_rules():
-    notes, plan = notebook_source("tidemark-runtime-notes"), notebook_source("tidemark-live-plan")
+    notes, plan = notebook_source("tidemark-runtime-notes"), notebook_source("tidemark-live-notes")
     assert "once on a T4 and once on an L4" in notes and "untested" in notes and "never filled with artificial work" in notes
-    assert plan.startswith("## Later parts") and "Part 1's cells above" in plan
+    assert "server feature probe" in notes and "Before 13, the part 8 autotune and seven-mode smoke run" in notes
+    assert plan.startswith("## Part 8 live run") and "Parts 1–6's cells above" in plan
 
 
 def test_the_prefix_gate_runs_the_planted_suite_on_cpu(tmp_path):
@@ -804,8 +842,126 @@ def live_namespace(tmp_path, scheduler, sampler, raw_client=None):
     }
 
 
-def test_the_ablation_cell_runs_end_to_end_on_cpu_fakes(tmp_path, monkeypatch):
-    """Eligibility, the unscored autotune, the paired scored run, CPU replay, the report, Drive, and a rerun."""
+HELP = ("--cache-type-k TYPE (f16, q8_0, q4_0)\n--flash-attn FA on|off|auto\n--cache-reuse N\n--slot-save-path PATH\n"
+        "--batch-size N\n--ubatch-size N\n--threads N\n")
+
+
+class TimedFakeLive(FakeAblationLive):
+    """The ablation fake, with the server timings a live buffered-stream request carries."""
+
+    def complete(self, messages, tools, *, tool_choice="auto", **options):
+        import dataclasses
+
+        from steadyhand.types import AttemptMetrics, TurnMetrics
+
+        turn = super().complete(messages, tools, tool_choice=tool_choice, **options)
+        attempt = AttemptMetrics(1, "ok", "buffered_stream", prompt_evaluated_tokens=100, completion_tokens=6, prompt_ms=5.0,
+                                 predicted_ms=3.0, ttft_ms=6.0, slot_id=options.get("id_slot"))
+        return dataclasses.replace(turn, metrics=TurnMetrics(attempts=(attempt,), response_elapsed_ms=9.0,
+                                                              generation_path="buffered_stream"))
+
+
+class FakeFeatureRaw:
+    """A raw llama client whose prompt cache honors an explicit cache_prompt."""
+
+    def __init__(self):
+        self.cached, self.cache_prompt, self.closed = set(), None, False
+
+    def slots(self):
+        return [{"id": 0}, {"id": 1}]
+
+    def complete(self, prompt, *, max_tokens, temperature, seed, id_slot=None, cache_prompt=None):
+        from tidemark.tokenizer import RegexTokenizer
+
+        tokens = len(RegexTokenizer().encode(prompt))  # the cell counts with the parity-checked tokenizer
+        new = 1 if (cache_prompt is not False and prompt in self.cached) else tokens
+        self.cached.add(prompt)
+        return {"content": "O", "id_slot": id_slot, "tokens_evaluated": tokens,
+                "timings": {"prompt_n": new, "prompt_ms": new / 10, "predicted_n": 1, "predicted_ms": 5.0}}
+
+    def close(self):
+        self.closed = True
+
+
+class FakeServer:
+    def __init__(self, preset, args):
+        self.preset, self.args, self.stopped, self.process = preset, list(args), False, None
+        self.base_url = "http://127.0.0.1:9"
+
+    def stop(self, timeout=None):
+        self.stopped = True
+
+
+def test_the_live_gate_cell_runs_on_cpu(tmp_path):
+    namespace = {"DRIVE_RECORDS": tmp_path, "Path": Path, "json": json, "os": os}
+    exec(compile(notebook_source("tidemark-live-gate"), str(NOTEBOOK_PATH), "exec"), namespace)
+    gate = json.loads((tmp_path / "tidemark" / "live-gate.json").read_text())
+    assert gate["passed"] is True and gate["live_results"] == "not_run"
+    assert gate["checks"]["t4_no_extra_llama_threads"] and gate["checks"]["l4_model_calls_capped_by_slots"]
+    assert gate["checks"]["no_results_without_live_records"] and gate["grids"]["t4"]["plan"]["agent_slots"] == 2
+
+
+def part8_namespace(tmp_path, monkeypatch, scheduler, sampler):
+    """The live namespace with a real T4 CapacityPlan, a fake server lifecycle, and Drive laid out per GPU."""
+    from types import SimpleNamespace
+
+    from tidemark.eval.serving import QWEN3_8B, plan_capacity
+    from tidemark.runtime import HardwareEnvelope, ResourceBudget
+    from toolsmith.hardware import Hardware
+
+    monkeypatch.setenv("TOOLSMITH_BASE_URL", "http://127.0.0.1:9")
+    envelope = HardwareEnvelope.from_hardware(Hardware(gpu_name="Tesla T4", compute_cap="75", vram_mib=15360, cpu_count=2,
+                                                       ram_mib=12_982, disk_free_mib=80_000), vram_free=14_960, ram_free=11_500)
+    budget = ResourceBudget.from_envelope(envelope)
+    plan = plan_capacity(envelope, QWEN3_8B, shape="wide", budget=budget).plan
+    namespace = live_namespace(tmp_path, scheduler, sampler, raw_client=FakeFeatureRaw())
+    starts = []
+
+    def start_tidemark_server(preset, extra_args):
+        starts.append(list(extra_args))
+        if "4096" in extra_args:
+            raise RuntimeError("CUDA error: out of memory")  # this candidate does not fit
+        return FakeServer(preset, extra_args)
+
+    records = tmp_path / "drive" / "records" / "t4" / "tidemark"
+    namespace.update({
+        "TIDEMARK_PLAN": plan, "TIDEMARK_ENVELOPE": envelope, "tidemark_budget": budget, "tidemark_model": QWEN3_8B,
+        "STEADYHAND_RUNTIME": {"llama_cpp_ref": "b5401"}, "tidemark_help": HELP, "start_tidemark_server": start_tidemark_server,
+        "tidemark_query_gpu": lambda: {"memory_total_mib": 15360, "memory_used_mib": 9000},
+        "probe_tidemark_decode": lambda server: 25.0, "TIDEMARK_RECORDS": records, "DRIVE_ROOT": tmp_path / "drive",
+        "PROJECT_DIR": tmp_path / "project", "TIDEMARK_RUN_ID": "baseline-v1-t4-wide",
+        "TIDEMARK_CACHE": SimpleNamespace(new_tokens_field="prompt_n", config=lambda: {"confirmed": True}),
+        "TIDEMARK_SERVING": {"gguf_sha256": "g" * 64, "model_file": "fake.gguf", "llama_cpp": "b5401"},
+        "TIDEMARK_EMBEDDING_PROFILE": {"selected": {"threads": 1, "batch": 16}},
+        "tidemark_starts": starts,
+    })
+    namespace["TIDEMARK_ACTIVE"].update({"server": FakeServer(None, []), "client": FakeFeatureRaw()})
+    return namespace
+
+
+def test_the_server_feature_cell_sends_cache_prompt_only_when_it_works(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from tidemark.runtime import ResourceSampler
+    from tidemark.scheduler import Scheduler, SchedulerPlan
+
+    scheduler = Scheduler(SchedulerPlan(agent_slots=2), cpu_executor=lambda: ThreadPoolExecutor(1))
+    sampler = ResourceSampler(tmp_path / "samples.jsonl", interval=0.2, snapshot=scheduler.snapshot, disk_path=tmp_path)
+    namespace = part8_namespace(tmp_path, monkeypatch, scheduler, sampler)
+    try:
+        exec(compile(notebook_source("tidemark-cache-probe"), str(NOTEBOOK_PATH), "exec"), namespace)
+    finally:
+        scheduler.close()
+    record = json.loads((namespace["TIDEMARK_RECORDS"] / "server-features.json").read_text())
+    assert record["cache_prompt"]["status"] == "honored" and record["cache_prompt_setting"] is True
+    assert namespace["TIDEMARK_ACTIVE"]["raw_client"].cache_prompt is True and namespace["TIDEMARK_ACTIVE"]["client"].cache_prompt is True
+    assert namespace["TIDEMARK_SERVING"]["cache_prompt"] == "explicit_true" and record["flags"]["cache_reuse"] is True
+    assert "local-fake-key" not in json.dumps(record)
+
+
+def test_the_part8_cells_run_autotune_smoke_ablations_and_report_on_cpu_fakes(tmp_path, monkeypatch):
+    """The grid (a restart, a did-not-fit start, freeze, confirmation on rerun), the seven-mode smoke, the frozen-plan
+    ablation with verified Drive copies, and RESULTS.md from the Drive records."""
     from concurrent.futures import ThreadPoolExecutor
 
     import steadyhand
@@ -815,33 +971,85 @@ def test_the_ablation_cell_runs_end_to_end_on_cpu_fakes(tmp_path, monkeypatch):
     from tidemark.scheduler import Scheduler, SchedulerPlan
 
     monkeypatch.setattr(steadyhand, "worker_service", lambda *args, **kwargs: None)
-    monkeypatch.setattr(steadyhand, "SteadyhandClient", FakeAblationLive)
+    monkeypatch.setattr(steadyhand, "SteadyhandClient", TimedFakeLive)
     monkeypatch.setattr(tidemark.compaction, "ToolsmithCompactor", lambda service, slots=None: CarryingCompactor())
     monkeypatch.setattr(tidemark.compaction, "ToolsmithJudge", lambda factory, config, slots=None: OverlapJudge())
+    monkeypatch.setenv("TIDEMARK_GRID_TASKS", "tm7_memory_courier_n05")
+    monkeypatch.setenv("TIDEMARK_GRID_MAX", "3")
+    monkeypatch.setenv("TIDEMARK_SMOKE7_TASKS", "2")
     monkeypatch.setenv("TIDEMARK_ABLATION_TASKS", "tm7_memory_courier_n05,tm_file_path_n05")
     monkeypatch.setenv("TIDEMARK_AUTOTUNE", "1")
-    monkeypatch.delenv("TIDEMARK_ABLATION_RUN_ID", raising=False)
+    for name in ("TIDEMARK_ABLATION_RUN_ID", "TIDEMARK_LIVE_LABEL", "TIDEMARK_SMOKE7_RUN_ID"):
+        monkeypatch.delenv(name, raising=False)
     scheduler = Scheduler(SchedulerPlan(agent_slots=2, episode_workers=3), cpu_executor=lambda: ThreadPoolExecutor(1))
-    sampler = ResourceSampler(tmp_path / "samples.jsonl", interval=0.2, snapshot=lambda: namespace["TIDEMARK_ACTIVE"]["scheduler"].snapshot(),
-                              disk_path=tmp_path)
-    namespace = live_namespace(tmp_path, scheduler, sampler)
+    sampler = ResourceSampler(tmp_path / "samples.jsonl", interval=0.2,
+                              snapshot=lambda: namespace["TIDEMARK_ACTIVE"]["scheduler"].snapshot(), disk_path=tmp_path)
+    namespace = part8_namespace(tmp_path, monkeypatch, scheduler, sampler)
+    records = namespace["TIDEMARK_RECORDS"]
     sampler.start()
     try:
+        for cell_id in ("tidemark-cache-probe", "tidemark-autotune"):
+            exec(compile(notebook_source(cell_id), str(NOTEBOOK_PATH), "exec"), namespace)
+        grid = namespace["TIDEMARK_GRID"]
+        assert grid["selected_by"] == "grid" and len(grid["measurements"]) == 3
+        assert [m["fits"] for m in grid["measurements"]] == [True, True, False]  # the 4096 batch start ran out of memory
+        assert "did_not_fit" in grid["measurements"][2]["problems"][0]
+        plan = namespace["TIDEMARK_PLAN"]
+        assert plan.sha256() == grid["selected_plan_sha256"] and plan.per_slot_context == 16384
+        assert str(plan.batch_size) in namespace["TIDEMARK_ACTIVE"]["server"].args  # the server runs the winner's shape
+        assert namespace["TIDEMARK_SERVING"]["capacity_plan_sha256"] == plan.sha256()
+        assert len(list((records / "capacity").glob("grid-wide-*.json"))) == 1
+        manifest = json.loads((records / "live" / "live-v1-t4-wide" / "live-manifest.json").read_text())
+        assert manifest["phases"]["autotune"]["status"] == "complete" and len(manifest["segments"]) == 1
+
+        exec(compile(notebook_source("tidemark-smoke"), str(NOTEBOOK_PATH), "exec"), namespace)
+        smoke = json.loads((records / "smoke7" / "smoke7-v1-t4-wide" / "smoke-summary.json").read_text())
+        assert smoke["passed"] and smoke["units"] == smoke["planned"] == 14 and smoke["problems"] == []
+        assert set(smoke["config_differences"]["distinct_contexts_per_task"].values()) == {7}
+
         exec(compile(notebook_source("tidemark-ablations"), str(NOTEBOOK_PATH), "exec"), namespace)
         summary = namespace["TIDEMARK_ABLATION"]
-        assert summary["units"] == summary["planned"] == 14 and summary["replay"]["passed"]
-        assert len(summary["scheduler"]["measurements"]) >= 2 and summary["scheduler"]["selected"] >= 2
-        drive = tmp_path / "drive" / "ablations" / "ablation-v1-t4-wide"
-        assert (drive / "ablation-summary.json").exists() and (drive / "ablation-scheduler.json").exists()
-        assert (drive / "report" / "ablation_report.md").exists() and len(list((drive / "run" / "units").glob("u_*.json"))) == 14
+        assert summary["units"] == summary["planned"] == 14 and summary["replay"]["passed"] and summary["durability"]["durable"]
+        assert summary["scheduler"]["selected_by"] == "grid" and summary["units_per_minute"] > 0
+        drive = records / "ablations" / "ablation-v1-t4-wide"
+        assert (drive / "ablation-summary.json").exists() and (drive / "report" / "ablation_report.md").exists()
         assert "hf-fake-token" not in (drive / "ablation-summary.json").read_text()
-        assert summary["eligibility"]["ineligible"] == {} and len(summary["eligibility"]["eligible"]) == 46
-        frozen = summary["scheduler"]
+
+        # The report writes nothing until the GPU folder holds live records, then writes RESULTS.md from Drive.
+        exec(compile(notebook_source("tidemark-report"), str(NOTEBOOK_PATH), "exec"), namespace)
+        assert namespace["TIDEMARK_RESULTS"]["status"] == "no_live_records"
+        assert not (tmp_path / "project" / "results" / "tidemark" / "RESULTS.md").exists()
+        (records / "capacity" / "wide-abc123.json").write_text(json.dumps({"plan": plan.as_dict(), "llama": {"build": "b5401"}}))
+        (records / "parity").mkdir(parents=True, exist_ok=True)
+        (records / "parity" / "baseline-v1-t4-wide.json").write_text(json.dumps({"passed": True, "cases": [], "identity": {}}))
+        exec(compile(notebook_source("tidemark-report"), str(NOTEBOOK_PATH), "exec"), namespace)
+        results = namespace["TIDEMARK_RESULTS"]
+        assert results["status"] == "written" and results["gpus"] == {"t4": True, "l4": False} and not results["cross_gpu_complete"]
+        text = (tmp_path / "project" / "results" / "tidemark" / "RESULTS.md").read_text()
+        assert "| smoke | `tidemark-smoke` | 8 | complete | not_run |" in text and "Autotune grid on t4" in text
+        assert (records / "results" / "RESULTS.md").exists() and "hf-fake-token" not in text and "local-fake-key" not in text
+
+        # A rerun confirms the frozen grid instead of retuning, and reuses the frozen ablation scheduler.
+        frozen = namespace["TIDEMARK_ABL_SCHEDULER"]
+        exec(compile(notebook_source("tidemark-autotune"), str(NOTEBOOK_PATH), "exec"), namespace)
+        assert len(namespace["TIDEMARK_GRID"]["confirmations"]) == 1 and len(namespace["TIDEMARK_GRID"]["measurements"]) == 3
         exec(compile(notebook_source("tidemark-ablations"), str(NOTEBOOK_PATH), "exec"), namespace)
-        assert namespace["TIDEMARK_ABLATION"]["scheduler"] == frozen  # the frozen scheduler is reused after a disconnect
+        assert namespace["TIDEMARK_ABL_SCHEDULER"] == frozen
+        # A changed identity stops before any work.
+        namespace["TIDEMARK_SERVING"] = {**namespace["TIDEMARK_SERVING"], "gguf_sha256": "h" * 64}
+        import pytest
+
+        from tidemark.eval.live import LiveManifestMismatch
+
+        with pytest.raises(LiveManifestMismatch):
+            exec(compile(notebook_source("tidemark-autotune"), str(NOTEBOOK_PATH), "exec"), namespace)
     finally:
         sampler.stop()
         namespace["TIDEMARK_ACTIVE"]["scheduler"].close()
+        for name in ("client", "raw_client"):
+            close = getattr(namespace["TIDEMARK_ACTIVE"].get(name), "close", None)
+            if close is not None:
+                close()
 
 
 class FakeRawClient:

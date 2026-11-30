@@ -36,7 +36,11 @@ strategy (``tidemark.baseline.SlidingWindow``), the own suite and memory dataset
 (``tidemark.eval.runner``, ``ablation_live``), the CPU harness and gate
 (``tidemark.eval.suite_agents``, ``ablation_gate``), metrics and record-only
 reports (``tidemark.eval.metrics``, ``report``), and the LongMemEval and
-needle adapters (``tidemark.eval.longmemeval``, ``context_rot``).
+needle adapters (``tidemark.eval.longmemeval``, ``context_rot``). Part 8 adds
+the live-run orchestration (``tidemark.eval.live``: the phase map, the server
+feature probe, the bounded autotune grid, the live manifest's identity and
+segments, the utilization gate, the failure taxonomy, and mirror verification)
+and the combined record-only ``RESULTS.md`` (``tidemark.eval.report.write_results``).
 
 Nothing is enabled by installing the package. Steadyhand only uses Tidemark when
 a caller passes a session as ``run_episode(context=...)``.
