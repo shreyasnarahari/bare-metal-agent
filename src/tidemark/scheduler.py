@@ -137,8 +137,12 @@ class SlotPool:
         self.kind_leases: dict[str, int] = {kind: 0 for kind in SLOT_KINDS}
         self._pinned: dict[str, int] = {}  # owner -> slot (pinned policy)
         self._last: dict[str, int] = {}  # owner -> last slot used
+        self._last_owner: dict[int, str] = {}  # slot -> owner of its last lease (any kind)
         self._waiters: deque[_Ticket] = deque()
         self.migrations = 0
+        # An agent coming back to its own previous slot after another owner used it: its cached prefix was
+        # (probably) evicted. Only work_conserving lets that happen; pinned slots are never lent to another agent.
+        self.evictions = 0
         self.leases = 0
         self.max_busy = 0
         self.wait_s = 0.0
@@ -188,6 +192,9 @@ class SlotPool:
             # Only an agent call moving to another slot is a migration (its cached prefix moves with it).
             migrated = ticket.kind == "agent" and previous is not None and previous != slot
             self.migrations += migrated
+            evicted = ticket.kind == "agent" and previous == slot and self._last_owner.get(slot) not in (None, ticket.owner)
+            self.evictions += evicted
+            self._last_owner[slot] = ticket.owner
             if self.affinity == "pinned" and ticket.kind == "agent":
                 self._pinned[ticket.owner] = slot
             self._busy[slot] = ticket.owner
@@ -258,7 +265,8 @@ class SlotPool:
         with self._lock:
             return {
                 "affinity": self.affinity, "usable": self.usable, "leases": self.leases,
-                "migrations": self.migrations, "max_busy": self.max_busy, "total_wait_s": round(self.wait_s, 6),
+                "migrations": self.migrations, "evictions": self.evictions, "max_busy": self.max_busy,
+                "total_wait_s": round(self.wait_s, 6),
                 "compactor_slots": self.compactor_slots, "kind_leases": dict(self.kind_leases),
             }
 

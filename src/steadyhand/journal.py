@@ -55,6 +55,22 @@ the bounded accepted summary, per-entry verdicts with citations and literal
 lists, counts, judge metrics, and usage, never source payloads or reasoning.
 Everything except ``timings`` compares exactly in replay.
 
+Tidemark part 6 adds two memory events, only on episodes whose session enables
+memory tools. ``memory_operation`` is one record per memory tool attempt that
+reached the memory backend (a write, supersession, forget, or search),
+written after the call's ``policy_decision`` and before its ``policy_attempt``
+or ``tool_result``: the outcome (``ok``, ``rejected``, ``error``), the
+tool-level request hash, ids, revisions, refs, the stored trust, the store
+configuration and embedding identity, the grant that authorized it, and a
+bounded receipt of ids and revisions. It never holds a fact's text (the
+journaled tool call and result already do, under the usual redaction).
+``memory_retrieval`` is one record per automatic retrieval at a session or
+epoch boundary, written before the ``context_render`` it affects: the trusted
+query, the exact bounded result block placed in the pinned segment (replay
+needs it, since the database may change), ids, revisions, score components,
+the strongest untrusted source, and the taint before and after. Both compare
+exactly in replay; neither has volatile fields.
+
 Only genuinely variable fields are volatile: model and tool timings, and a
 sandbox run's or egress decision's elapsed time, resource usage, and proxy
 byte counts. Verdicts, rule ids, taint labels, request hashes, and every
@@ -75,6 +91,7 @@ being written. Replay uses it with ``write=False``; resume uses it with
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import queue
@@ -176,8 +193,34 @@ EVENT_FIELDS: dict[str, frozenset[str]] = {
         "unsupported_after", "dropped_entry_counts", "judge_metrics", "usage", "timings", "context_config_sha256",
         "state_sha256",
     }),
+    # Tidemark part 6: one memory tool attempt that reached the memory backend, and one boundary retrieval.
+    "memory_operation": frozenset({
+        "step", "tool_call_id", "via", "operation", "outcome", "error", "request_sha256", "namespace", "memory_id",
+        "family_id", "revision_before", "revision_after", "source_refs", "content_trust", "supersedes",
+        "result_sha256", "store_config_sha256", "embedding_identity", "mutation_sequence", "approval_grant_id",
+        "created_at", "receipt",
+    }),
+    "memory_retrieval": frozenset({
+        "step", "purpose", "query", "query_sha256", "ranking_config_sha256", "result_block", "result_block_sha256",
+        "memory_ids", "revisions", "score_components", "strongest_untrusted_source", "catalog_revision",
+        "taint_before", "taint_after",
+    }),
 }
 CONTEXT_EVENTS = frozenset({"context_render", "backend_timings", "context_transition", "observation_shaped", "compaction"})
+MEMORY_EVENTS = frozenset({"memory_operation", "memory_retrieval"})
+MEMORY_OPERATIONS = ("write", "supersede", "forget", "search")
+MEMORY_OUTCOMES = ("ok", "rejected", "error")
+MEMORY_VIAS = ("model", "policy")
+RETRIEVAL_PURPOSES = ("session_start", "epoch")
+TRUST_LABELS = ("trusted", "untrusted")
+MAX_MEMORY_RECEIPT_BYTES = 4096
+MAX_RESULT_BLOCK_BYTES = 32 * 1024
+MAX_MEMORY_REFS = 16
+MAX_RETRIEVED = 20
+_MEMORY_ID = re.compile(r"mem_[0-9a-f]{32}")
+_FAMILY_ID = re.compile(r"fam_[0-9a-f]{32}")
+_MEMORY_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}:(0|[1-9][0-9]{0,9})")
+_UTC_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 # Bounds and labels for compaction evidence: hashes, refs, verdicts, and a bounded accepted summary, never sources.
 COMPACTION_OUTCOMES = ("committed", "failed")
 COMPACTION_TRIGGERS = ("soft", "hard", "scheduled")
@@ -345,6 +388,10 @@ def check_record(record: Mapping[str, Any], expected_seq: int) -> None:
             raise JournalFormatError(f"{event}: {exc}", seq=expected_seq, field=exc.field) from None
     if event in CONTEXT_EVENTS:
         problem = check_context_values(event, record)
+        if problem is not None:
+            raise JournalFormatError(f"{event}: {problem[1]}", seq=expected_seq, field=problem[0])
+    if event in MEMORY_EVENTS:
+        problem = check_memory_values(event, record)
         if problem is not None:
             raise JournalFormatError(f"{event}: {problem[1]}", seq=expected_seq, field=problem[0])
     if event == "observation_shaped" and record["source_seq"] != expected_seq - 1:
@@ -536,6 +583,122 @@ def check_compaction_values(record: Mapping[str, Any]) -> tuple[str, str] | None
     if not isinstance(timings, dict) or not all(isinstance(k, str) and _optional_ms(v) and v is not None
                                                 for k, v in timings.items()):
         return "timings", "timings maps names to non-negative milliseconds"
+    return None
+
+
+def _bytes(value: Any) -> int:
+    return len(json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")).encode())
+
+
+def _optional_pattern(value: Any, pattern: re.Pattern[str]) -> bool:
+    return value is None or (isinstance(value, str) and bool(pattern.fullmatch(value)))
+
+
+def _refs(value: Any) -> bool:
+    return (isinstance(value, list) and len(value) <= MAX_MEMORY_REFS
+            and all(isinstance(ref, str) and _MEMORY_REF.fullmatch(ref) for ref in value))
+
+
+def check_memory_values(event: str, record: Mapping[str, Any]) -> tuple[str, str] | None:
+    """The first bad value in a Tidemark memory record, as ``(field, problem)``, or None.
+
+    Memory records carry hashes, ids, revisions, refs, labels, and bounded receipts or result blocks;
+    ``memory_operation`` never carries a fact's text.
+    """
+    if not _count(record.get("step")):
+        return "step", "step must be a non-negative integer"
+    if event == "memory_retrieval":
+        if record["purpose"] not in RETRIEVAL_PURPOSES:
+            return "purpose", f"unknown purpose {record['purpose']!r}"
+        if not isinstance(record["query"], str) or not record["query"].strip() or len(record["query"]) > 1000:
+            return "query", "query must be a non-empty string of at most 1000 characters"
+        for name in ("query_sha256", "ranking_config_sha256", "result_block_sha256"):
+            if record[name] is None or not _optional_hash(record[name]):
+                return name, f"{name} must be a sha256 hex digest"
+        block = record["result_block"]
+        if not isinstance(block, dict) or not isinstance(block.get("items"), list) or not isinstance(block.get("untrusted"), bool):
+            return "result_block", "result_block must be a canonical block with items and an untrusted flag"
+        if _bytes(block) > MAX_RESULT_BLOCK_BYTES:
+            return "result_block", f"result_block must be at most {MAX_RESULT_BLOCK_BYTES} bytes"
+        canonical = json.dumps(block, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
+        if hashlib.sha256(canonical.encode("utf-8")).hexdigest() != record["result_block_sha256"]:
+            return "result_block_sha256", "result_block_sha256 does not match result_block"
+        ids, revisions, scores = record["memory_ids"], record["revisions"], record["score_components"]
+        if not isinstance(ids, list) or len(ids) > MAX_RETRIEVED or not all(_optional_pattern(i, _MEMORY_ID) and i for i in ids):
+            return "memory_ids", f"memory_ids must be at most {MAX_RETRIEVED} memory ids"
+        if not isinstance(revisions, list) or len(revisions) != len(ids) or not all(_count(r) and r >= 1 for r in revisions):
+            return "revisions", "revisions must hold one positive revision per memory id"
+        if not isinstance(scores, list) or len(scores) != len(ids) or not all(isinstance(item, dict) for item in scores):
+            return "score_components", "score_components must hold one object per memory id"
+        if not _optional_pattern(record["strongest_untrusted_source"], _MEMORY_ID):
+            return "strongest_untrusted_source", "strongest_untrusted_source must be a memory id or null"
+        if not _count(record["catalog_revision"]):
+            return "catalog_revision", "catalog_revision must be a non-negative integer"
+        for name in ("taint_before", "taint_after"):
+            if record[name] is not None and record[name] not in TRUST_LABELS:
+                return name, f"{name} must be trusted, untrusted, or null"
+        if (record["taint_before"] is None) != (record["taint_after"] is None):
+            return "taint_after", "taint is recorded on both sides or on neither"
+        if record["taint_before"] == "untrusted" and record["taint_after"] != "untrusted":
+            return "taint_after", "taint never decreases"
+        if block["untrusted"] and record["taint_before"] is not None and record["taint_after"] != "untrusted":
+            return "taint_after", "an untrusted result block taints the episode"
+        return None
+    # memory_operation
+    if record["via"] not in MEMORY_VIAS:
+        return "via", f"via must be one of {MEMORY_VIAS}"
+    if record["operation"] not in MEMORY_OPERATIONS:
+        return "operation", f"unknown operation {record['operation']!r}"
+    if record["outcome"] not in MEMORY_OUTCOMES:
+        return "outcome", f"unknown outcome {record['outcome']!r}"
+    ok = record["outcome"] == "ok"
+    error = record["error"]
+    if ok != (error is None):
+        return "error", "an ok operation has no error; a rejected or failed one names it"
+    if error is not None and not (
+        isinstance(error, dict) and isinstance(error.get("type"), str) and isinstance(error.get("problem"), str)
+        and len(error["problem"]) <= 300 and _bytes(error) <= 1024
+    ):
+        return "error", "error must be a bounded object with a type and a problem"
+    for name in ("request_sha256", "store_config_sha256"):
+        if record[name] is None or not _optional_hash(record[name]):
+            return name, f"{name} must be a sha256 hex digest"
+    for name in ("result_sha256", "embedding_identity"):
+        if not _optional_hash(record[name]):
+            return name, f"{name} must be a sha256 hex digest or null"
+    if ok != (record["result_sha256"] is not None):
+        return "result_sha256", "an ok operation hashes its result; a failed one has none"
+    if not isinstance(record["namespace"], str) or not record["namespace"]:
+        return "namespace", "namespace must be a non-empty string"
+    for name, pattern in (("memory_id", _MEMORY_ID), ("supersedes", _MEMORY_ID), ("family_id", _FAMILY_ID)):
+        if not _optional_pattern(record[name], pattern):
+            return name, f"{name} must be a {name.split('_')[0]} id or null"
+    for name in ("revision_before", "revision_after", "mutation_sequence"):
+        if not _optional_count(record[name]):
+            return name, f"{name} must be a non-negative integer or null"
+    if ok and (record["revision_before"] is None or record["revision_after"] is None):
+        return "revision_after", "an ok operation records the store revision before and after"
+    if record["revision_before"] is not None and record["revision_after"] is not None and (
+            record["revision_after"] < record["revision_before"]):
+        return "revision_after", "the store revision never goes back"
+    if record["operation"] == "search" and record["revision_after"] != record["revision_before"]:
+        return "revision_after", "a search changes nothing"
+    if not _refs(record["source_refs"]):
+        return "source_refs", f"source_refs must be at most {MAX_MEMORY_REFS} <episode_id>:<seq> refs"
+    if record["content_trust"] is not None and record["content_trust"] not in TRUST_LABELS:
+        return "content_trust", "content_trust must be trusted, untrusted, or null"
+    if record["approval_grant_id"] is not None and (not isinstance(record["approval_grant_id"], str) or not record["approval_grant_id"]):
+        return "approval_grant_id", "approval_grant_id must be a non-empty string or null"
+    if not _optional_pattern(record["created_at"], _UTC_TIME):
+        return "created_at", "created_at must be a canonical UTC time or null"
+    receipt = record["receipt"]
+    if ok != isinstance(receipt, dict) or (receipt is not None and not isinstance(receipt, dict)):
+        return "receipt", "an ok operation has a receipt object; a failed one has none"
+    if receipt is not None:
+        if _bytes(receipt) > MAX_MEMORY_RECEIPT_BYTES:
+            return "receipt", f"receipt must be at most {MAX_MEMORY_RECEIPT_BYTES} bytes"
+        if "value" in receipt or "key_variants" in receipt:
+            return "receipt", "a receipt never holds fact text"
     return None
 
 
@@ -966,6 +1129,26 @@ class EpisodeJournal:
         if writing:
             _fsync(self.path)
         return record
+
+    def memory_operation(self, *, step: int, **fields: Any) -> dict[str, Any]:
+        """One memory tool attempt that reached the memory backend (Tidemark part 6); never the fact's text."""
+        unknown = set(fields) - EVENT_FIELDS["memory_operation"]
+        if unknown:
+            raise ValueError(f"memory_operation: unknown fields {sorted(unknown)}")
+        return self._memory("memory_operation", {"step": step, **fields})
+
+    def memory_retrieval(self, *, step: int, **fields: Any) -> dict[str, Any]:
+        """One automatic retrieval at a session or epoch boundary, written before the render it affects."""
+        unknown = set(fields) - EVENT_FIELDS["memory_retrieval"]
+        if unknown:
+            raise ValueError(f"memory_retrieval: unknown fields {sorted(unknown)}")
+        return self._memory("memory_retrieval", {"step": step, **fields})
+
+    def _memory(self, event: str, fields: dict[str, Any]) -> dict[str, Any]:
+        problem = check_memory_values(event, fields)
+        if problem is not None:
+            raise ValueError(f"{event}: {problem[1]} ({problem[0]})")
+        return self.append(event, **fields)
 
     def _context(self, event: str, fields: dict[str, Any]) -> dict[str, Any]:
         # Checked before writing, so an invalid context record never reaches the file.

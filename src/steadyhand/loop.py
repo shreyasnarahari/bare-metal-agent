@@ -63,7 +63,14 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from .context import CONTEXT_BUDGET_EXHAUSTED, CallEnvironment, ContextSession, JournalView, ModelSeam
+from .context import (
+    CONTEXT_BUDGET_EXHAUSTED,
+    CallEnvironment,
+    ContextSession,
+    JournalView,
+    ModelSeam,
+    journal_handler_events,
+)
 from .controller import (
     DEFAULT_GUARD_LIMIT,
     Budgets,
@@ -214,14 +221,6 @@ def run_episode(
         max_tokens=settings.get("max_tokens"),
     )
     history = deepcopy([dict(message) for message in messages])
-    seam = ModelSeam(
-        client, journal, context=context, initial_count=len(history),
-        budget_state=lambda: {
-            "steps": controller.steps, "max_steps": budgets.max_steps,
-            "prompt_tokens": controller.prompt_tokens, "max_prompt_tokens": budgets.max_prompt_tokens,
-            "completion_tokens": controller.completion_tokens, "max_completion_tokens": budgets.max_completion_tokens,
-        },
-    )
     gate = None
     if security is not None:
         gate = SecurityGate(
@@ -235,6 +234,17 @@ def run_episode(
         )
         # Every call the episode makes, recovery's included, goes through the gate first.
         executor = SecuredExecutor(executor, gate, BackendRunner(backend, gate) if backend is not None else None)
+    seam = ModelSeam(
+        client, journal, context=context, initial_count=len(history),
+        budget_state=lambda: {
+            "steps": controller.steps, "max_steps": budgets.max_steps,
+            "prompt_tokens": controller.prompt_tokens, "max_prompt_tokens": budgets.max_prompt_tokens,
+            "completion_tokens": controller.completion_tokens, "max_completion_tokens": budgets.max_completion_tokens,
+        },
+        # Automatic memory retrieval (Tidemark part 6) taints the episode before the next authorization.
+        taint=(lambda: gate.taint.value) if gate is not None else None,
+        on_untrusted=(lambda seq: gate.observe_source(f"retrieval-{seq}", "memory_retrieval", seq)) if gate is not None else None,
+    )
     episode = _Episode(
         registry=registry,
         store=store,
@@ -477,21 +487,26 @@ def _plan(call: ToolCall, episode: _Episode, *, reserve_fault_index: bool, skip:
         plan.key = idempotency_key(episode.journal.episode_id, call.name, verdict.arguments)
     if reserve_fault_index and episode.injector is not None:
         plan.call_index = episode.injector.reserve(call.name)
-    plan.execution_context = _execution_context(call, episode)
+    plan.execution_context = _execution_context(call, episode, plan.authorization)
     return plan
 
 
-def _execution_context(call: ToolCall, episode: _Episode) -> Any:
+def _execution_context(call: ToolCall, episode: _Episode, authorization: Authorization | None = None) -> Any:
     """The session's trusted resources for one allowed call, built in call order (None without a session)."""
     if episode.seam is None or not episode.seam.enabled:
         return None
+    records = episode.journal.records
     environment = CallEnvironment(
         episode_id=episode.journal.episode_id,
         step=episode.controller.steps,
         tool=call.name,
         tool_call_id=call.id,
-        journal=JournalView(episode.journal.records),
+        journal=JournalView(records),
         taint=episode.security.taint.value if episode.security is not None else None,
+        verifying=episode.journal.verifying,
+        grant_id=authorization.decision.grant_id if authorization is not None else None,
+        # The call's policy_decision is the newest record when Bulkhead allowed it.
+        authorization_seq=int(records[-1]["seq"]) if authorization is not None and records else None,
     )
     return episode.seam.execution_context(environment)
 
@@ -566,6 +581,8 @@ def _finish(plan: _Plan, first: ToolResult | None, episode: _Episode) -> tuple[s
             first = plan.verdict.rejected(call)
         elif first.fault is not None:
             journal.injected_fault(step=step, fault=first.fault.as_dict())
+        # What the handler recorded during that attempt (memory_operation), in call order.
+        journal_handler_events(journal, plan.execution_context, step)
         registry = episode.registry
         context = RecoveryContext(
             call=call,

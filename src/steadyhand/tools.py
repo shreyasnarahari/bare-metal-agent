@@ -287,13 +287,14 @@ TOOL_SECURITY: dict[str, SecuritySpec] = {
 }
 
 
-def build_registry(*, exec_tools: bool = False, context_tools: bool = False) -> SteadyhandRegistry:
+def build_registry(*, exec_tools: bool = False, context_tools: bool = False, memory_tools: bool = False) -> SteadyhandRegistry:
     """A frozen registry of the ten tools with their policies. Safe to share across workers.
 
     ``exec_tools=True`` also registers the disabled ``run_python`` and
     ``run_shell`` exec tools (``steadyhand.tools_exec``). ``context_tools=True``
-    registers Tidemark's ``read_blob`` (``steadyhand.tools_context``) last. Both
-    change the model-facing schemas, so the default registry and its hashes stay as they were.
+    registers Tidemark's ``read_blob`` (``steadyhand.tools_context``), and
+    ``memory_tools=True`` the memory tools (``steadyhand.tools_memory``), last.
+    Each changes the model-facing schemas, so the default registry and its hashes stay as they were.
     """
     registry = SteadyhandRegistry()
     for handler, policy, semantic in TOOL_SPECS:
@@ -307,6 +308,10 @@ def build_registry(*, exec_tools: bool = False, context_tools: bool = False) -> 
         from .tools_context import register_context_tools
 
         register_context_tools(registry)
+    if memory_tools:
+        from .tools_memory import register_memory_tools
+
+        register_memory_tools(registry)
     return registry.freeze()
 
 

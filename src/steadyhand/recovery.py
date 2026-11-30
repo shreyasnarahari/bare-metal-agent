@@ -168,6 +168,9 @@ class RecoveryContext:
         result = self.executor.run(call, registry, self.store, **options)
         if result.fault is not None:
             self.journal.injected_fault(step=self.step, fault=result.fault.as_dict())
+        from .context import journal_handler_events
+
+        journal_handler_events(self.journal, self.execution_context, self.step)
         record = self.record(purpose, call, result, key=key, waited_s=waited_s)
         if self.security is not None:
             self.security.observe(call_id=call.id, tool=call.name, result=result, source_seq=record["seq"], registry=registry)

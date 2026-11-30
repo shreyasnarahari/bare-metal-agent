@@ -342,6 +342,17 @@ class SecurityGate:
             )
         return transition
 
+    def observe_source(self, source_id: str, source_label: str, source_seq: int) -> TaintTransition | None:
+        """Untrusted content that entered without a tool result (an automatic memory retrieval, Tidemark
+        part 6): the episode becomes untrusted, and the change is journaled, before the next authorization."""
+        self.taint_state, transition = self.taint_state.observe(TaintSource(source_id, source_label, source_seq), Trust.UNTRUSTED)
+        if transition is not None:
+            self.journal.taint_transition(
+                step=self._step(), tool_call_id=source_id, source_tool=source_label, before=transition.before.value,
+                after=transition.after.value, source_seq=source_seq,
+            )
+        return transition
+
     @staticmethod
     def spec_for(name: str, registry: SteadyhandRegistry) -> SecuritySpec | None:
         return registry.security(name) if name in registry else None
@@ -663,6 +674,8 @@ def run_approved_episode(
     cancel: Any = None,
     sleep: Callable[[float], None] = time.sleep,
     backend: ExecutionBackend | None = None,
+    context: Any = None,
+    context_server: Mapping[str, Any] | None = None,
 ) -> EpisodeResult | None:
     """Retry an escalated episode as a fresh claimed episode carrying one single-use grant.
 
@@ -671,6 +684,12 @@ def run_approved_episode(
     is ``approved-<approval id>``, its manifest names the parent and holds the
     amended security configuration, and the parent's files are never touched.
     Returns ``None`` when the approved episode is already claimed or complete.
+
+    A Tidemark parent (its manifest has a context configuration) needs ``context``: a fresh session
+    with the same configuration. With memory tools that configuration names the store's starting
+    state, so the retry needs a run-owned store at the parent's starting state (the parent's writes
+    are not inherited), and the approved write is stored with the episode's own trust: an approval
+    authorizes the call, it never makes untrusted content trusted.
     """
     from .controller import Budgets
     from .faults import FaultSchedule
@@ -702,6 +721,9 @@ def run_approved_episode(
         raise GrantError("the grant answers no approval request of the parent episode")
     if store.snapshot_sha256() != manifest.fixture_sha256:
         raise GrantError("an approved retry must start from the parent's unmodified fixture")
+    if (manifest.context_config is None) != (context is None) or (
+            context is not None and canonical_hash(context.identity()) != manifest.context_config_sha256):
+        raise GrantError("an approved retry needs a context session with the parent's exact configuration")
     config = SecurityConfig.from_dict(manifest.security_config).with_grants((grant,))
     started = records[0]
     faults = FaultSchedule.from_dict(manifest.fault_schedule) if manifest.fault_schedule is not None else None
@@ -728,6 +750,8 @@ def run_approved_episode(
         security=config,
         parent_episode_id=manifest.episode_id,
         backend=backend,
+        context=context,
+        context_server=context_server if context_server is not None else manifest.context_server,
     )
 
 

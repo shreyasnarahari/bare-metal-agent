@@ -24,7 +24,13 @@ library: the namespace-scoped SQLite/FTS5 store (``tidemark.memory_store``,
 time-aware retrieval (``tidemark.memory_retrieval``), snapshots and verified
 restore (``tidemark.memory_backup``), the shared embedding and writer queues
 (``tidemark.memory_service``), and retrieval metrics (``tidemark.eval.memory``,
-``tidemark.eval.memory_metrics``). Nothing retrieves memory into a prompt yet.
+``tidemark.eval.memory_metrics``). Part 6 puts memory behind Bulkhead and replay:
+the server side of the ``memory_write``/``memory_search``/``memory_forget`` tools
+and boundary retrieval (``tidemark.memory_tools``), recorded memory effects and
+run-owned store recovery (``tidemark.memory_replay``), logical checkpoints and
+validated resume (``tidemark.session``), the optional probed llama.cpp slot
+save/restore path (``tidemark.slots``), and the security and session gates
+(``tidemark.eval.sessions``).
 
 Nothing is enabled by installing the package. Steadyhand only uses Tidemark when
 a caller passes a session as ``run_episode(context=...)``.

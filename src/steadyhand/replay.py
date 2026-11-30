@@ -295,13 +295,14 @@ class ResumingBackend:
 def registry_for(schema_sha256: str) -> SteadyhandRegistry:
     """The built-in registry whose model-facing schemas hash to ``schema_sha256``.
 
-    Store tools, optionally with the exec tools and Tidemark's ``read_blob``.
+    Store tools, optionally with the exec tools, Tidemark's ``read_blob``, and its memory tools.
     """
-    for context_tools in (False, True):
-        for exec_tools in (False, True):
-            candidate = build_registry(exec_tools=exec_tools, context_tools=context_tools)
-            if candidate.schemas_sha256() == schema_sha256:
-                return candidate
+    for memory_tools in (False, True):
+        for context_tools in (False, True):
+            for exec_tools in (False, True):
+                candidate = build_registry(exec_tools=exec_tools, context_tools=context_tools, memory_tools=memory_tools)
+                if candidate.schemas_sha256() == schema_sha256:
+                    return candidate
     return build_registry()  # require_match then names the schema mismatch
 
 

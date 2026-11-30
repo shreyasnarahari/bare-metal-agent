@@ -6,6 +6,13 @@ That keeps prompt rendering, tool parsing, and validation in Python where they
 can be tested. Every failure maps to one ``LlamaCppError`` subclass, so callers
 can tell a dead server (connection), a slow one (timeout), a bad reply
 (response), and a generation that hit ``max_tokens`` (truncated) apart.
+
+Slots (Tidemark part 6): ``id_slot`` pins a request to one server slot and
+``cache_prompt`` (sent only when set, per client or per call) asks the server
+to reuse that slot's cached prefix explicitly. ``slots()`` reads ``GET
+/slots`` and ``slot_action()`` calls ``POST /slots/{id}?action=save|restore|
+erase``; whether a build supports them is probed (``tidemark.slots``), never
+assumed.
 """
 
 from __future__ import annotations
@@ -63,6 +70,7 @@ class LlamaCppClient:
         timeout: float = 60.0,
         *,
         transport: httpx.BaseTransport | None = None,
+        cache_prompt: bool | None = None,
     ) -> None:
         if not base_url.strip():
             raise ValueError("base_url must not be empty")
@@ -71,6 +79,9 @@ class LlamaCppClient:
         if timeout <= 0:
             raise ValueError("timeout must be positive")
 
+        if cache_prompt is not None and not isinstance(cache_prompt, bool):
+            raise ValueError("cache_prompt must be a boolean or None")
+        self.cache_prompt = cache_prompt
         self._client = httpx.Client(
             base_url=base_url.rstrip("/"),
             headers={"Authorization": f"Bearer {api_key}"},
@@ -91,6 +102,27 @@ class LlamaCppClient:
         """``GET /health``; llama-server answers 503 while the model is still loading."""
         return self._request("GET", "/health")
 
+    def slots(self) -> list[dict[str, Any]]:
+        """``GET /slots``: each slot's id and state (an HTTP error where the build disables the endpoint)."""
+        payload = self._request("GET", "/slots", allow_list=True)
+        if not isinstance(payload, list) or not all(isinstance(item, dict) for item in payload):
+            raise LlamaCppResponseError("llama.cpp /slots did not return a list of objects")
+        return payload
+
+    def slot_action(self, id_slot: int, action: str, filename: str | None = None) -> dict[str, Any]:
+        """``POST /slots/{id}?action=...``: save or restore a slot's KV cache by file name (under the server's
+        ``--slot-save-path``), or erase it. The name is a plain file name, never a path."""
+        if isinstance(id_slot, bool) or not isinstance(id_slot, int) or id_slot < 0:
+            raise ValueError("id_slot must be a non-negative integer")
+        if action not in ("save", "restore", "erase"):
+            raise ValueError("action must be save, restore, or erase")
+        body = None
+        if action != "erase":
+            if not filename or "/" in filename or "\\" in filename or filename.startswith("."):
+                raise ValueError("a slot file name must be a plain, non-hidden file name")
+            body = {"filename": filename}
+        return self._request("POST", f"/slots/{id_slot}", params={"action": action}, json=body)
+
     def complete(
         self,
         prompt: str,
@@ -100,6 +132,7 @@ class LlamaCppClient:
         grammar: str | None = None,
         seed: int | None = None,
         id_slot: int | None = None,
+        cache_prompt: bool | None = None,
     ) -> dict[str, Any]:
         """One non-streaming completion. Raises ``CompletionTruncatedError`` at the token limit.
 
@@ -116,6 +149,7 @@ class LlamaCppClient:
                 seed=seed,
                 stream=False,
                 id_slot=id_slot,
+                cache_prompt=self.cache_prompt if cache_prompt is None else cache_prompt,
             ),
         )
         if self._is_truncated(response):
@@ -131,6 +165,7 @@ class LlamaCppClient:
         grammar: str | None = None,
         seed: int | None = None,
         id_slot: int | None = None,
+        cache_prompt: bool | None = None,
     ) -> Iterator[dict[str, Any]]:
         """Yield each streamed event as it arrives.
 
@@ -145,6 +180,7 @@ class LlamaCppClient:
             seed=seed,
             stream=True,
             id_slot=id_slot,
+            cache_prompt=self.cache_prompt if cache_prompt is None else cache_prompt,
         )
         # The terminal event (stop=true) carries timings and the stop reason; content arrives
         # in pieces before it, so it is collected for a truncation error.
@@ -198,6 +234,7 @@ class LlamaCppClient:
         seed: int | None,
         stream: bool,
         id_slot: int | None = None,
+        cache_prompt: bool | None = None,
     ) -> dict[str, Any]:
         if max_tokens < 1:
             raise ValueError("max_tokens must be positive")
@@ -219,6 +256,8 @@ class LlamaCppClient:
             if isinstance(id_slot, bool) or not isinstance(id_slot, int) or id_slot < 0:
                 raise ValueError("id_slot must be a non-negative integer")
             payload["id_slot"] = id_slot
+        if cache_prompt is not None:
+            payload["cache_prompt"] = bool(cache_prompt)
         return payload
 
     @staticmethod
@@ -229,7 +268,7 @@ class LlamaCppClient:
         return response.get("stopped_limit") is True or response.get("stop_type") == "limit"
 
     # One JSON request, with transport errors mapped to the LlamaCppError subclasses above.
-    def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+    def _request(self, method: str, path: str, *, allow_list: bool = False, **kwargs: Any) -> Any:
         try:
             response = self._client.request(method, path, **kwargs)
         except httpx.TimeoutException as exc:
@@ -249,7 +288,7 @@ class LlamaCppClient:
                 response_body=response.text,
             ) from exc
 
-        if not isinstance(payload, dict):
+        if not isinstance(payload, dict) and not (allow_list and isinstance(payload, list)):
             raise LlamaCppResponseError(
                 "llama.cpp returned a JSON value instead of an object",
                 status_code=response.status_code,

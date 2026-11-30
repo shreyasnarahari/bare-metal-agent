@@ -65,6 +65,21 @@ the old summary and epoch. In replay and resume the journal compares the
 never enters an epoch the journal does not contain. The compactor's own model
 calls never pass through ``client.complete`` and never add a hidden tool turn.
 
+Memory (Tidemark part 6) adds three optional hooks. ``bind_episode(episode_id)``
+is called once when the seam is built, so a session can name refs to its own
+journal. A render may return ``memory_retrievals`` (automatic retrieval at a
+session or epoch boundary): the seam journals each as ``memory_retrieval``
+before that render's ``context_render`` and, when its result block is
+untrusted, calls ``on_untrusted(seq)`` so the episode's taint changes before
+any later tool is authorized. A handler's execution context may expose
+``drain_events()``: the loop journals what it returns (``memory_operation``)
+right after the attempt that produced it, before the attempt's
+``policy_attempt`` or the call's ``tool_result``. At the same safe boundary
+as compaction, after any compaction, a session that defines
+``safe_boundary(call: CompactionCall)`` may write a logical checkpoint (or,
+while the journal is verifying a recorded prefix, check one); it journals
+nothing.
+
 A session is per episode and is not shared between concurrent episodes.
 """
 
@@ -141,6 +156,10 @@ class CallEnvironment:
     """What the loop knows about one call before it runs, for a session's ``execution_context``.
 
     Built by the server in call order; nothing here comes from the model.
+    ``verifying`` is true while the journal is still checking a recorded
+    prefix (replay, or the first part of a resume); ``grant_id`` is the
+    approval grant Bulkhead consumed for this call and ``authorization_seq``
+    the seq of its ``policy_decision`` (both None without Bulkhead).
     """
 
     episode_id: str
@@ -149,6 +168,9 @@ class CallEnvironment:
     tool_call_id: str
     journal: JournalView
     taint: str | None = None
+    verifying: bool = False
+    grant_id: str | None = None
+    authorization_seq: int | None = None
 
 
 @dataclass(frozen=True)
@@ -226,6 +248,8 @@ class RenderedContext:
     # when an exhausted render follows a failed compaction (None means context_budget_exhausted).
     epoch_start_seq: int = 0
     error_code: str | None = None
+    # Part 6: automatic retrievals made for this render (each a memory_retrieval event without step and taint).
+    memory_retrievals: tuple[dict[str, Any], ...] = ()
 
     def __post_init__(self) -> None:
         if self.status not in RENDER_STATUSES:
@@ -345,13 +369,20 @@ class ModelSeam:
         context: ContextSession | None = None,
         initial_count: int = 0,
         budget_state: Callable[[], Mapping[str, Any]] | None = None,
+        taint: Callable[[], str | None] | None = None,
+        on_untrusted: Callable[[int], None] | None = None,
     ) -> None:
         self.client = client
         self.journal = journal
         self.context = context
         self.initial_count = initial_count
         self.budget_state = budget_state
+        self.taint = taint
+        self.on_untrusted = on_untrusted
         self._config_sha256 = context_config_sha256(context.identity()) if context is not None else None
+        binder = getattr(context, "bind_episode", None) if context is not None else None
+        if binder is not None:
+            binder(journal.episode_id)
 
     @property
     def enabled(self) -> bool:
@@ -395,11 +426,13 @@ class ModelSeam:
         if not unjournaled and tool_choice != "none":
             # A safe boundary: every call of the previous turn is answered and journaled.
             self._compact(history, tools, step=step, tool_choice=tool_choice, seqs=seqs, budget_state=budget)
+            self._safe_boundary(history, tools, step=step, tool_choice=tool_choice, seqs=seqs, budget_state=budget)
         rendered = self.context.render(
             history, step=step, tools=tools, tool_choice=tool_choice, initial_count=self.initial_count,
             seqs=seqs, budget_state=budget,
         )
         if rendered.exhausted:
+            self._retrievals(step, rendered)
             self._transitions(step, rendered)
             self._context_render(step, rendered, None)
             return ModelCall(None, None, rendered)
@@ -422,6 +455,7 @@ class ModelSeam:
         """Journal the turn: ``context_render``, ``model_turn``, ``backend_timings`` (the first and last with a session)."""
         assert call.messages_sha256 is not None
         if call.rendered is not None:
+            self._retrievals(step, call.rendered)
             self._transitions(step, call.rendered)
             self._context_render(step, call.rendered, call.messages_sha256)
         self.journal.model_turn(step=step, turn=turn, messages_sha256=call.messages_sha256, tool_choice=tool_choice)
@@ -490,6 +524,36 @@ class ModelSeam:
         self._journal_transitions(step, prepared.transitions_after)
         return prepared
 
+    def _retrievals(self, step: int, rendered: RenderedContext) -> None:
+        """Journal each automatic retrieval before the render it affects; an untrusted block taints first."""
+        for retrieval in rendered.memory_retrievals:
+            before = self.taint() if self.taint is not None else None
+            untrusted = bool(retrieval["result_block"].get("untrusted"))
+            after = None if before is None else ("untrusted" if untrusted else before)
+            record = self.journal.memory_retrieval(step=step, **retrieval, taint_before=before, taint_after=after)
+            if untrusted and self.on_untrusted is not None:
+                self.on_untrusted(int(record["seq"]))
+
+    def _safe_boundary(
+        self,
+        history: Sequence[Mapping[str, Any]],
+        tools: Sequence[Mapping[str, Any]],
+        *,
+        step: int,
+        tool_choice: str | dict[str, Any],
+        seqs: Sequence[int | None] | None,
+        budget_state: Mapping[str, Any] | None,
+    ) -> None:
+        """Let a session checkpoint (or, while verifying, check) its logical state; nothing is journaled."""
+        hook = getattr(self.context, "safe_boundary", None)
+        if hook is None:
+            return
+        hook(CompactionCall(
+            episode_id=self.journal.episode_id, step=step, history=history, tools=tools, tool_choice=tool_choice,
+            initial_count=self.initial_count, seqs=seqs, budget_state=budget_state,
+            journal=JournalView(self.journal.records), verifying=self.journal.verifying,
+        ))
+
     def _journal_transitions(self, step: int, transitions: Sequence[Mapping[str, Any]]) -> None:
         for transition in transitions:
             self.journal.context_transition(step=step, **{name: transition[name] for name in TRANSITION_FIELDS})
@@ -528,6 +592,25 @@ class ModelSeam:
         )
 
 
+HANDLER_EVENTS = frozenset({"memory_operation"})
+
+
+def journal_handler_events(journal: EpisodeJournal, execution_context: Any, step: int) -> list[dict[str, Any]]:
+    """Journal what a handler's execution context recorded during the attempt that just ran (part 6).
+
+    A context without ``drain_events`` (every one before part 6) records nothing. Returns the records.
+    """
+    drain = getattr(execution_context, "drain_events", None) if execution_context is not None else None
+    if drain is None:
+        return []
+    records = []
+    for event, fields in drain():
+        if event not in HANDLER_EVENTS:
+            raise ValueError(f"a handler may not journal {event!r}")
+        records.append(journal.memory_operation(step=step, **fields))
+    return records
+
+
 def check_recorded_journal(context: ContextSession | None, records: Sequence[Mapping[str, Any]]) -> None:
     """Let a session check a recorded journal (missing or corrupt blobs) before replay or resume runs anything."""
     checker = getattr(context, "check_journal", None) if context is not None else None
@@ -547,6 +630,7 @@ __all__ = [
     "ObservationSource",
     "ShapedObservation",
     "check_recorded_journal",
+    "journal_handler_events",
     "PREFIX_FIELDS",
     "RENDER_OK",
     "RENDER_STATUSES",

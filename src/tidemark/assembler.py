@@ -31,7 +31,15 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
-from steadyhand.context import CONTEXT_BUDGET_EXHAUSTED, CompactionCall, PreparedCompaction, RenderedContext
+from steadyhand.context import (
+    CONTEXT_BUDGET_EXHAUSTED,
+    CallEnvironment,
+    CompactionCall,
+    ObservationSource,
+    PreparedCompaction,
+    RenderedContext,
+    ShapedObservation,
+)
 from steadyhand.journal import ReplayMismatch
 from steadyhand.types import ModelTurn
 from toolsmith.evaluation.models import canonical_hash
@@ -42,10 +50,12 @@ from .budgets import EXHAUSTED, COMPACTION_PENDING, BudgetConfigError, check_sta
 from .cache import ContentCache
 from .compaction import CompactionEngine, CompactionInputs
 from .epochs import Lineage, select_range
+from .memory_tools import MemorySession, MemorySupport
 from .observations import ObservationShaper, ShapingSupport
 from .prefix_lint import Fingerprint, FingerprintStore, lint
 from .recitation import PlanItem, RecitationState, bound
 from .replay import recorded_attempts
+from .resources import ToolExecutionContext
 from .segments import (
     FROZEN,
     PINNED,
@@ -290,7 +300,7 @@ def initial_state(
     return state, initial_count
 
 
-class PrefixStableSession(ShapingSupport):
+class PrefixStableSession(MemorySupport, ShapingSupport):
     """The ``prefix_stable`` context strategy (see the module docstring). One instance per episode.
 
     ``observations`` (part 3) shapes each large tool result once, at arrival, so the recent segment
@@ -311,10 +321,16 @@ class PrefixStableSession(ShapingSupport):
         checkpoint_key: str | None = None,
         observations: ObservationShaper | None = None,
         compaction: CompactionEngine | None = None,
+        memory: MemorySession | None = None,
+        checkpointer: Any = None,
     ) -> None:
         if config.strategy != self.strategy:
             raise ValueError(f"PrefixStableSession needs strategy {self.strategy!r}, not {config.strategy!r}")
         self._init_shaping(observations, config.observations)
+        self._init_memory(memory, config.memory)
+        # Part 6: a tidemark.session.SessionCheckpointer (runtime only, never identity): writes logical
+        # checkpoints at safe boundaries and checks them while a resume replays its recorded prefix.
+        self.checkpointer = checkpointer
         expected = compaction.config.as_dict() if compaction is not None else None
         if (dict(config.compaction) if config.compaction is not None else None) != expected:
             raise ValueError("ContextConfig.compaction must equal the compaction engine's CompactionConfig.as_dict()")
@@ -337,6 +353,24 @@ class PrefixStableSession(ShapingSupport):
 
     def identity(self) -> dict[str, Any]:
         return self.config.as_dict()
+
+    def safe_boundary(self, call: CompactionCall) -> None:
+        """Part 6: a logical checkpoint at a safe boundary (after any compaction, before the render)."""
+        if self.checkpointer is not None:
+            self.checkpointer.boundary(self, call)
+
+    def shape_result(self, source: ObservationSource) -> ShapedObservation:
+        """Part 3's shaping, then (with memory tools) the observation's ``source_ref``."""
+        return self.memory_shape(source, super().shape_result(source))
+
+    def execution_context(self, environment: CallEnvironment) -> ToolExecutionContext | None:
+        """The blob view (part 3) and, for a memory tool, the call's memory resource (part 6)."""
+        memory = self.memory_call(environment)
+        if memory is None:
+            return super().execution_context(environment)
+        blobs = self.observations.blobs() if self.observations is not None else None
+        namespace = self.observations.namespace if self.observations is not None else None
+        return ToolExecutionContext.for_call(environment, namespace=namespace, blobs=blobs, memory=memory)
 
     def shape_observation(self, message: Mapping[str, Any], *, step: int) -> dict[str, Any]:
         """Without a shaper, observations stay as they arrived (``shape_result`` shapes them once, at arrival)."""
@@ -389,11 +423,15 @@ class PrefixStableSession(ShapingSupport):
         budget_state: Mapping[str, Any] | None = None,
     ) -> RenderedContext:
         transitions: list[dict[str, Any]] = []
+        retrievals: tuple[dict[str, Any], ...] = ()
         epoch_before = self.state.epoch if self.state is not None else 0
         try:
             if self.state is None:
+                # Part 6: the task request's ref and the session-start retrieval join the pinned block once.
+                memory_items, retrievals = self.memory_pinned()
                 self.state, self._consumed = initial_state(
-                    history, tools, initial_count=initial_count, pinned_memory=self.config.pinned_memory, seqs=seqs,
+                    history, tools, initial_count=initial_count, pinned_memory=(*self.config.pinned_memory, *memory_items),
+                    seqs=seqs,
                 )
                 self._tools_sha256 = tools_sha256(freeze_tools(tools))
                 self._check_allowed(self.state.frozen_tools)
@@ -449,6 +487,7 @@ class PrefixStableSession(ShapingSupport):
             transitions=tuple(transitions),
             allowed_tool_names=self.config.allowed_tool_names,
             lint={"spans": assembled.spans.status} if assembled.spans.status != SPANS_OK else {},
+            memory_retrievals=retrievals,
         )
         return rendered
 
@@ -582,6 +621,7 @@ class PrefixStableSession(ShapingSupport):
         resume: the recorded compactions are served first, then the live compactor takes over.
         """
         super().check_journal(records)
+        self.memory_check_journal(records)
         recorded = [record for record in records if record.get("event") == "compaction"]
         if self.compaction is None:
             if recorded:

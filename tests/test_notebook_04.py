@@ -1,4 +1,4 @@
-"""Structure, shared cells, the CPU gates, and the live cells of the Tidemark notebook (parts 1-5)."""
+"""Structure, shared cells, the CPU gates, and the live cells of the Tidemark notebook (parts 1-6)."""
 
 import ast
 import json
@@ -13,7 +13,7 @@ SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "ha
 LIVE_CELLS = (
     "tidemark-capacity-probe", "tidemark-tokenizer-probe", "tidemark-utilization-smoke",
     "tidemark-baseline", "tidemark-baseline-report", "tidemark-prefix-smoke", "tidemark-observation-benchmark",
-    "tidemark-compaction-smoke", "tidemark-memory-smoke",
+    "tidemark-compaction-smoke", "tidemark-memory-smoke", "tidemark-session-smoke", "tidemark-slot-smoke",
 )
 
 
@@ -41,6 +41,8 @@ def test_the_cells_are_valid_ordered_and_have_no_outputs():
         "tidemark-observation-gate",
         "tidemark-compaction-gate",
         "tidemark-memory-gate",
+        "tidemark-security-gate",
+        "tidemark-session-gate",
         "tidemark-runtime-notes",
         "tidemark-settings",
         "steadyhand-runtime",
@@ -68,7 +70,8 @@ def test_the_introduction_names_the_other_notebooks_plan_and_evidence_boundary()
     intro = notebook_source("introduction")
     assert all(name in intro for name in ("01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb"))
     assert "Tidemark/" in intro and "tests/test_notebook_04.py" in intro
-    assert "Parts 1–5 checkpoint" in intro and "later parts are not implemented yet" in intro
+    assert "Parts 1–6 checkpoint" in intro and "later parts are not implemented yet" in intro
+    assert "security and session gates" in intro and "session smoke" in intro and "slot smoke" in intro
     assert "memory gate" in intro and "memory smoke" in intro and "pinned embedding model on CPU" in intro
     assert "observation benchmark" in intro and "inline or restorable through its blob handle" in intro
     assert "compaction smoke" in intro and "no unsupported summary entry accepted" in intro
@@ -161,7 +164,7 @@ def test_the_settings_cell_pins_qwen3_and_derives_paths(tmp_path, monkeypatch):
 
 
 def test_the_live_cells_follow_the_part_1_contract():
-    capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory = (
+    capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory, sessions, slots = (
         notebook_source(cell_id) for cell_id in LIVE_CELLS)
     # The shared cleanup cell stops the Tidemark server through this name.
     assert "def stop_steadyhand_runtime():" in capacity and "global TIDEMARK_ACTIVE" in capacity
@@ -201,7 +204,14 @@ def test_the_live_cells_follow_the_part_1_contract():
     assert "add_counts('memory_embedding'" in memory and "MemorySnapshotter(" in memory and "restore_snapshot(" in memory
     assert "TIDEMARK_MEMORY_GPU_PROBE" in memory and "gpu_embedding_decision(" in memory and "with_device('cuda')" in memory
     assert "raise RuntimeError(f'Memory smoke problems" in memory and "secrets=(HF_TOKEN, LOCAL_KEY)" in memory
-    for source in (capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory):
+    assert "--slot-save-path" in capacity and "TIDEMARK_SLOT_SAVE_PATH" in capacity and "'slot_save': 'local'" in parity
+    assert "run_live_memory_episode(" in sessions and "pause_resume_check(" in sessions and "SessionCheckpointer(" in sessions
+    assert "prepare_memory_for_resume(" in sessions and "validate_resume(" in sessions and "MemorySnapshotter(" in sessions
+    assert "autotune_session_policy(" in sessions and "session-policy.json" in sessions and "session-summary.json" in sessions
+    assert "replay=True" in sessions and "end_owner(" in sessions and "raise RuntimeError(f'Session smoke problems" in sessions
+    assert "probe_slot_capabilities(" in slots and "measure_restore(" in slots and "slot-smoke.json" in slots
+    assert "TIDEMARK_SLOT_SAVE_PATH" in slots and "mismatched_fingerprint" in slots
+    for source in (capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory, sessions, slots):
         # Secrets are passed to clients and redaction, never printed or written into a record.
         assert not [line for line in source.splitlines() if ("print(" in line or "atomic_write_json(" in line)
                     and ("LOCAL_KEY" in line or "HF_TOKEN" in line)]
@@ -236,6 +246,7 @@ def test_the_runtime_notes_describe_the_observation_benchmark_and_compaction_smo
     assert "8. **Observation benchmark** (part 3)" in notes and "read-only blob store" in notes
     assert "9. **Compaction smoke** (part 4)" in notes and "recorded compactions" in notes
     assert "10. **Memory smoke** (part 5)" in notes and "bge-small-en-v1.5" in notes and "measured spare VRAM" in notes
+    assert "11. **Session smoke** (part 6)" in notes and "12. **Slot smoke** (part 6, optional)" in notes
 
 
 def test_the_compaction_gate_runs_the_labeled_corpus_on_cpu(tmp_path):
@@ -245,6 +256,16 @@ def test_the_compaction_gate_runs_the_labeled_corpus_on_cpu(tmp_path):
     assert gate["passed"] is True and gate["lexical"]["false_accepts"] == 0 and gate["lexical"]["unsupported_after"] == 0
     assert gate["structural_unchecked"]["false_accepts"] > 0 and gate["corpus"]["cases"] >= 20
     assert json.loads((tmp_path / "tidemark" / "compaction-gate.json").read_text())["passed"] is True
+
+
+def test_the_security_and_session_gates_run_on_cpu(tmp_path):
+    namespace = {"DRIVE_RECORDS": tmp_path, "Path": Path, "json": json}
+    exec(compile(notebook_source("tidemark-security-gate"), str(NOTEBOOK_PATH), "exec"), namespace)
+    exec(compile(notebook_source("tidemark-session-gate"), str(NOTEBOOK_PATH), "exec"), namespace)
+    assert namespace["TIDEMARK_SECURITY_GATE"]["passed"] and namespace["TIDEMARK_SESSION_GATE"]["passed"]
+    assert json.loads((tmp_path / "tidemark" / "security-gate.json").read_text())["passed"] is True
+    gate = json.loads((tmp_path / "tidemark" / "session-gate.json").read_text())
+    assert gate["passed"] is True and gate["utilization"]["passed"] is True and len(gate["rows"]) >= 3
 
 
 def test_the_memory_gate_runs_on_cpu(tmp_path):
@@ -534,3 +555,159 @@ def test_the_memory_smoke_cell_runs_end_to_end_on_cpu_fakes(tmp_path, monkeypatc
     finally:
         sampler.stop()
         scheduler.close()
+
+
+class FakeMemoryLive:
+    """Stands in for a live client in the session smoke: one memory_write citing the task request, then text."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def settings(self):
+        return {"profile": "fake", "model": "fake/memory", "max_tokens": 256, "slot_context": 16384}
+
+    def complete(self, messages, tools, *, tool_choice="auto", **options):
+        from steadyhand.types import ModelTurn, ToolCall, TurnKind
+
+        if not any(message.get("role") == "tool" for message in messages):
+            call = ToolCall(id="", name="memory_write", arguments=json.dumps(
+                {"key": "customer.cus_101.contact", "value": "Customer cus_101 prefers email.", "source_refs": ["#0"]}))
+            return ModelTurn(kind=TurnKind.TOOL_CALLS, tool_calls=(call,), content=None, reasoning_content=None,
+                             assistant_message={"role": "assistant", "content": None, "tool_calls": [call.to_openai()]},
+                             prompt_tokens=100, completion_tokens=12, error_code=None)
+        text = "Stored: cus_101 prefers email."
+        return ModelTurn(kind=TurnKind.TEXT, assistant_message={"role": "assistant", "content": text}, tool_calls=(),
+                         content=text, reasoning_content=None, prompt_tokens=120, completion_tokens=8, error_code=None)
+
+
+def test_the_session_smoke_cell_runs_end_to_end_on_cpu_fakes(tmp_path, monkeypatch):
+    """Memory episodes, checkpoints, pause/resume, policy autotune, replay, and a rerun that reuses the policy."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    import steadyhand
+    from tidemark.assembler import SpanRenderer
+    from tidemark.embeddings import HashEmbedder
+    from tidemark.eval.prefix import ChatMLTemplate
+    from tidemark.runtime import ResourceSampler
+    from tidemark.scheduler import Scheduler, SchedulerPlan
+    from tidemark.tokenizer import RegexTokenizer
+    from tidemark.types import ContextConfig
+    from toolsmith.protocols import QWEN3_PROFILE
+
+    monkeypatch.setattr(steadyhand, "worker_service", lambda *args, **kwargs: None)
+    monkeypatch.setattr(steadyhand, "SteadyhandClient", FakeMemoryLive)
+    monkeypatch.setenv("TIDEMARK_AUTOTUNE", "1")
+    monkeypatch.delenv("TIDEMARK_SESSION_RUN_ID", raising=False)
+    base_plan = SchedulerPlan(agent_slots=2, episode_workers=3)
+    scheduler = Scheduler(base_plan, cpu_executor=lambda: ThreadPoolExecutor(1))
+    sampler = ResourceSampler(tmp_path / "samples.jsonl", interval=0.2, snapshot=scheduler.snapshot, disk_path=tmp_path)
+    sampler.start()
+    tokenizer = RegexTokenizer()
+    namespace = {
+        "os": os, "json": json, "Path": Path, "time": time, "HARDWARE": FakeHardware(), "TIDEMARK_SHAPE": "wide",
+        "TIDEMARK_LOCAL": tmp_path / "local", "TIDEMARK_RECORDS": tmp_path / "drive", "TIDEMARK_MEMORY": {"run_id": "x"},
+        "TIDEMARK_EMBEDDER": HashEmbedder(32), "TIDEMARK_SERVING": {"gguf_sha256": "g" * 64, "model_file": "fake.gguf"},
+        "TIDEMARK_TOKENIZER": tokenizer,
+        "TIDEMARK_PREFIX_CONTEXT": ContextConfig(slot_context=16384, max_tokens=256, strategy="prefix_stable",
+                                                 tokenizer=tokenizer.identity()),
+        "tidemark_span_renderer": lambda: SpanRenderer(ChatMLTemplate(), RegexTokenizer(), protocol=QWEN3_PROFILE.protocol),
+        "TIDEMARK_ACTIVE": {"client": None, "renderer": None, "profile": QWEN3_PROFILE, "scheduler": scheduler, "sampler": sampler},
+        "TIDEMARK_GENERATION_PATH": "buffered_stream", "TIDEMARK_GRAMMARS": None, "TIDEMARK_MAX_TOKENS": 256,
+        "TIDEMARK_PLAN": SimpleNamespace(per_slot_context=16384, scheduler_plan=lambda: base_plan),
+        "HF_TOKEN": "hf-fake-token", "LOCAL_KEY": "local-fake-key", "tidemark_budget": SimpleNamespace(io_threads=2),
+    }
+    try:
+        exec(compile(notebook_source("tidemark-session-smoke"), str(NOTEBOOK_PATH), "exec"), namespace)
+        summary = namespace["TIDEMARK_SESSIONS"]
+        assert [episode["status"] for episode in summary["episodes"]] == ["done", "done"]
+        assert all(episode["memory_operations"] == [["write", "ok", "trusted"]] or
+                   episode["memory_operations"] == [("write", "ok", "trusted")] for episode in summary["episodes"])
+        assert all(item["passed"] for item in summary["replay"])
+        assert all(item["ran"] and item["validation"]["checkpoint_verified"] and item["cache_restored"] is False
+                   for item in summary["resumes"])
+        assert all(item["continuation_matches"] for item in summary["resumes"])
+        assert len(summary["policy"]["measurements"]) == 2 and summary["policy"]["selected"]["affinity"] in (
+            "pinned", "work_conserving")
+        drive = tmp_path / "drive" / "sessions" / "sessions-v1-t4-wide"
+        assert (drive / "session-summary.json").exists() and (drive / "session-policy.json").exists()
+        assert list((drive / "reference").rglob("checkpoint-*.json")) and list((drive / "reference").rglob("*.jsonl"))
+        assert "hf-fake-token" not in (drive / "session-summary.json").read_text()
+        exec(compile(notebook_source("tidemark-session-smoke"), str(NOTEBOOK_PATH), "exec"), namespace)
+        assert namespace["TIDEMARK_SESSIONS"]["policy"] == summary["policy"]  # the frozen policy is reused
+    finally:
+        sampler.stop()
+        scheduler.close()
+
+
+class FakeSlotServer:
+    """A raw llama client with slot files: a prompt the slot already holds is evaluated as one token."""
+
+    def __init__(self, save_dir):
+        self.save_dir = Path(save_dir)
+        self.cached = {}
+
+    def slots(self):
+        return [{"id": 0}, {"id": 1}]
+
+    def complete(self, prompt, *, id_slot=0, **options):
+        evaluated = 1 if self.cached.get(id_slot) == prompt else len(prompt.split())
+        self.cached[id_slot] = prompt
+        return {"content": "x", "timings": {"prompt_n": evaluated}}
+
+    def slot_action(self, id_slot, action, filename=None):
+        if action == "erase":
+            self.cached.pop(id_slot, None)
+            return {"id_slot": id_slot, "n_erased": 1}
+        path = self.save_dir / filename
+        if action == "save":
+            path.write_text(self.cached.get(id_slot, ""))
+            return {"id_slot": id_slot, "filename": filename, "n_saved": 10, "n_written": path.stat().st_size}
+        self.cached[id_slot] = path.read_text()
+        return {"id_slot": id_slot, "filename": filename, "n_restored": 10, "n_read": path.stat().st_size}
+
+
+def test_the_slot_smoke_cell_probes_and_measures_only_when_supported(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from tidemark.tokenizer import RegexTokenizer
+
+    help_text = "--slot-save-path PATH\n--cache-reuse N\n-ctk TYPE\n"
+    prompt = " ".join(f"word{index}" for index in range(400))
+    base = {"os": os, "json": json, "Path": Path, "tidemark_help": help_text, "STEADYHAND_RUNTIME": {"llama_cpp_ref": "b5401"},
+            "tidemark_prompts": {"base": prompt}, "TIDEMARK_SERVING": {"gguf_sha256": "g" * 64},
+            "TIDEMARK_PLAN": SimpleNamespace(per_slot_context=16384, kv_cache="q8_0", flash_attn=True),
+            "TIDEMARK_TOKENIZER": RegexTokenizer(), "TIDEMARK_RECORDS": tmp_path / "drive"}
+    monkeypatch.delenv("TIDEMARK_SLOT_SAVE_PATH", raising=False)
+    unsupported = {**base, "TIDEMARK_ACTIVE": {"raw_client": FakeSlotServer(tmp_path)}}
+    exec(compile(notebook_source("tidemark-slot-smoke"), str(NOTEBOOK_PATH), "exec"), unsupported)
+    assert unsupported["TIDEMARK_SLOTS"]["measurement"] is None
+    assert unsupported["TIDEMARK_SLOTS"]["capabilities"]["reason"].endswith("server_started_without_slot_save_path")
+    slots = tmp_path / "slots"
+    slots.mkdir()
+    monkeypatch.setenv("TIDEMARK_SLOT_SAVE_PATH", str(slots))
+    supported = {**base, "TIDEMARK_ACTIVE": {"raw_client": FakeSlotServer(slots)}}
+    exec(compile(notebook_source("tidemark-slot-smoke"), str(NOTEBOOK_PATH), "exec"), supported)
+    measurement = supported["TIDEMARK_SLOTS"]["measurement"]
+    assert measurement["restored"]["status"] == "restored" and measurement["warm"]["warm"] is True
+    assert measurement["mismatched_fingerprint"]["reason"] == "fingerprint_mismatch:epoch"
+    assert json.loads((tmp_path / "drive" / "slot-smoke.json").read_text())["capabilities"]["supported"] is True
+
+    class FailingSave(FakeSlotServer):
+        """The probe's save works; the measured save fails (disk full), so nothing may be restored or measured."""
+
+        saves = 0
+
+        def slot_action(self, id_slot, action, filename=None):
+            if action == "save":
+                self.saves += 1
+                if self.saves > 1:
+                    raise OSError("disk full")
+            return super().slot_action(id_slot, action, filename)
+
+    failing = {**base, "TIDEMARK_ACTIVE": {"raw_client": FailingSave(slots)}}
+    exec(compile(notebook_source("tidemark-slot-smoke"), str(NOTEBOOK_PATH), "exec"), failing)
+    measurement = failing["TIDEMARK_SLOTS"]["measurement"]
+    assert measurement["saved"]["status"] == "save_failed" and "disk full" in measurement["saved"]["reason"]
+    assert set(measurement) == {"saved"}

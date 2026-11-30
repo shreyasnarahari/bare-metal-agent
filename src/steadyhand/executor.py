@@ -137,9 +137,11 @@ class SequentialExecutor:
         handler_arguments = dict(arguments)
         if idempotency_key is not None and _accepts_key(tool.handler):
             handler_arguments["idempotency_key"] = idempotency_key
-        # Trusted resources likewise: only handlers that name the parameter receive them.
+        # Trusted resources likewise: only handlers that name the parameter receive them. A context that
+        # records what an attempt did (memory tools) is told whether the model or a recovery policy made it.
         if _accepts_context(tool.handler):
-            handler_arguments["execution_context"] = execution_context
+            rebind = getattr(execution_context, "for_attempt", None)
+            handler_arguments["execution_context"] = rebind(via) if rebind is not None else execution_context
 
         def invoke(target: Store) -> ToolResult:
             if needs_backend:

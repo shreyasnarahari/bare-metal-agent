@@ -479,6 +479,17 @@ class MemoryStore:
         with self.reader() as connection:
             return self._read_meta(connection)["next_revision"] - 1
 
+    def state(self) -> dict[str, Any]:
+        """The store's logical state: its revision and a hash of the whole operation log (sequence, request
+        hash, result hash), read in one snapshot. Two stores with equal states hold the same mutations."""
+        with self.snapshot_read() as connection:
+            revision = self._read_meta(connection)["next_revision"] - 1
+            log = [[row[0], row[1], row[2]] for row in connection.execute(
+                "SELECT sequence, request_sha256, result_sha256 FROM memory_operations ORDER BY sequence")]
+        return {"revision": revision, "state_sha256": canonical_sha256({"namespace": self.namespace,
+                                                                         "config_sha256": self.config.sha256(),
+                                                                         "operations": log})}
+
     # Writes
 
     def prepare(self, write: MemoryWrite, *, families: Mapping[str, str] | None = None,

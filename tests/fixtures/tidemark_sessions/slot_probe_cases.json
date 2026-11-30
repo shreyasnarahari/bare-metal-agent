@@ -1,0 +1,13 @@
+{
+  "note": "Synthetic llama-server --help excerpts and slot endpoint replies, shaped like the documented llama.cpp server API (POST /slots/{id}?action=save|restore). They exercise the probe's decisions only; the live probe on the pinned build is authoritative.",
+  "help": {
+    "with_slot_flags": "usage: llama-server [options]\n  -c, --ctx-size N\n  -ctk, --cache-type-k TYPE\n  -ctv, --cache-type-v TYPE\n  --cache-reuse N          min chunk size to attempt reusing from the cache via KV shifting\n  --slot-save-path PATH    path to save slot kv cache (default: disabled)\n  --no-slots               disables slots monitoring endpoint\n",
+    "without_slot_flags": "usage: llama-server [options]\n  -c, --ctx-size N\n  -ctk, --cache-type-k TYPE\n  --no-slots\n"
+  },
+  "slots": [
+    {"id": 0, "n_ctx": 16384, "is_processing": false},
+    {"id": 1, "n_ctx": 16384, "is_processing": false}
+  ],
+  "save": {"id_slot": 0, "filename": "PLACEHOLDER", "n_saved": 812, "n_written": 4096, "timings": {"save_ms": 12.5}},
+  "restore": {"id_slot": 0, "filename": "PLACEHOLDER", "n_restored": 812, "n_read": 4096, "timings": {"restore_ms": 9.1}}
+}

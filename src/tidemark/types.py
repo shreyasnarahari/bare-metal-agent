@@ -76,6 +76,9 @@ class ContextConfig:
     # Part 4: the compaction configuration (tidemark.compaction.CompactionConfig.as_dict). Required by
     # overflow "compact" and forbidden otherwise; absent from the canonical form when None.
     compaction: Mapping[str, Any] | None = None
+    # Part 6: the memory tool configuration (tidemark.memory_tools.MemoryToolConfig.as_dict: namespace, store and
+    # embedding identity, ranking, the initial store state, retrieval plan). Absent from the canonical form when None.
+    memory: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if self.strategy not in STRATEGIES:
@@ -109,6 +112,8 @@ class ContextConfig:
             raise ValueError("allowed_tool_names must be None or a non-empty tuple of unique names")
         if set(self.recitation) - set(DEFAULT_RECITATION):
             raise ValueError(f"recitation settings are {sorted(DEFAULT_RECITATION)}")
+        if self.memory is not None and self.strategy != "prefix_stable":
+            raise ValueError("only the prefix_stable strategy has memory tools")
 
     @property
     def prompt_limit(self) -> int:
@@ -151,6 +156,8 @@ class ContextConfig:
             **({"observations": dict(self.observations)} if self.observations is not None else {}),
             # Present only with compaction, so part 1-3 configuration hashes are unchanged.
             **({"compaction": dict(self.compaction)} if self.compaction is not None else {}),
+            # Present only with memory tools, so part 1-5 configuration hashes are unchanged.
+            **({"memory": dict(self.memory)} if self.memory is not None else {}),
         }
 
     def sha256(self) -> str:
@@ -161,7 +168,7 @@ class ContextConfig:
         known = {
             "version", "strategy", "slot_context", "max_tokens", "safety_margin", "soft_limit", "segment_caps",
             "tokenizer", "template_sha256", "generation_path", "cache_semantics", "pinned_memory",
-            "allowed_tool_names", "recitation", "overflow", "observations", "compaction",
+            "allowed_tool_names", "recitation", "overflow", "observations", "compaction", "memory",
         }
         unexpected = set(value) - known
         if unexpected:
