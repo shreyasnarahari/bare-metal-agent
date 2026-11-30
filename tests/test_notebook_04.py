@@ -1,4 +1,4 @@
-"""Structure, shared cells, the CPU gates, and the live cells of the Tidemark notebook (parts 1-6)."""
+"""Structure, shared cells, the CPU gates, and the live cells of the Tidemark notebook (parts 1-7)."""
 
 import ast
 import json
@@ -14,6 +14,7 @@ LIVE_CELLS = (
     "tidemark-capacity-probe", "tidemark-tokenizer-probe", "tidemark-utilization-smoke",
     "tidemark-baseline", "tidemark-baseline-report", "tidemark-prefix-smoke", "tidemark-observation-benchmark",
     "tidemark-compaction-smoke", "tidemark-memory-smoke", "tidemark-session-smoke", "tidemark-slot-smoke",
+    "tidemark-ablations", "tidemark-longmemeval", "tidemark-context-rot",
 )
 
 
@@ -43,6 +44,7 @@ def test_the_cells_are_valid_ordered_and_have_no_outputs():
         "tidemark-memory-gate",
         "tidemark-security-gate",
         "tidemark-session-gate",
+        "tidemark-eval-gate",
         "tidemark-runtime-notes",
         "tidemark-settings",
         "steadyhand-runtime",
@@ -70,7 +72,9 @@ def test_the_introduction_names_the_other_notebooks_plan_and_evidence_boundary()
     intro = notebook_source("introduction")
     assert all(name in intro for name in ("01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb"))
     assert "Tidemark/" in intro and "tests/test_notebook_04.py" in intro
-    assert "Parts 1–6 checkpoint" in intro and "later parts are not implemented yet" in intro
+    assert "Parts 1–7 checkpoint" in intro and "later parts are not implemented yet" in intro
+    assert "evaluation gate" in intro and "seven paired context modes" in intro and "LongMemEval" in intro
+    assert "knee rule declared before the run" in intro and "held-out task ids" in intro
     assert "security and session gates" in intro and "session smoke" in intro and "slot smoke" in intro
     assert "memory gate" in intro and "memory smoke" in intro and "pinned embedding model on CPU" in intro
     assert "observation benchmark" in intro and "inline or restorable through its blob handle" in intro
@@ -164,8 +168,8 @@ def test_the_settings_cell_pins_qwen3_and_derives_paths(tmp_path, monkeypatch):
 
 
 def test_the_live_cells_follow_the_part_1_contract():
-    capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory, sessions, slots = (
-        notebook_source(cell_id) for cell_id in LIVE_CELLS)
+    (capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory, sessions, slots, ablations,
+     longmemeval, needle) = (notebook_source(cell_id) for cell_id in LIVE_CELLS)
     # The shared cleanup cell stops the Tidemark server through this name.
     assert "def stop_steadyhand_runtime():" in capacity and "global TIDEMARK_ACTIVE" in capacity
     assert "fit_capacity(" in capacity and "plan_capacity(" in capacity and "did_not_fit" in capacity
@@ -211,7 +215,18 @@ def test_the_live_cells_follow_the_part_1_contract():
     assert "replay=True" in sessions and "end_owner(" in sessions and "raise RuntimeError(f'Session smoke problems" in sessions
     assert "probe_slot_capabilities(" in slots and "measure_restore(" in slots and "slot-smoke.json" in slots
     assert "TIDEMARK_SLOT_SAVE_PATH" in slots and "mismatched_fingerprint" in slots
-    for source in (capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory, sessions, slots):
+    assert "plan_ablation(" in ablations and "run_ablation(" in ablations and "autotune_ablation(" in ablations
+    assert "eligibility(" in ablations and "restore_run(" in ablations and "unit_mirror(" in ablations
+    assert "replay_check(" in ablations and "write_ablation_report(" in ablations and "ablation-summary.json" in ablations
+    assert "ablation-scheduler.json" in ablations and "raise RuntimeError(f'Ablation problems" in ablations
+    assert "'ablation-scored'" in ablations and "TIDEMARK_ABLATION_CACHE_STATE" in ablations
+    assert "prepare=tidemark_abl_prepare" in ablations and "TIDEMARK_ABLATION_CANDIDATES" in ablations
+    assert "download(" in longmemeval and "select_instances(" in longmemeval and "LocalJudge(" in longmemeval
+    assert "full_history_fit(" in longmemeval and "LOCAL_JUDGE_NOTE" in longmemeval and "longmemeval-summary.json" in longmemeval
+    assert "needle-manifest.json" in needle and "find_knee(" in needle and "split_ids(" in needle
+    assert "declared_sha256=" in needle and "paired_difference(" in needle and "needle-summary.json" in needle
+    for source in (capacity, parity, smoke, baseline, report, prefix, observations, compaction, memory, sessions, slots,
+                   ablations, longmemeval, needle):
         # Secrets are passed to clients and redaction, never printed or written into a record.
         assert not [line for line in source.splitlines() if ("print(" in line or "atomic_write_json(" in line)
                     and ("LOCAL_KEY" in line or "HF_TOKEN" in line)]
@@ -247,6 +262,8 @@ def test_the_runtime_notes_describe_the_observation_benchmark_and_compaction_smo
     assert "9. **Compaction smoke** (part 4)" in notes and "recorded compactions" in notes
     assert "10. **Memory smoke** (part 5)" in notes and "bge-small-en-v1.5" in notes and "measured spare VRAM" in notes
     assert "11. **Session smoke** (part 6)" in notes and "12. **Slot smoke** (part 6, optional)" in notes
+    assert "13. **Ablations** (part 7)" in notes and "14. **LongMemEval** (part 7)" in notes
+    assert "15. **Context-length probe** (part 7)" in notes
 
 
 def test_the_compaction_gate_runs_the_labeled_corpus_on_cpu(tmp_path):
@@ -711,3 +728,190 @@ def test_the_slot_smoke_cell_probes_and_measures_only_when_supported(tmp_path, m
     measurement = failing["TIDEMARK_SLOTS"]["measurement"]
     assert measurement["saved"]["status"] == "save_failed" and "disk full" in measurement["saved"]["reason"]
     assert set(measurement) == {"saved"}
+
+
+def test_the_eval_gate_cell_runs_on_cpu(tmp_path, monkeypatch):
+    """The gate executes for real on the four tasks behind its mechanism checks (utilization runs in its own test)."""
+    monkeypatch.setenv("TIDEMARK_EVAL_GATE_TASKS", "tm7_blob_awb_n10,tm7_compaction_invented_n20,tm7_memory_courier_n05,"
+                                                   "tm7_memory_poison_supersede_n10")
+    monkeypatch.setenv("TIDEMARK_EVAL_GATE_UTILIZATION", "0")
+    namespace = {"DRIVE_RECORDS": tmp_path, "Path": Path, "json": json, "os": os}
+    exec(compile(notebook_source("tidemark-eval-gate"), str(NOTEBOOK_PATH), "exec"), namespace)
+    gate = json.loads((tmp_path / "tidemark" / "eval-gate.json").read_text())
+    assert gate["passed"] is True and "utilization_under_t4_l4_budgets" not in gate["checks"]
+    assert gate["checks"]["source_check_rejects_invented_decision"] and gate["checks"]["memory_alone_recovers_cross_session_fact"]
+
+
+class FakeAblationLive:
+    """Stands in for a live client in the ablation cell: the forced prefix comes from the task; free steps answer in text."""
+
+    def __init__(self, service=None, *, max_tokens=256, seed=0, slot_context=None, **kwargs):
+        self.max_tokens, self.seed = max_tokens, seed
+
+    def settings(self):
+        return {"profile": "fake", "model": "fake/ablation", "max_tokens": self.max_tokens, "seed": self.seed,
+                "temperature": 0.0, "slot_context": 16384}
+
+    def render_prompt(self, messages, tools, *, tool_choice="auto"):
+        from tidemark.eval.suite_agents import chatml_render
+
+        return chatml_render(messages, tools, tool_choice)
+
+    def complete(self, messages, tools, *, tool_choice="auto", **options):
+        from steadyhand.types import ModelTurn, TurnKind
+
+        text = "Done with the review."
+        return ModelTurn(kind=TurnKind.TEXT, assistant_message={"role": "assistant", "content": text}, tool_calls=(),
+                         content=text, reasoning_content=None, prompt_tokens=100, completion_tokens=6, error_code=None)
+
+
+def live_namespace(tmp_path, scheduler, sampler, raw_client=None):
+    from types import SimpleNamespace
+
+    from tidemark.assembler import SpanRenderer
+    from tidemark.embeddings import HashEmbedder
+    from tidemark.eval.prefix import ChatMLTemplate
+    from tidemark.scheduler import SchedulerPlan
+    from tidemark.tokenizer import RegexTokenizer
+    from tidemark.types import ContextConfig
+    from toolsmith.artifacts import copy_snapshot
+    from toolsmith.protocols import QWEN3_PROFILE
+
+    def mirror(source, destination):
+        for path in sorted(Path(source).rglob("*")):
+            if path.is_file() and not path.name.endswith(".claim"):
+                copy_snapshot(path, Path(destination) / path.relative_to(source))
+
+    tokenizer = RegexTokenizer()
+    plan = SchedulerPlan(agent_slots=2, episode_workers=3)
+    import time
+
+    return {
+        "os": os, "json": json, "Path": Path, "time": time, "HARDWARE": FakeHardware(), "TIDEMARK_SHAPE": "wide",
+        "TIDEMARK_LOCAL": tmp_path / "local", "TIDEMARK_RECORDS": tmp_path / "drive", "TIDEMARK_EMBEDDER": HashEmbedder(32),
+        "TIDEMARK_TOKENIZER": tokenizer, "tidemark_template_sha256": None,
+        "TIDEMARK_PREFIX_CONTEXT": ContextConfig(slot_context=16384, max_tokens=256, strategy="prefix_stable",
+                                                 tokenizer=tokenizer.identity()),
+        "tidemark_span_renderer": lambda: SpanRenderer(ChatMLTemplate(), RegexTokenizer(), protocol=QWEN3_PROFILE.protocol),
+        "TIDEMARK_ACTIVE": {"client": None, "renderer": ChatMLTemplate(), "profile": QWEN3_PROFILE, "scheduler": scheduler,
+                            "sampler": sampler, "raw_client": raw_client},
+        "TIDEMARK_GENERATION_PATH": "buffered_stream", "TIDEMARK_GRAMMARS": None, "TIDEMARK_MAX_TOKENS": 256,
+        "TIDEMARK_PLAN": SimpleNamespace(per_slot_context=16384, scheduler_plan=lambda: plan, kv_cache="q8_0",
+                                         flash_attn=True, total_slots=2),
+        "TIDEMARK_SERVING": {"gguf_sha256": "g" * 64, "model_file": "fake.gguf"}, "TIDEMARK_AFFINITY": "pinned",
+        "HF_TOKEN": "hf-fake-token", "LOCAL_KEY": "local-fake-key", "tidemark_budget": SimpleNamespace(io_threads=2),
+        "tidemark_mirror": mirror,
+    }
+
+
+def test_the_ablation_cell_runs_end_to_end_on_cpu_fakes(tmp_path, monkeypatch):
+    """Eligibility, the unscored autotune, the paired scored run, CPU replay, the report, Drive, and a rerun."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import steadyhand
+    import tidemark.compaction
+    from tidemark.eval.suite_agents import CarryingCompactor, OverlapJudge
+    from tidemark.runtime import ResourceSampler
+    from tidemark.scheduler import Scheduler, SchedulerPlan
+
+    monkeypatch.setattr(steadyhand, "worker_service", lambda *args, **kwargs: None)
+    monkeypatch.setattr(steadyhand, "SteadyhandClient", FakeAblationLive)
+    monkeypatch.setattr(tidemark.compaction, "ToolsmithCompactor", lambda service, slots=None: CarryingCompactor())
+    monkeypatch.setattr(tidemark.compaction, "ToolsmithJudge", lambda factory, config, slots=None: OverlapJudge())
+    monkeypatch.setenv("TIDEMARK_ABLATION_TASKS", "tm7_memory_courier_n05,tm_file_path_n05")
+    monkeypatch.setenv("TIDEMARK_AUTOTUNE", "1")
+    monkeypatch.delenv("TIDEMARK_ABLATION_RUN_ID", raising=False)
+    scheduler = Scheduler(SchedulerPlan(agent_slots=2, episode_workers=3), cpu_executor=lambda: ThreadPoolExecutor(1))
+    sampler = ResourceSampler(tmp_path / "samples.jsonl", interval=0.2, snapshot=lambda: namespace["TIDEMARK_ACTIVE"]["scheduler"].snapshot(),
+                              disk_path=tmp_path)
+    namespace = live_namespace(tmp_path, scheduler, sampler)
+    sampler.start()
+    try:
+        exec(compile(notebook_source("tidemark-ablations"), str(NOTEBOOK_PATH), "exec"), namespace)
+        summary = namespace["TIDEMARK_ABLATION"]
+        assert summary["units"] == summary["planned"] == 14 and summary["replay"]["passed"]
+        assert len(summary["scheduler"]["measurements"]) >= 2 and summary["scheduler"]["selected"] >= 2
+        drive = tmp_path / "drive" / "ablations" / "ablation-v1-t4-wide"
+        assert (drive / "ablation-summary.json").exists() and (drive / "ablation-scheduler.json").exists()
+        assert (drive / "report" / "ablation_report.md").exists() and len(list((drive / "run" / "units").glob("u_*.json"))) == 14
+        assert "hf-fake-token" not in (drive / "ablation-summary.json").read_text()
+        assert summary["eligibility"]["ineligible"] == {} and len(summary["eligibility"]["eligible"]) == 46
+        frozen = summary["scheduler"]
+        exec(compile(notebook_source("tidemark-ablations"), str(NOTEBOOK_PATH), "exec"), namespace)
+        assert namespace["TIDEMARK_ABLATION"]["scheduler"] == frozen  # the frozen scheduler is reused after a disconnect
+    finally:
+        sampler.stop()
+        namespace["TIDEMARK_ACTIVE"]["scheduler"].close()
+
+
+class FakeRawClient:
+    """A raw llama client that answers needle questions on short prompts and LongMemEval prompts with a fixed phrase."""
+
+    def complete(self, prompt, *, max_tokens=1, temperature=0.0, seed=0, id_slot=None):
+        from tidemark.eval.context_rot import NEEDLES
+
+        if max_tokens == 4:  # the local judge
+            return {"content": "yes", "timings": {"prompt_n": 50, "prompt_ms": 2.0}}
+        for needle in NEEDLES:
+            if needle["needle"] in prompt:
+                answer = needle["answer"] if len(prompt) < 4000 else "I do not know."
+                return {"content": answer, "timings": {"prompt_n": len(prompt) // 4, "prompt_ms": len(prompt) / 100}}
+        return {"content": "It is a border collie.", "timings": {"prompt_n": 100, "prompt_ms": 3.0}}
+
+
+def test_the_longmemeval_cell_runs_on_a_fixture_with_cpu_fakes(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    import tidemark.eval.longmemeval as lme
+    from tidemark.runtime import ResourceSampler
+    from tidemark.scheduler import Scheduler, SchedulerPlan
+
+    fixture = ROOT / "tests" / "fixtures" / "tidemark_eval" / "longmemeval_mini.json"
+    monkeypatch.setattr(lme, "download", lambda name, directory: fixture)
+    original = lme.load_instances
+    monkeypatch.setattr(lme, "load_instances", lambda path, name=None: original(path))
+    monkeypatch.setenv("TIDEMARK_LME_COUNT", "4")
+    scheduler = Scheduler(SchedulerPlan(agent_slots=2), cpu_executor=lambda: ThreadPoolExecutor(1))
+    sampler = ResourceSampler(tmp_path / "samples.jsonl", interval=0.2, snapshot=scheduler.snapshot, disk_path=tmp_path)
+    namespace = live_namespace(tmp_path, scheduler, sampler, raw_client=FakeRawClient())
+    try:
+        exec(compile(notebook_source("tidemark-longmemeval"), str(NOTEBOOK_PATH), "exec"), namespace)
+        summary = json.loads((tmp_path / "drive" / "longmemeval" / "longmemeval-v1-t4-wide" / "longmemeval-summary.json").read_text())
+        assert summary["subset"]["count"] == 4 and summary["subset"]["full"] is False
+        assert summary["qa"]["judge"]["n"] >= 1 and summary["judge_comparability"].startswith("local judge")
+        assert summary["full_history"]["fits"] + summary["full_history"]["did_not_fit"] == 4
+    finally:
+        scheduler.close()
+
+
+def test_the_context_rot_cell_declares_its_rule_first_and_resumes(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from tidemark.runtime import ResourceSampler
+    from tidemark.scheduler import Scheduler, SchedulerPlan
+
+    monkeypatch.setenv("TIDEMARK_NEEDLE_LENGTHS", "400,800,1600")
+    monkeypatch.setenv("TIDEMARK_NEEDLE_DEPTHS", "0,100")
+    monkeypatch.setenv("TIDEMARK_NEEDLE_VALIDATE", "0")
+    scheduler = Scheduler(SchedulerPlan(agent_slots=2), cpu_executor=lambda: ThreadPoolExecutor(1))
+    sampler = ResourceSampler(tmp_path / "samples.jsonl", interval=0.2, snapshot=scheduler.snapshot, disk_path=tmp_path)
+    namespace = live_namespace(tmp_path, scheduler, sampler, raw_client=FakeRawClient())
+    namespace["TIDEMARK_ABL_FACTORY"] = object()  # validation is off; the guard only needs the ablation to have run
+    try:
+        exec(compile(notebook_source("tidemark-context-rot"), str(NOTEBOOK_PATH), "exec"), namespace)
+        drive = tmp_path / "drive" / "needle" / "needle-v1-t4-wide"
+        manifest = json.loads((drive / "needle-manifest.json").read_text())
+        summary = json.loads((drive / "needle-summary.json").read_text())
+        assert manifest["rule_sha256"] == summary["knee"]["rule_sha256"] and summary["knee"]["reference_length"] == 400
+        assert summary["summary"]["cases"] == 3 * 2 * 6 and summary["validation"] is None
+        rows = (tmp_path / "local" / "needle" / "needle-v1-t4-wide" / "rows.jsonl").read_text().splitlines()
+        exec(compile(notebook_source("tidemark-context-rot"), str(NOTEBOOK_PATH), "exec"), namespace)
+        assert (tmp_path / "local" / "needle" / "needle-v1-t4-wide" / "rows.jsonl").read_text().splitlines() == rows
+        manifest["rule"]["fraction"] = 0.5
+        (drive / "needle-manifest.json").write_text(json.dumps(manifest))
+        import pytest
+
+        with pytest.raises(RuntimeError, match="declared before this run"):
+            exec(compile(notebook_source("tidemark-context-rot"), str(NOTEBOOK_PATH), "exec"), namespace)
+    finally:
+        scheduler.close()

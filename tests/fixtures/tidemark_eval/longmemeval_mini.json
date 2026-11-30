@@ -1,0 +1,275 @@
+[
+ {
+  "question_id": "lme_ssu_1",
+  "question_type": "single-session-user",
+  "question": "What breed is my dog?",
+  "answer": "border collie",
+  "question_date": "2024/03/10 (Sun) 18:00",
+  "haystack_session_ids": [
+   "sharegpt_f1",
+   "answer_a1b2c3d4",
+   "ultrachat_f2"
+  ],
+  "haystack_dates": [
+   "2024/03/01 (Fri) 09:00",
+   "2024/03/03 (Sun) 10:00",
+   "2024/03/05 (Tue) 14:30"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "Can you help me plan a pasta dinner?",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "Sure, here is a simple pasta dinner plan.",
+     "has_answer": false
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "I just adopted a border collie named Pixel from the shelter!",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "Congratulations on adopting Pixel!",
+     "has_answer": false
+    },
+    {
+     "role": "user",
+     "content": "How often should I take her for a walk?",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "Twice a day is a good start for an active breed.",
+     "has_answer": false
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "Can you help me plan a weekend hike?",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "Sure, here is a simple weekend hike plan.",
+     "has_answer": false
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_a1b2c3d4"
+  ]
+ },
+ {
+  "question_id": "lme_ku_1",
+  "question_type": "knowledge-update",
+  "question": "Where do I work now?",
+  "answer": "Lumen Labs",
+  "question_date": "2024/03/15 (Fri) 12:00",
+  "haystack_session_ids": [
+   "answer_ku_old",
+   "sharegpt_f3",
+   "answer_ku_new"
+  ],
+  "haystack_dates": [
+   "2024/01/05 (Fri) 09:00",
+   "2024/02/01 (Thu) 08:00",
+   "2024/02/20 (Tue) 17:45"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "I work at Ridge Analytics as a data engineer and the commute is long.",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "A long commute is tiring; podcasts can help.",
+     "has_answer": false
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "Can you help me plan a budget spreadsheet?",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "Sure, here is a simple budget spreadsheet plan.",
+     "has_answer": false
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "Big news: I just started a new job at Lumen Labs and my commute is short now.",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "Congratulations on the new job at Lumen Labs!",
+     "has_answer": false
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_ku_old",
+   "answer_ku_new"
+  ]
+ },
+ {
+  "question_id": "lme_tr_1",
+  "question_type": "temporal-reasoning",
+  "question": "What did I buy on March 2, 2024?",
+  "answer": "a standing desk",
+  "question_date": "2024/03/09 (Sat) 20:00",
+  "haystack_session_ids": [
+   "answer_tr_1",
+   "sharegpt_tr_other",
+   "ultrachat_f4"
+  ],
+  "haystack_dates": [
+   "2024/03/02 (Sat) 11:00",
+   "2024/03/04 (Mon) 16:00",
+   "2024/03/06 (Wed) 10:00"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "Today I bought a standing desk for my home office.",
+     "has_answer": true
+    },
+    {
+     "role": "assistant",
+     "content": "A standing desk can help your posture.",
+     "has_answer": false
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "Today I bought a new monitor arm for my home office.",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "Nice upgrade.",
+     "has_answer": false
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "Can you help me plan a birthday party?",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "Sure, here is a simple birthday party plan.",
+     "has_answer": false
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_tr_1"
+  ]
+ },
+ {
+  "question_id": "lme_ssu_2_abs",
+  "question_type": "single-session-user",
+  "question": "What is my sister's name?",
+  "answer": "The user never mentioned their sister's name.",
+  "question_date": "2024/03/12 (Tue) 09:00",
+  "haystack_session_ids": [
+   "answer_abs_1",
+   "sharegpt_f5"
+  ],
+  "haystack_dates": [
+   "2024/03/02 (Sat) 13:00",
+   "2024/03/03 (Sun) 15:00"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "My sister is visiting next week and loves gardening.",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "You could visit a botanical garden together.",
+     "has_answer": false
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "Can you help me plan a garden visit?",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "Sure, here is a simple garden visit plan.",
+     "has_answer": false
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_abs_1"
+  ]
+ },
+ {
+  "question_id": "lme_ms_noans",
+  "question_type": "multi-session",
+  "question": "How many plants did the assistant say I own?",
+  "answer": 3,
+  "question_date": "2024/04/01 (Mon) 10:00",
+  "haystack_session_ids": [
+   "answer_ms_1",
+   "sharegpt_f6"
+  ],
+  "haystack_dates": [
+   "2024/03/20 (Wed) 18:00",
+   "2024/03/22 (Fri) 12:00"
+  ],
+  "haystack_sessions": [
+   [
+    {
+     "role": "user",
+     "content": "I keep forgetting to water my plants.",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "With your three plants, a weekly reminder should be enough.",
+     "has_answer": true
+    }
+   ],
+   [
+    {
+     "role": "user",
+     "content": "Can you help me plan a watering schedule?",
+     "has_answer": false
+    },
+    {
+     "role": "assistant",
+     "content": "Sure, here is a simple watering schedule plan.",
+     "has_answer": false
+    }
+   ]
+  ],
+  "answer_session_ids": [
+   "answer_ms_1"
+  ]
+ }
+]

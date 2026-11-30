@@ -485,6 +485,11 @@ class ForcedFirstCallClient:
     def render_prompt(self, *args: Any, **kwargs: Any) -> str:
         return self.live.render_prompt(*args, **kwargs)
 
+    def resume_after(self, served: Sequence[tuple[Any, ModelTurn]]) -> None:
+        """A resume: the forced first call was already served by the recorded prefix."""
+        if any(tool_choice != "none" for tool_choice, _ in served):
+            self._first = False
+
     def complete(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]], *,
                  tool_choice: Any = "auto", **options: Any) -> ModelTurn:
         turn = self.live.complete(messages, tools, tool_choice=tool_choice, **options)

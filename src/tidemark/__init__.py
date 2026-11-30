@@ -30,7 +30,13 @@ and boundary retrieval (``tidemark.memory_tools``), recorded memory effects and
 run-owned store recovery (``tidemark.memory_replay``), logical checkpoints and
 validated resume (``tidemark.session``), the optional probed llama.cpp slot
 save/restore path (``tidemark.slots``), and the security and session gates
-(``tidemark.eval.sessions``).
+(``tidemark.eval.sessions``). Part 7 adds the evaluation: the ``sliding_window``
+strategy (``tidemark.baseline.SlidingWindow``), the own suite and memory dataset
+(``tidemark.eval.suite_data``, ``datasets``), the paired seven-mode runner
+(``tidemark.eval.runner``, ``ablation_live``), the CPU harness and gate
+(``tidemark.eval.suite_agents``, ``ablation_gate``), metrics and record-only
+reports (``tidemark.eval.metrics``, ``report``), and the LongMemEval and
+needle adapters (``tidemark.eval.longmemeval``, ``context_rot``).
 
 Nothing is enabled by installing the package. Steadyhand only uses Tidemark when
 a caller passes a session as ``run_episode(context=...)``.

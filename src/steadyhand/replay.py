@@ -148,6 +148,7 @@ class ReplayClient:
     def __init__(self, turns: Sequence[RecordedTurn], settings: Mapping[str, Any]) -> None:
         self._turns = list(turns)
         self._settings = dict(settings)
+        self.served: list[tuple[str | dict[str, Any], ModelTurn]] = []  # (tool_choice, turn), in serving order
 
     @classmethod
     def from_records(cls, records: Sequence[Mapping[str, Any]]) -> ReplayClient:
@@ -201,15 +202,23 @@ class ReplayClient:
                 field="tool_choice",
             )
         self._turns.pop(0)
+        self.served.append((recorded.tool_choice, recorded.turn))
         return recorded.turn
 
 
 class ResumingClient:
-    """Replays the recorded prefix, then hands every later turn to the live client."""
+    """Replays the recorded prefix, then hands every later turn to the live client.
+
+    A live client that keeps its own turn state (a scripted or forced-prefix client) may define
+    ``resume_after(served)``: it is called once, just before the first live turn, with the recorded
+    ``(tool_choice, turn)`` pairs the prefix served, so it continues where the recording stopped.
+    Clients without it are unaffected.
+    """
 
     def __init__(self, replay: ReplayClient, live: ModelClient) -> None:
         self.replay = replay
         self.live = live
+        self._handed_over = False
 
     def settings(self) -> dict[str, Any]:
         return self.live.settings()
@@ -222,8 +231,14 @@ class ResumingClient:
         tool_choice: str | dict[str, Any] = "auto",
         **options: Any,
     ) -> ModelTurn:
-        client: ModelClient = self.replay if self.replay.remaining else self.live
-        return client.complete(messages, tools, tool_choice=tool_choice, **options)
+        if self.replay.remaining:
+            return self.replay.complete(messages, tools, tool_choice=tool_choice, **options)
+        if not self._handed_over:
+            self._handed_over = True
+            hook = getattr(self.live, "resume_after", None)
+            if hook is not None:
+                hook(list(self.replay.served))
+        return self.live.complete(messages, tools, tool_choice=tool_choice, **options)
 
 
 class ReplayClock:

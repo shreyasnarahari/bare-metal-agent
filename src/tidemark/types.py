@@ -15,7 +15,8 @@ from steadyhand.context import context_config_sha256
 from steadyhand.types import AttemptMetrics, TurnMetrics
 
 CONFIG_VERSION = 1
-STRATEGIES = ("naive_append_truncate", "prefix_stable")
+# Part 7 adds "sliding_window" (the last K complete turns, no prefix-stability machinery) for the ablation.
+STRATEGIES = ("naive_append_truncate", "prefix_stable", "sliding_window")
 SEGMENT_NAMES = ("frozen", "pinned", "summary", "recent", "tail")
 # What a strategy does when the exact prompt passes the soft or hard limit: "exhaust" stops with
 # context_budget_exhausted at the hard limit (part 2); "compact" runs a cited compaction (part 4) first.
@@ -79,6 +80,9 @@ class ContextConfig:
     # Part 6: the memory tool configuration (tidemark.memory_tools.MemoryToolConfig.as_dict: namespace, store and
     # embedding identity, ranking, the initial store state, retrieval plan). Absent from the canonical form when None.
     memory: Mapping[str, Any] | None = None
+    # Part 7: the sliding window's K (complete turns kept besides the pinned ones). Required by the
+    # sliding_window strategy and forbidden otherwise; absent from the canonical form when None.
+    window_turns: int | None = None
 
     def __post_init__(self) -> None:
         if self.strategy not in STRATEGIES:
@@ -114,6 +118,13 @@ class ContextConfig:
             raise ValueError(f"recitation settings are {sorted(DEFAULT_RECITATION)}")
         if self.memory is not None and self.strategy != "prefix_stable":
             raise ValueError("only the prefix_stable strategy has memory tools")
+        if (self.strategy == "sliding_window") != (self.window_turns is not None):
+            raise ValueError("the sliding_window strategy needs window_turns, and only it may have one")
+        if self.window_turns is not None and (
+                isinstance(self.window_turns, bool) or not isinstance(self.window_turns, int) or self.window_turns < 1):
+            raise ValueError("window_turns must be a positive integer")
+        if self.observations is not None and self.strategy == "sliding_window":
+            raise ValueError("the sliding_window ablation row has no observation shaping")
 
     @property
     def prompt_limit(self) -> int:
@@ -158,6 +169,8 @@ class ContextConfig:
             **({"compaction": dict(self.compaction)} if self.compaction is not None else {}),
             # Present only with memory tools, so part 1-5 configuration hashes are unchanged.
             **({"memory": dict(self.memory)} if self.memory is not None else {}),
+            # Present only for the sliding window, so part 1-6 configuration hashes are unchanged.
+            **({"window_turns": self.window_turns} if self.window_turns is not None else {}),
         }
 
     def sha256(self) -> str:
@@ -168,7 +181,7 @@ class ContextConfig:
         known = {
             "version", "strategy", "slot_context", "max_tokens", "safety_margin", "soft_limit", "segment_caps",
             "tokenizer", "template_sha256", "generation_path", "cache_semantics", "pinned_memory",
-            "allowed_tool_names", "recitation", "overflow", "observations", "compaction", "memory",
+            "allowed_tool_names", "recitation", "overflow", "observations", "compaction", "memory", "window_turns",
         }
         unexpected = set(value) - known
         if unexpected:

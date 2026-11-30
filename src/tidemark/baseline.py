@@ -202,6 +202,10 @@ class NaiveAppendTruncate(ShapingSupport):
         self._seen, self._dropped = max(self._seen, len(history)), dropped_now
         return replace(rendered, transitions=transitions)
 
+    def _minimum_drop(self, droppable: int) -> int:
+        """How many of the oldest droppable turns are always dropped (none: the naive baseline drops only to fit)."""
+        return 0
+
     def _choose(
         self,
         history: Sequence[Mapping[str, Any]],
@@ -222,15 +226,17 @@ class NaiveAppendTruncate(ShapingSupport):
         def fits(tokens: int) -> bool:
             return tokens <= config.prompt_limit
 
-        # Smallest number of oldest droppable turns whose removal makes the prompt fit. Dropping more
-        # never adds tokens, so a binary search needs only O(log n) renders; the answer is re-measured.
+        # Smallest number of oldest droppable turns whose removal makes the prompt fit, starting from the
+        # strategy's minimum (0 here; all but the last K for the sliding window). Dropping more never adds
+        # tokens, so a binary search needs only O(log n) renders; the answer is re-measured.
         best: tuple[int, list[dict[str, Any]], tuple[int, ...], str, tuple[int, ...]] | None = None
-        messages, dropped = without(0)
+        floor = self._minimum_drop(len(droppable))
+        messages, dropped = without(floor)
         prompt, ids = self._measure(messages, tools, tool_choice)
         if fits(len(ids)):
-            best = (0, messages, dropped, prompt, ids)
-        elif droppable:
-            low, high = 1, len(droppable)
+            best = (floor, messages, dropped, prompt, ids)
+        elif len(droppable) > floor:
+            low, high = floor + 1, len(droppable)
             while low <= high:
                 middle = (low + high) // 2
                 candidate, candidate_dropped = without(middle)
@@ -285,6 +291,22 @@ class NaiveAppendTruncate(ShapingSupport):
         )
 
 
+class SlidingWindow(NaiveAppendTruncate):
+    """Part 7's ``sliding_window`` ablation row: the pinned messages plus the last ``window_turns`` complete turns.
+
+    Older droppable turns are always dropped, not only at the hard limit, and if the window still does not
+    fit, more of its oldest turns go exactly as in the naive baseline. There is no prefix-stability
+    machinery (no segments, no recitation, no shaping): the row isolates what a fixed window costs.
+    """
+
+    strategy = "sliding_window"
+
+    def _minimum_drop(self, droppable: int) -> int:
+        assert self.config.window_turns is not None
+        return max(0, droppable - self.config.window_turns)
+
+
 __all__ = [
-    "NaiveAppendTruncate", "PromptRender", "TurnGroup", "canonical_message", "complete_turn_groups", "history_transitions",
+    "NaiveAppendTruncate", "PromptRender", "SlidingWindow", "TurnGroup", "canonical_message", "complete_turn_groups",
+    "history_transitions",
 ]

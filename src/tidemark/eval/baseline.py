@@ -509,6 +509,10 @@ class LongHorizonScriptedModel:
             "slot_context": None,
         }
 
+    def resume_after(self, served: Sequence[tuple[Any, ModelTurn]]) -> None:
+        """A resume: continue after the recorded agent turns (``steadyhand.replay.ResumingClient``)."""
+        self._step = sum(1 for tool_choice, _ in served if tool_choice != "none")
+
     def complete(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]], *,
                  tool_choice: Any = "auto", **options: Any) -> ModelTurn:
         """``id_slot`` and ``allowed_tool_names`` are accepted and ignored: nothing is served."""
@@ -546,6 +550,12 @@ class ForcedPrefixClient:
 
     def render_prompt(self, *args: Any, **kwargs: Any) -> str:
         return self.live.render_prompt(*args, **kwargs)
+
+    def resume_after(self, served: Sequence[tuple[Any, ModelTurn]]) -> None:
+        """A resume: the recorded prefix already served this many agent turns, so the forced steps continue from
+        there (without this, a resumed episode would replay forced step 0 again)."""
+        self._step = sum(1 for tool_choice, _ in served if tool_choice != "none")
+        self.sources.extend("recorded" for _ in served)
 
     def complete(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]], *,
                  tool_choice: Any = "auto", **options: Any) -> ModelTurn:
