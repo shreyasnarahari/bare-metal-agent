@@ -1,0 +1,80 @@
+{
+ "name": "defect_enum_mismatch",
+ "description": "A free string cannot fill an enum argument.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "enum",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2003\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n2",
+    "goal": "Set status",
+    "kind": "tool",
+    "tool": "set_ticket_status",
+    "args": [
+     {
+      "name": "ticket_id",
+      "literal_json": "\"tkt_9101\"",
+      "ref": null
+     },
+     {
+      "name": "status",
+      "literal_json": null,
+      "ref": {
+       "node": "n1",
+       "pointer": "/result/status",
+       "many": false
+      }
+     }
+    ],
+    "deps": [
+     "n1"
+    ],
+    "effect": "write",
+    "resource": "ticket:tkt_9101",
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "type_mismatch",
+   "node_id": "n2",
+   "field": "/nodes/1/args/1/ref"
+  }
+ ]
+}

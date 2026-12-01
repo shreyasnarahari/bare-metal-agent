@@ -1,0 +1,95 @@
+{
+ "name": "defect_budget_fanout",
+ "description": "An unknown fan-out is bounded by max_fanout, never zero; the bound does not fit.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "fanout budget",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Find",
+    "kind": "tool",
+    "tool": "search_orders",
+    "args": [
+     {
+      "name": "customer_id",
+      "literal_json": "\"cus_101\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n2",
+    "goal": "Each",
+    "kind": "subtask",
+    "tool": null,
+    "args": [
+     {
+      "name": "order",
+      "literal_json": null,
+      "ref": {
+       "node": "n1",
+       "pointer": "/result/orders",
+       "many": true
+      }
+     }
+    ],
+    "deps": [
+     "n1"
+    ],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "budget_exceeded",
+   "node_id": null,
+   "field": "/budget/max_llm_calls"
+  },
+  {
+   "code": "budget_exceeded",
+   "node_id": null,
+   "field": "/budget/max_tool_calls"
+  },
+  {
+   "code": "budget_exceeded",
+   "node_id": null,
+   "field": "/budget/max_wall_s"
+  },
+  {
+   "code": "budget_exceeded",
+   "node_id": null,
+   "field": "/budget"
+  },
+  {
+   "code": "budget_exceeded",
+   "node_id": null,
+   "field": "/budget"
+  }
+ ]
+}

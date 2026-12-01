@@ -1,0 +1,88 @@
+{
+ "name": "defect_irreversible_downgrade",
+ "description": "An irreversible refund labelled a plain write cannot evade its approval.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "downgrade",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read payments for ord_2004",
+    "kind": "tool",
+    "tool": "list_payments",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2004\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": {
+     "check": "exists",
+     "pointer": "/result/captured_total_inr",
+     "value_json": null,
+     "description": "the captured total is known"
+    },
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n2",
+    "goal": "Refund 250 INR on ord_2004",
+    "kind": "tool",
+    "tool": "issue_refund",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2004\"",
+      "ref": null
+     },
+     {
+      "name": "amount_inr",
+      "literal_json": "250",
+      "ref": null
+     },
+     {
+      "name": "reason",
+      "literal_json": "\"Loose basket handle\"",
+      "ref": null
+     }
+    ],
+    "deps": [
+     "n1"
+    ],
+    "effect": "write",
+    "resource": "order:ord_2004",
+    "checks": [
+     "n1"
+    ],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "escalate"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "effect_mismatch",
+   "node_id": "n2",
+   "field": "/nodes/1/effect"
+  }
+ ]
+}

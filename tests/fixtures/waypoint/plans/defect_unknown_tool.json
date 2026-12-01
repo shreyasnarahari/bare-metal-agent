@@ -1,0 +1,47 @@
+{
+ "name": "defect_unknown_tool",
+ "description": "The tool is not registered.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "unknown",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_orders",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "unknown_tool",
+   "node_id": "n1",
+   "field": "/nodes/0/tool"
+  }
+ ]
+}

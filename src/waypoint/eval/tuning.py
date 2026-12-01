@@ -20,6 +20,17 @@ refuses any other shape during a paired comparison, and ``segment_for`` opens a
 new, incompatible segment when a failed fit forces a change. ``pinned`` (cache
 measurement) and ``work_conserving`` (throughput) are tuned and frozen
 separately; ``join_policy_records`` refuses to combine evidence across them.
+
+**Planner concurrency (part 2).** After the ReAct shape is chosen, an
+unscored pass tries ``planner_concurrency_dimension`` values (planner calls may
+hold every agent slot, or one at a time) on the same frozen server shape. Each
+candidate plans the same representative tasks under a ``WaypointRuntime`` with
+``purpose_limits={"planner": value}`` and is ranked by semantic planner
+outcomes per minute; it is eligible only if every planning finished without an
+infrastructure outcome and every recorded planning replays. Ties keep the
+default. ``freeze_planner`` writes a separate ``PlannerFrozen`` record that
+names the base ``FrozenShape`` hash, so the ReAct frozen hash never changes and
+no paired comparison can start before both are frozen.
 """
 
 from __future__ import annotations
@@ -369,6 +380,151 @@ class ScoredShapeGuard:
         return list(self._guard.segments)
 
 
+PLANNER_CONCURRENCY = "planner_concurrency"
+PLANNER_SELECTION_METRIC = "semantic planner outcomes per minute of whole-candidate wall time (unscored)"
+
+
+def planner_concurrency_dimension(plan: Any) -> GridDimension:
+    """Planner calls may hold every agent slot (the default, ``values[0]``) or one at a time; never more than the slots."""
+    return GridDimension(PLANNER_CONCURRENCY, tuple(dict.fromkeys((int(plan.agent_slots), 1))),
+                         "concurrent planner calls (a runtime purpose limit) on the frozen server shape; unscored")
+
+
+@dataclass(frozen=True)
+class PlannerMeasurement:
+    """One planner-concurrency candidate on the unscored planning workload."""
+
+    index: int
+    value: int
+    plannings: int = 0
+    semantic: int = 0
+    infrastructure: int = 0
+    committed: int = 0
+    first_plan_valid: int = 0
+    replay_clean: bool = False
+    wall_s: float | None = None
+    plannings_per_minute: float | None = None
+    max_planner_busy: int | None = None
+    problems: tuple[str, ...] = ()
+
+    @property
+    def eligible(self) -> bool:
+        return (self.plannings > 0 and self.infrastructure == 0 and self.semantic == self.plannings
+                and self.replay_clean and self.plannings_per_minute is not None)
+
+    def as_dict(self) -> dict[str, Any]:
+        value = asdict(self)
+        value["problems"] = list(self.problems)
+        value["eligible"] = self.eligible
+        return value
+
+
+def tune_planner_concurrency(dimension: GridDimension, evaluate: Callable[[int, int], PlannerMeasurement], *,
+                             min_gain: float = DEFAULT_MIN_GAIN, log: Callable[[str], None] = print) -> dict[str, Any]:
+    """Evaluate every value (the default first) and keep the default unless another beats it by ``min_gain``."""
+    measurements = []
+    best: PlannerMeasurement | None = None
+    for index, value in enumerate(dimension.values):
+        measurement = evaluate(int(value), index)
+        measurements.append(measurement)
+        log(f"planner concurrency {value}: {measurement.semantic}/{measurement.plannings} semantic, "
+            f"{measurement.plannings_per_minute} per minute, eligible={measurement.eligible}")
+        if best is None or (measurement.eligible and (not best.eligible or (
+                measurement.plannings_per_minute or 0.0) > (best.plannings_per_minute or 0.0) * (1 + min_gain))):
+            best = measurement
+    if best is None or not best.eligible:
+        raise RuntimeError(f"No planner-concurrency candidate finished cleanly: {[m.problems for m in measurements]}")
+    return {"dimension": dimension.as_dict(), "selected": best.value, "selected_index": best.index,
+            "measurements": [m.as_dict() for m in measurements],
+            "selection_rule": {"metric": PLANNER_SELECTION_METRIC, "min_gain": min_gain, "ties": "keep the default",
+                               "eligible": "every planning finished, none infrastructure, every planning replays"}}
+
+
+def evaluate_planner_candidate(value: int, index: int, *, suite: Any, task_ids: Sequence[str], run_dir: str | Path,
+                               plan: Any, runtime_factory: Callable[[Any, Path, Mapping[str, int]], Any],
+                               planner_factory: Callable[[Any], Any], manifest_factory: Callable[[str], Any],
+                               context_for: Callable[[Any], Any], budget_for: Callable[[Any], Any],
+                               secrets: Sequence[str] = (), phase: str = "planning") -> PlannerMeasurement:
+    """Plan every task concurrently under ``purpose_limits={"planner": value}`` and measure (records are kept)."""
+    from ..planner import PlanningRun, PlanningTask, RuntimeLeaser, planning_summary
+    from ..replay import replay_planning_run
+    from ..tasks import registry_for
+
+    directory = Path(run_dir) / f"planner-{index:02d}-c{value}"
+    tasks = suite.select(task_ids)
+    try:
+        manifest = manifest_factory(f"autotune-planner-c{value}-{plan.sha256()[:10]}")
+        run = PlanningRun(directory, manifest, secrets=secrets)
+        runtime = runtime_factory(plan, directory, {"planner": int(value)})
+        started = time.monotonic()
+        with runtime:
+            runtime.set_phase(phase)
+            planner = planner_factory(RuntimeLeaser(runtime))
+
+            def work(task: Any, owner: str, prepared: Any) -> Any:
+                return run.plan(planner, PlanningTask.from_task(task), registry=registry_for(task.environment),
+                                context=context_for(task), budget=budget_for(task), owner=owner)
+
+            results = runtime.run_units(tasks, work, key=lambda task: f"plan-{task.task_id}")
+            wall = time.monotonic() - started
+            busy = runtime.stats()["max_slot_busy"]
+        run.finish()
+        replay = replay_planning_run(directory, suite, raise_on_mismatch=False)
+    except Exception as exc:  # a crashed candidate is ineligible, never dropped
+        return PlannerMeasurement(index, int(value), problems=(f"crashed: {type(exc).__name__}: {str(exc)[:500]}",))
+    summary = planning_summary(results)
+    minutes = wall / 60 if wall > 0 else None
+    problems = [] if replay.ok else [f"replay mismatch: {replay.mismatches[:1]}"]
+    if summary["infrastructure"]:
+        problems.append(f"{summary['infrastructure']} planning(s) ended planner_unavailable")
+    return PlannerMeasurement(index, int(value), plannings=summary["plannings"], semantic=summary["semantic"],
+                              infrastructure=summary["infrastructure"], committed=summary["committed"],
+                              first_plan_valid=summary["first_plan_valid"], replay_clean=replay.ok, wall_s=round(wall, 3),
+                              plannings_per_minute=summary["semantic"] / minutes if minutes else None,
+                              max_planner_busy=busy, problems=tuple(problems))
+
+
+@dataclass(frozen=True)
+class PlannerFrozen:
+    """The frozen planner concurrency for one frozen ReAct shape (a separate record; the shape hash is unchanged)."""
+
+    base_sha256: str
+    policy: str
+    planner_concurrency: int
+    selection: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.policy not in AFFINITIES:
+            raise ValueError(f"policy must be one of {AFFINITIES}")
+        if not isinstance(self.planner_concurrency, int) or self.planner_concurrency < 1:
+            raise ValueError("planner_concurrency is a positive integer")
+
+    @property
+    def purpose_limits(self) -> dict[str, int]:
+        return {"planner": self.planner_concurrency}
+
+    @property
+    def sha256(self) -> str:
+        return canonical_hash({"base_sha256": self.base_sha256, "policy": self.policy,
+                               "planner_concurrency": self.planner_concurrency})
+
+    def as_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "sha256": self.sha256}
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> PlannerFrozen:
+        frozen = cls(**{key: item for key, item in value.items() if key != "sha256"})
+        if "sha256" in value and value["sha256"] != frozen.sha256:
+            raise FrozenShapeViolation("the frozen planner record does not match its hash")
+        return frozen
+
+
+def freeze_planner(frozen: FrozenShape, selection: Mapping[str, Any]) -> PlannerFrozen:
+    if frozen.plan.get("agent_slots") is not None and int(selection["selected"]) > int(frozen.plan["agent_slots"]):
+        raise FrozenShapeViolation("planner concurrency cannot exceed the frozen agent slots")
+    return PlannerFrozen(frozen.sha256, frozen.policy, int(selection["selected"]), dict(selection))
+
+
 def join_policy_records(*records: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     """Return the records if they share one policy and one segment; refuse pinned/work-conserving or segment mixes."""
     policies = {record.get("policy") for record in records}
@@ -381,6 +537,14 @@ def join_policy_records(*records: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 
 __all__ = [
+    "PLANNER_CONCURRENCY",
+    "PLANNER_SELECTION_METRIC",
+    "PlannerFrozen",
+    "PlannerMeasurement",
+    "evaluate_planner_candidate",
+    "freeze_planner",
+    "planner_concurrency_dimension",
+    "tune_planner_concurrency",
     "AutotuneResult",
     "CandidateMeasurement",
     "DEFAULT_MAX_CANDIDATES",

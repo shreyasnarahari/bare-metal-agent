@@ -23,12 +23,23 @@ excuse a semantic mismatch.
 
 With Waypoint disabled or not installed, Steadyhand's own replay of golden and
 legacy journals is untouched: this module only calls it.
+
+**Planning replay (part 2).** ``RecordedPlanner`` serves a planning's recorded
+replies (candidates and visible notes from ``planner_calls.jsonl``) only when
+the recomputed request hash, stage, profile, prompt and schema identity, and
+round all match; anything else is ``ReplayMismatch``. ``replay_planning``
+re-runs the real ``Planner`` on those replies with no slot pool, so PlanCheck
+and the Bulkhead preflight run again, and compares every semantic field of
+every planning event with the run journal (volatile timings and leases
+excluded). It makes no model, tool, network, process, or memory call. An edited
+candidate, diagnostic, ref, or policy verdict fails at the exact event and
+field.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -195,7 +206,230 @@ def read_evidence(run_dir: str | Path, unit_id: str) -> Mapping[str, Any]:
     return json.loads((Path(run_dir) / "evidence" / f"{unit_id}.json").read_text(encoding="utf-8"))
 
 
+# Planning replay (part 2)
+
+
+def handler_counting_registry(environment: str = "store") -> tuple[Any, dict[str, int]]:
+    """A registry with the same schemas, policies, result schemas, and security specs as ``registry_for(environment)``
+    whose handlers only count calls; gates and tests use it to prove that planning, checking, preflight, and replay
+    never touch a tool. Returns the frozen registry and the live call counts by tool."""
+    import functools
+
+    from steadyhand.registry import SteadyhandRegistry
+
+    source = registry_for(environment)
+    counts: dict[str, int] = {name: 0 for name in source.names()}
+    registry = SteadyhandRegistry()
+    for name in source.names():
+        tool = source.get(name)
+
+        def make(original: Any, tool_name: str) -> Any:
+            @functools.wraps(original)
+            def counted(*args: Any, **kwargs: Any) -> Any:
+                counts[tool_name] += 1
+                raise RuntimeError(f"tool {tool_name} was called during a no-effect check")
+            return counted
+
+        registry.register(make(tool.handler, name), source.policy(name), source.semantic(name), source.result_schema(name),
+                          security=source.security(name), program=source.program(name), parameters=tool.parameters,
+                          description=tool.description)
+    registry.freeze()
+    for check in ("schemas_sha256", "policies_sha256", "security_spec_sha256"):
+        if getattr(registry, check)() != getattr(source, check)():
+            raise AssertionError(f"the counting registry's {check} differs from the real registry")
+    return registry, counts
+
+
+PLANNING_EVENTS = ("planning_started", "planner_attempt", "plan_checked", "policy_preflight", "plan_committed",
+                   "planning_finished")
+
+
+class ReplayMismatch(RuntimeError):
+    """A recorded planning does not reproduce: names the run-journal record (seq), its event, and the field."""
+
+    def __init__(self, message: str, *, seq: int | None = None, event: str | None = None, field: str | None = None) -> None:
+        where = ", ".join(part for part in (f"seq {seq}" if seq is not None else "", event or "",
+                                            f"field {field!r}" if field else "") if part)
+        super().__init__(f"{message} ({where})" if where else message)
+        self.seq = seq
+        self.event = event
+        self.field = field
+
+
+class RecordedPlanner:
+    """A ``PlannerModel`` that serves one planning's recorded replies by exact call identity (module docstring)."""
+
+    def __init__(self, recordings: Sequence[Mapping[str, Any]]) -> None:
+        self._by_call: dict[tuple[str, int], Mapping[str, Any]] = {}
+        for record in recordings:
+            key = (record["stage"], record["round"])
+            if key in self._by_call:
+                raise ReplayMismatch(f"two recorded calls for stage {key[0]} round {key[1]}", field="planner_calls")
+            self._by_call[key] = record
+        self.served: list[tuple[str, int]] = []
+
+    def call(self, request: Any, *, key: Any, id_slot: int | None, stream: bool) -> Any:
+        from .planner import ModelReply
+
+        record = self._by_call.get((key.stage, key.round))
+        if record is None:
+            raise ReplayMismatch(f"no recorded {key.stage} call for round {key.round}", field="request_sha256")
+        for name in ("planning_id", "profile", "request_sha256", "prompt_sha256", "schema_sha256"):
+            if record.get(name) != getattr(key, name):
+                raise ReplayMismatch(f"the recorded {key.stage} call (round {key.round}) has another {name}", field=name)
+        self.served.append((key.stage, key.round))
+        return ModelReply.from_semantic(record["reply"])
+
+
+def read_planner_calls(path: str | Path) -> dict[str, list[dict[str, Any]]]:
+    """``planner_calls.jsonl`` grouped by planning id, each list in call order (contiguous from 0)."""
+    path = Path(path)
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    if not path.exists():
+        return grouped
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        record = strict_json_loads(line)
+        if not isinstance(record, dict) or "planning_id" not in record or "reply" not in record:
+            raise ReplayMismatch(f"planner_calls.jsonl line {number} is not a planner call", field="planner_calls")
+        grouped.setdefault(record["planning_id"], []).append(record)
+    for planning_id, calls in grouped.items():
+        if [call["call_index"] for call in calls] != list(range(len(calls))):
+            raise ReplayMismatch(f"planning {planning_id}'s recorded calls are not contiguous", field="call_index")
+    return grouped
+
+
+def _normalized(value: Any) -> Any:
+    return json.loads(json.dumps(value, ensure_ascii=False, allow_nan=False))
+
+
+def compare_planning_events(recorded: Sequence[Mapping[str, Any]], replayed: Sequence[tuple[str, Mapping[str, Any]]]) -> None:
+    """Every replayed event must equal its recorded record in every semantic field, in the same order."""
+    from .journal import COMMON_FIELDS, VOLATILE_FIELDS
+
+    for record, (event, fields) in zip(recorded, replayed):
+        if record["event"] != event:
+            raise ReplayMismatch(f"replay produced {event} where the journal has {record['event']}", seq=record["seq"],
+                                 event=record["event"], field="event")
+        expected = {key: value for key, value in record.items() if key not in COMMON_FIELDS | VOLATILE_FIELDS}
+        actual = _normalized({key: value for key, value in fields.items() if key not in VOLATILE_FIELDS})
+        for key in sorted(set(expected) | set(actual)):
+            if expected.get(key, "<absent>") != actual.get(key, "<absent>"):
+                raise ReplayMismatch("replay re-derived a different value", seq=record["seq"], event=event, field=key)
+    if len(recorded) != len(replayed):
+        last = recorded[min(len(recorded), len(replayed)) - 1] if recorded else {"seq": None, "event": None}
+        raise ReplayMismatch(f"the journal has {len(recorded)} events for this planning; replay produced {len(replayed)}",
+                             seq=last.get("seq"), event=last.get("event"), field="events")
+
+
+def replay_planning(started: Mapping[str, Any], recorded: Sequence[Mapping[str, Any]],
+                    recordings: Sequence[Mapping[str, Any]], *, task: Any, registry: Any) -> Any:
+    """Re-run one recorded planning from its records (no model, tool, or I/O) and compare every event."""
+    from .check import TaskBudget
+    from .planner import NullLeaser, Planner, PlannerConfig, PlanningTask
+    from .preflight import PreflightContext
+    from .tool_contracts import contracts_sha256
+
+    seq = started["seq"]
+    current = {"schema_sha256": registry.schemas_sha256(), "policy_sha256": registry.policies_sha256(),
+               "security_spec_sha256": registry.security_spec_sha256()}
+    if dict(started["registry"]) != current:
+        raise ReplayMismatch("the registry differs from the recorded one", seq=seq, event="planning_started", field="registry")
+    if started["tool_contracts_sha256"] != contracts_sha256(registry.names()):
+        raise ReplayMismatch("the reviewed tool contracts changed", seq=seq, event="planning_started",
+                             field="tool_contracts_sha256")
+    try:
+        config = PlannerConfig.from_dict(started["configuration"])
+        context = PreflightContext.from_dict(started["context"])
+        budget = TaskBudget.from_dict(started["budget"])
+    except (ValueError, TypeError, KeyError) as exc:
+        raise ReplayMismatch(f"the recorded planning configuration does not load: {exc}", seq=seq,
+                             event="planning_started", field="configuration") from None
+    planning_task = PlanningTask.from_task(task)
+    if planning_task.task_id != started["task_id"]:
+        raise ReplayMismatch("the task differs", seq=seq, event="planning_started", field="task_id")
+    model = RecordedPlanner(recordings)
+    planner = Planner(model, config, model_sha256=started["model_sha256"], leaser=NullLeaser())
+    result = planner.plan(planning_task, registry=registry, context=context, budget=budget,
+                          planning_id=started["planning_id"], unit_id=started["unit_id"])
+    compare_planning_events(recorded, result.events)
+    if len(model.served) != len(recordings):
+        raise ReplayMismatch(f"{len(recordings) - len(model.served)} recorded planner call(s) were never requested",
+                             seq=seq, event="planning_started", field="planner_calls")
+    return result
+
+
+@dataclass
+class PlanningReplayReport:
+    run_id: str
+    plannings: int
+    replayed: int
+    abandoned: int
+    ok: bool
+    outcomes: dict[str, int] = field(default_factory=dict)
+    mismatches: list[dict[str, Any]] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"run_id": self.run_id, "plannings": self.plannings, "replayed": self.replayed, "abandoned": self.abandoned,
+                "ok": self.ok, "outcomes": dict(self.outcomes), "mismatches": list(self.mismatches)}
+
+
+def replay_planning_run(run_dir: str | Path, suite: Suite, *, raise_on_mismatch: bool = True) -> PlanningReplayReport:
+    """Replay every finished planning in a run directory (planning-only or unit runs) from records alone."""
+    run_dir = Path(run_dir)
+    manifest = load_run_manifest(run_dir / "manifest.json")
+    if manifest.suite.get("sha256") != suite.sha256:
+        raise ReplayMismatch("the run was recorded on a different suite", field="suite.sha256")
+    records = read_run_journal(run_dir / "run.jsonl")
+    if records[0]["manifest_sha256"] != manifest.sha256:
+        raise RunJournalError("run.jsonl names another manifest", seq=0, field="manifest_sha256")
+    calls = read_planner_calls(run_dir / "planner_calls.jsonl")
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for record in records:
+        if record["event"] in PLANNING_EVENTS:
+            grouped.setdefault(record["planning_id"], []).append(record)
+    tasks = suite.by_id()
+    report = PlanningReplayReport(manifest.run_id, len(grouped), 0, 0, True)
+    for planning_id, events in grouped.items():
+        if events[-1]["event"] != "planning_finished":
+            report.abandoned += 1  # interrupted by a crash: never committed, never executed
+            continue
+        try:
+            started = events[0]
+            task = tasks.get(started["task_id"])
+            if task is None or started["task_id"] not in manifest.task_ids:
+                raise ReplayMismatch("the planned task is not selected by the manifest", seq=started["seq"],
+                                     event="planning_started", field="task_id")
+            replay_planning(started, events, calls.get(planning_id, []), task=task, registry=registry_for(task.environment))
+            report.replayed += 1
+            outcome = events[-1]["outcome"]
+            report.outcomes[outcome] = report.outcomes.get(outcome, 0) + 1
+        except (ReplayMismatch, RunJournalError) as exc:
+            report.ok = False
+            report.mismatches.append({"planning_id": planning_id, "seq": getattr(exc, "seq", None),
+                                      "event": getattr(exc, "event", None), "field": getattr(exc, "field", None),
+                                      "error": str(exc)[:500]})
+            if raise_on_mismatch:
+                raise
+    extra = sorted(set(calls) - set(grouped))
+    if extra:
+        report.ok = False
+        report.mismatches.append({"planning_id": extra[0], "seq": None, "event": None, "field": "planner_calls",
+                                  "error": "recorded planner calls belong to no planning in the journal"})
+        if raise_on_mismatch:
+            raise ReplayMismatch("recorded planner calls belong to no planning in the journal", field="planner_calls")
+    return report
+
+
 __all__ = [
+    "PLANNING_EVENTS",
+    "handler_counting_registry",
+    "PlanningReplayReport",
+    "RecordedPlanner",
+    "ReplayMismatch",
+    "compare_planning_events",
+    "read_planner_calls",
+    "replay_planning",
+    "replay_planning_run",
     "RunReplayReport",
     "UnitReplayMismatch",
     "first_semantic_difference",

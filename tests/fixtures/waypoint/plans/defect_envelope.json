@@ -1,0 +1,47 @@
+{
+ "name": "defect_envelope",
+ "description": "The candidate leaves the closed schema: no budget, an unexpected node field.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "env",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read order ord_2002",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ],
+    "priority": 1
+   }
+  ]
+ },
+ "expect": [
+  {
+   "code": "envelope_invalid",
+   "node_id": null,
+   "field": "/budget"
+  },
+  {
+   "code": "envelope_invalid",
+   "node_id": null,
+   "field": "/nodes/0"
+  }
+ ]
+}

@@ -1,0 +1,47 @@
+{
+ "name": "defect_missing_argument",
+ "description": "A required argument is not supplied.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "missing",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Note",
+    "kind": "tool",
+    "tool": "add_order_note",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2003\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "write",
+    "resource": "order:ord_2003",
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "missing_argument",
+   "node_id": "n1",
+   "field": "/nodes/0/args"
+  }
+ ]
+}

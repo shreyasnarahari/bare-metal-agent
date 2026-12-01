@@ -15,7 +15,11 @@ so pools never nest.
   workers may outnumber slots, but never issue an unleased completion.
 - **Model-call caps across all purposes.** An owner past its cap gets a
   ``fatal_error`` turn (``model_call_cap``) instead of another request, so the
-  episode ends cleanly and its journal still replays.
+  episode ends cleanly and its journal still replays. ``leased(owner,
+  purpose)`` is the one admission path (cap, optional per-purpose concurrency
+  limit, slot lease); ``purpose_limits`` (for example ``{"planner": 1}``, the
+  frozen planner concurrency) bounds how many calls of one purpose hold slots at
+  once and is off unless set.
 - **RAM-bounded preparation.** ``run_units`` prepares upcoming units on one
   background thread under both an item-depth and an actual prepared-byte
   ceiling; bytes are released only when the unit's work returns. An item larger
@@ -39,8 +43,9 @@ import multiprocessing
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Executor, Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypeVar
@@ -68,6 +73,13 @@ class NestedPoolError(RuntimeError):
 
 class OversizedItem(RuntimeError):
     """A prepared item exceeds the byte ceiling and the policy refuses it."""
+
+
+class ModelCallCap(RuntimeError):
+    """The owner reached its model-call cap across all purposes; no request was made."""
+
+
+_RUNTIME_CAP = object()  # leased(): use the runtime's default cap
 
 
 def in_pool_worker() -> bool:
@@ -115,17 +127,17 @@ class PurposeLeasedClient:
 
     def complete(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]], *,
                  tool_choice: Any = "auto", **options: Any) -> Any:
-        if not self.runtime.admit_call(self.owner, self.purpose, self.cap):
+        try:
+            with self.runtime.leased(self.owner, self.purpose, cap=self.cap) as lease:
+                self.leases.append(lease)
+                if self.pass_slot:
+                    options["id_slot"] = lease.slot_id
+                return self.inner.complete(messages, tools, tool_choice=tool_choice, **options)
+        except ModelCallCap:
             return ModelTurn.failure(
                 TurnKind.FATAL_ERROR, MODEL_CALL_CAP_CODE,
                 f"the unit reached its cap of {self.cap} model calls across all purposes",
             )
-        with self.runtime.scheduler.slots.lease(self.owner, self.kind) as lease:
-            self.leases.append(lease)
-            self.runtime.note_lease(lease)
-            if self.pass_slot:
-                options["id_slot"] = lease.slot_id
-            return self.inner.complete(messages, tools, tool_choice=tool_choice, **options)
 
 
 @dataclass
@@ -152,6 +164,7 @@ class WaypointRuntime:
         oversized: str = "alone",
         model_call_cap: int | None = None,
         phase: str = "setup",
+        purpose_limits: Mapping[str, int] | None = None,
     ) -> None:
         if in_pool_worker():
             raise NestedPoolError("a WaypointRuntime cannot be created inside a pool worker")
@@ -164,6 +177,11 @@ class WaypointRuntime:
         self.prepared_bytes_limit = prepared_bytes_limit
         self.oversized = oversized
         self.model_call_cap = model_call_cap
+        limits = {Purpose(name).value: int(value) for name, value in (purpose_limits or {}).items()}
+        if any(value < 1 for value in limits.values()):
+            raise ValueError("a purpose limit is a positive number of concurrent calls")
+        self.purpose_limits = dict(sorted(limits.items()))
+        self._purpose_gates = {name: threading.BoundedSemaphore(value) for name, value in self.purpose_limits.items()}
         self._lock = threading.Condition()
         self._calls: dict[str, int] = {}
         self._purposes: dict[str, int] = {purpose.value: 0 for purpose in Purpose}
@@ -229,6 +247,25 @@ class WaypointRuntime:
             self._calls[owner] = used + 1
             self._purposes[purpose.value] += 1
             return True
+
+    @contextmanager
+    def leased(self, owner: str, purpose: Purpose | str = Purpose.AGENT, *, cap: Any = _RUNTIME_CAP) -> Iterator[SlotLease]:
+        """Admit one model call (raising ``ModelCallCap`` past the owner's cap), wait for the purpose's concurrency
+        limit if one is set, and hold a slot lease of the purpose's kind for the whole block."""
+        purpose = Purpose(purpose)
+        limit = self.model_call_cap if cap is _RUNTIME_CAP else cap
+        if not self.admit_call(owner, purpose, limit):
+            raise ModelCallCap(f"{owner} reached its cap of {limit} model calls across all purposes")
+        gate = self._purpose_gates.get(purpose.value)
+        if gate is not None:
+            gate.acquire()
+        try:
+            with self.scheduler.slots.lease(owner, SLOT_KIND_FOR_PURPOSE[purpose]) as lease:
+                self.note_lease(lease)
+                yield lease
+        finally:
+            if gate is not None:
+                gate.release()
 
     def note_lease(self, lease: SlotLease) -> None:
         busy = self.scheduler.slots.snapshot()["slots_busy"]
@@ -441,6 +478,7 @@ class WaypointRuntime:
                 "slots": self.scheduler.slots.stats(),
                 "model_calls_by_purpose": purposes,
                 "max_slot_busy": self._max_slot_busy,
+                "purpose_limits": dict(self.purpose_limits),
                 "prepared_peak_bytes": self._prepared_peak_bytes,
                 "prepared_bytes_limit": self.prepared_bytes_limit,
                 "mirror_errors": list(self._mirror_errors),
@@ -612,6 +650,7 @@ __all__ = [
     "scheduler_record",
     "serving_record",
     "MODEL_CALL_CAP_CODE",
+    "ModelCallCap",
     "NestedPoolError",
     "OVERSIZED_POLICIES",
     "OversizedItem",

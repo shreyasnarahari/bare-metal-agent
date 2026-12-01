@@ -260,3 +260,163 @@ def test_run_manifest_round_trips_strictly(recorded):
         RunManifest.from_dict({**value, "extra": 1})
     with pytest.raises(ValueError):
         RunManifest.from_dict({**value, "version": 2})
+
+
+# Part 2: recorded planner replay and the no-effect proof
+
+
+@pytest.fixture(scope="module")
+def planned(tmp_path_factory):
+    """A planning-only run with both profiles: feedback, commit, permission, and a rejected-then-invalid planning."""
+    from waypoint.planner import PlanningTask
+    from waypoint.replay import handler_counting_registry
+
+    from waypoint_support import case_turns, planner_for, planning_inputs, planning_run
+
+    root = tmp_path_factory.mktemp("planned") / "run"
+    registry, counts = handler_counting_registry("store")
+    run = planning_run(root, "plan-replay", ["wp_lin_status_01", "wp_lin_refund_01"])
+    for case in ("constrained_feedback", "constrained_permission", "constrained_exhausted", "two_stage_first_valid"):
+        profile = "two_stage_thinking" if case.startswith("two_stage") else "constrained"
+        planner, _, _ = planner_for(case_turns(case), profile=profile)
+        task_id = "wp_lin_refund_01" if case == "constrained_permission" else "wp_lin_status_01"
+        task, _, context, budget = planning_inputs(task_id)
+        run.plan(planner, task, registry=registry, context=context, budget=budget)
+    from waypoint_support import plan_fixture
+
+    ref_plan = json.dumps(plan_fixture("valid_ref_write")["plan"])  # a committed candidate with a typed ref
+    planner, _, _ = planner_for([{"content": ref_plan}])
+    task, _, context, budget = planning_inputs("wp_lin_status_01")
+    run.plan(planner, task, registry=registry, context=context, budget=budget, repeat=1)
+    run.finish()
+    assert sum(counts.values()) == 0  # rejected and accepted plans alike: no tool was touched
+    return root
+
+
+@pytest.fixture
+def planned_copy(planned, tmp_path):
+    target = tmp_path / "run"
+    shutil.copytree(planned, target)
+    return target
+
+
+def _rewrite(path, mutate):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    records = [json.loads(line) for line in lines]
+    for record in records:
+        mutate(record)
+    path.write_text("".join(json.dumps(record, sort_keys=True) + "\n" for record in records), encoding="utf-8")
+
+
+def test_recorded_plannings_replay_identically_without_any_external_effect(planned, monkeypatch):
+    from waypoint.replay import replay_planning_run
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("replay touched the outside world")
+
+    replay_planning_run(planned, suite())  # warm imports and caches before refusing I/O
+    monkeypatch.setattr(socket, "socket", refuse)
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+    monkeypatch.setattr(os, "system", refuse)
+    report = replay_planning_run(planned, suite())
+    assert report.ok and report.plannings == report.replayed == 5 and report.abandoned == 0
+    assert report.outcomes == {"committed": 3, "permission_required": 1, "plan_invalid": 1}
+
+
+def test_an_edited_candidate_fails_at_its_planner_attempt(planned_copy):
+    from waypoint.replay import ReplayMismatch, replay_planning_run
+
+    def edit(record):
+        if record["call_index"] == 1 and record["reply"]["content"]:
+            record["reply"]["content"] = record["reply"]["content"].replace("ord_2002", "ord_2003")
+
+    _rewrite(planned_copy / "planner_calls.jsonl", edit)
+    with pytest.raises(ReplayMismatch) as exc:
+        replay_planning_run(planned_copy, suite())
+    assert exc.value.event == "planner_attempt" and exc.value.field == "candidate_sha256"
+
+
+def test_an_edited_ref_in_a_recorded_candidate_fails_at_its_event(planned_copy):
+    from waypoint.replay import ReplayMismatch, replay_planning_run
+
+    def edit(record):
+        content = record["reply"]["content"]
+        if content and '"/result/order_id"' in content:
+            record["reply"]["content"] = content.replace('"/result/order_id"', '"/result/customer_id"')
+
+    _rewrite(planned_copy / "planner_calls.jsonl", edit)
+    report = replay_planning_run(planned_copy, suite(), raise_on_mismatch=False)
+    assert not report.ok and len(report.mismatches) == 1  # only the planning whose candidate held the ref
+    assert report.mismatches[0]["event"] == "planner_attempt" and report.mismatches[0]["field"] == "candidate_sha256"
+
+
+def test_an_edited_diagnostic_or_policy_verdict_fails_at_its_field(planned_copy, tmp_path):
+    from waypoint.replay import ReplayMismatch, replay_planning_run
+
+    other = tmp_path / "other"
+    shutil.copytree(planned_copy, other)
+
+    def edit_diagnostic(record):
+        if record["event"] == "plan_checked" and record["diagnostics"]:
+            record["diagnostics"][0]["message"] = "everything is fine"
+
+    _rewrite(planned_copy / "run.jsonl", edit_diagnostic)
+    with pytest.raises(ReplayMismatch) as exc:
+        replay_planning_run(planned_copy, suite())
+    assert exc.value.event == "plan_checked" and exc.value.field == "diagnostics"
+
+    def edit_verdict(record):
+        if record["event"] == "policy_preflight" and record["status"] == "ask":
+            record["decision"]["verdict"] = "allow"
+
+    _rewrite(other / "run.jsonl", edit_verdict)
+    with pytest.raises(ReplayMismatch) as exc:
+        replay_planning_run(other, suite())
+    assert exc.value.event == "policy_preflight" and exc.value.field == "decision"
+
+
+def test_a_changed_request_identity_is_never_served(planned_copy):
+    from waypoint.replay import ReplayMismatch, replay_planning_run
+
+    def edit(record):
+        if record["call_index"] == 0:
+            record["request_sha256"] = "0" * 64
+
+    _rewrite(planned_copy / "planner_calls.jsonl", edit)
+    with pytest.raises(ReplayMismatch) as exc:
+        replay_planning_run(planned_copy, suite())
+    assert exc.value.field == "request_sha256"
+
+
+def test_a_forged_commit_is_refused_by_the_strict_reader(planned_copy):
+    def edit(record):
+        if record["event"] == "plan_committed":
+            record["plan"]["nodes"][0]["args"][0]["literal_json"] = '"ord_9999"'
+
+    _rewrite(planned_copy / "run.jsonl", edit)
+    with pytest.raises(RunJournalError) as exc:
+        read_run_journal(planned_copy / "run.jsonl")
+    assert exc.value.field == "plan"
+
+
+def test_missing_or_extra_planner_recordings_fail(planned_copy, tmp_path):
+    from waypoint.replay import ReplayMismatch, replay_planning_run
+
+    path = planned_copy / "planner_calls.jsonl"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+    with pytest.raises(ReplayMismatch):
+        replay_planning_run(planned_copy, suite())
+    extra = tmp_path / "extra"
+    shutil.copytree(planned_copy, extra)
+    (extra / "planner_calls.jsonl").write_text("\n".join(lines) + "\n" + json.dumps(
+        {**json.loads(lines[0]), "planning_id": "pl_orphan", "call_index": 0}) + "\n", encoding="utf-8")
+    with pytest.raises(ReplayMismatch) as exc:
+        replay_planning_run(extra, suite())
+    assert exc.value.field == "planner_calls"
+
+
+def test_part_1_journals_still_read_and_replay_unchanged(recorded):
+    records = read_run_journal(recorded / "run.jsonl")
+    assert records[0]["version"] == 1 and not any(record["event"].startswith("plan") for record in records)
+    assert replay_run(recorded, suite()).ok

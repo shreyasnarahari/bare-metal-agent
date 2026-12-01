@@ -1,0 +1,114 @@
+{
+ "name": "valid_fanout_subtask",
+ "description": "A declared fan-out: one subtask instance per order, then a fan-in over the array of outputs.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "Summarize every order of cus_101",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Find the customer's orders",
+    "kind": "tool",
+    "tool": "search_orders",
+    "args": [
+     {
+      "name": "customer_id",
+      "literal_json": "\"cus_101\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n2",
+    "goal": "Summarize one order",
+    "kind": "subtask",
+    "tool": null,
+    "args": [
+     {
+      "name": "order",
+      "literal_json": null,
+      "ref": {
+       "node": "n1",
+       "pointer": "/result/orders",
+       "many": true
+      }
+     }
+    ],
+    "deps": [
+     "n1"
+    ],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [
+     {
+      "name": "summary",
+      "schema_json": "{\"type\":\"string\"}"
+     }
+    ],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n3",
+    "goal": "Combine the summaries",
+    "kind": "subtask",
+    "tool": null,
+    "args": [
+     {
+      "name": "summaries",
+      "literal_json": null,
+      "ref": {
+       "node": "n2",
+       "pointer": "/summary",
+       "many": false
+      }
+     }
+    ],
+    "deps": [
+     "n2"
+    ],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [
+     {
+      "name": "report",
+      "schema_json": "{\"type\":\"string\"}"
+     }
+    ],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 40,
+   "max_tool_calls": 200,
+   "max_wall_s": 3600,
+   "max_replans": 1
+  }
+ },
+ "expect": [],
+ "budget": {
+  "max_llm_calls": 64,
+  "max_tool_calls": 256,
+  "max_wall_s": 3600,
+  "max_prompt_tokens": 1048576,
+  "max_completion_tokens": 262144
+ }
+}

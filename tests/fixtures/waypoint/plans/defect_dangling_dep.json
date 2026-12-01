@@ -1,0 +1,49 @@
+{
+ "name": "defect_dangling_dep",
+ "description": "A dependency names a node that does not exist.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "dangling dep",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2003\"",
+      "ref": null
+     }
+    ],
+    "deps": [
+     "n9"
+    ],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "dangling_ref",
+   "node_id": "n1",
+   "field": "/nodes/0/deps/0"
+  }
+ ]
+}

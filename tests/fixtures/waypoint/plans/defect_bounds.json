@@ -1,0 +1,754 @@
+{
+ "name": "defect_bounds",
+ "description": "More nodes than the static ceiling.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "bounds",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n2",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n3",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n4",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n5",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n6",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n7",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n8",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n9",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n10",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n11",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n12",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n13",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n14",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n15",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n16",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n17",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n18",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n19",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n20",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n21",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n22",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n23",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n24",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n25",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n26",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n27",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n28",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n29",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n30",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n31",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n32",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n33",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 40,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "bounds_exceeded",
+   "node_id": null,
+   "field": "/nodes"
+  }
+ ],
+ "budget": {
+  "max_tool_calls": 64
+ }
+}

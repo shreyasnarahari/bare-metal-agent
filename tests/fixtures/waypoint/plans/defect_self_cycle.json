@@ -1,0 +1,49 @@
+{
+ "name": "defect_self_cycle",
+ "description": "A node depends on itself.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "self",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "A",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [
+     "n1"
+    ],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "cycle",
+   "node_id": "n1",
+   "field": "/nodes/0/deps/0"
+  }
+ ]
+}

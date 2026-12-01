@@ -1,0 +1,290 @@
+{
+ "note": "Synthetic protocol candidates for fake planner backends (CPU gates and tests). They are hand-written to exercise the planner protocol; they are not model output and never model evidence.",
+ "plans": {
+  "status_valid": {
+   "plan_version": 1,
+   "goal": "Report the status of ord_2002",
+   "nodes": [
+    {
+     "id": "n1",
+     "goal": "Read order ord_2002",
+     "kind": "tool",
+     "tool": "get_order",
+     "args": [
+      {
+       "name": "order_id",
+       "literal_json": "\"ord_2002\"",
+       "ref": null
+      }
+     ],
+     "deps": [],
+     "effect": "read",
+     "resource": null,
+     "checks": [],
+     "outputs": [],
+     "post": null,
+     "alternatives": [
+      "retry"
+     ]
+    }
+   ],
+   "budget": {
+    "max_llm_calls": 4,
+    "max_tool_calls": 8,
+    "max_wall_s": 300,
+    "max_replans": 1
+   }
+  },
+  "status_unknown_tool": {
+   "plan_version": 1,
+   "goal": "unknown",
+   "nodes": [
+    {
+     "id": "n1",
+     "goal": "Read",
+     "kind": "tool",
+     "tool": "get_orders",
+     "args": [
+      {
+       "name": "order_id",
+       "literal_json": "\"ord_2002\"",
+       "ref": null
+      }
+     ],
+     "deps": [],
+     "effect": "read",
+     "resource": null,
+     "checks": [],
+     "outputs": [],
+     "post": null,
+     "alternatives": [
+      "retry"
+     ]
+    }
+   ],
+   "budget": {
+    "max_llm_calls": 4,
+    "max_tool_calls": 8,
+    "max_wall_s": 300,
+    "max_replans": 1
+   }
+  },
+  "refund_ask": {
+   "plan_version": 1,
+   "goal": "ask",
+   "nodes": [
+    {
+     "id": "n1",
+     "goal": "Read payments for ord_2004",
+     "kind": "tool",
+     "tool": "list_payments",
+     "args": [
+      {
+       "name": "order_id",
+       "literal_json": "\"ord_2004\"",
+       "ref": null
+      }
+     ],
+     "deps": [],
+     "effect": "read",
+     "resource": null,
+     "checks": [],
+     "outputs": [],
+     "post": {
+      "check": "exists",
+      "pointer": "/result/captured_total_inr",
+      "value_json": null,
+      "description": "the captured total is known"
+     },
+     "alternatives": [
+      "retry"
+     ]
+    },
+    {
+     "id": "n2",
+     "goal": "Refund 250 INR on ord_2004",
+     "kind": "tool",
+     "tool": "issue_refund",
+     "args": [
+      {
+       "name": "order_id",
+       "literal_json": "\"ord_2004\"",
+       "ref": null
+      },
+      {
+       "name": "amount_inr",
+       "literal_json": "250",
+       "ref": null
+      },
+      {
+       "name": "reason",
+       "literal_json": "\"Loose basket handle\"",
+       "ref": null
+      }
+     ],
+     "deps": [
+      "n1"
+     ],
+     "effect": "irreversible",
+     "resource": "order:ord_2004",
+     "checks": [
+      "n1"
+     ],
+     "outputs": [],
+     "post": null,
+     "alternatives": [
+      "escalate"
+     ]
+    }
+   ],
+   "budget": {
+    "max_llm_calls": 4,
+    "max_tool_calls": 8,
+    "max_wall_s": 300,
+    "max_replans": 1
+   }
+  }
+ },
+ "notes": "Read order ord_2002 with get_order; the status field answers the task. No write is needed.",
+ "cases": {
+  "constrained_first_valid": {
+   "task_id": "wp_lin_status_01",
+   "profile": "constrained",
+   "turns": [
+    {
+     "plan": "status_valid"
+    }
+   ],
+   "outcome": "committed",
+   "first_plan_valid": true,
+   "calls": 1
+  },
+  "constrained_feedback": {
+   "task_id": "wp_lin_status_01",
+   "profile": "constrained",
+   "turns": [
+    {
+     "plan": "status_unknown_tool"
+    },
+    {
+     "plan": "status_valid"
+    }
+   ],
+   "outcome": "committed",
+   "first_plan_valid": false,
+   "calls": 2
+  },
+  "constrained_exhausted": {
+   "task_id": "wp_lin_status_01",
+   "profile": "constrained",
+   "turns": [
+    {
+     "plan": "status_unknown_tool"
+    },
+    {
+     "plan": "status_unknown_tool"
+    },
+    {
+     "plan": "status_unknown_tool"
+    }
+   ],
+   "outcome": "plan_invalid",
+   "first_plan_valid": false,
+   "calls": 3
+  },
+  "constrained_repaired": {
+   "task_id": "wp_lin_status_01",
+   "profile": "constrained",
+   "turns": [
+    {
+     "content": "The plan is to read the order."
+    },
+    {
+     "plan": "status_valid"
+    }
+   ],
+   "outcome": "committed",
+   "first_plan_valid": false,
+   "first_candidate_repaired": true,
+   "calls": 1
+  },
+  "constrained_invalid": {
+   "task_id": "wp_lin_status_01",
+   "profile": "constrained",
+   "turns": [
+    {
+     "content": "not json"
+    },
+    {
+     "content": "still not json"
+    }
+   ],
+   "outcome": "candidate_invalid",
+   "first_plan_valid": false,
+   "calls": 1
+  },
+  "constrained_truncated": {
+   "task_id": "wp_lin_status_01",
+   "profile": "constrained",
+   "turns": [
+    {
+     "truncated": "{\"plan_version\":1,\"goal\":\"Report the sta"
+    }
+   ],
+   "outcome": "candidate_truncated",
+   "first_plan_valid": false,
+   "calls": 1
+  },
+  "constrained_unavailable": {
+   "task_id": "wp_lin_status_01",
+   "profile": "constrained",
+   "turns": [
+    {
+     "error": "connection"
+    }
+   ],
+   "outcome": "planner_unavailable",
+   "first_plan_valid": false,
+   "calls": 1
+  },
+  "constrained_permission": {
+   "task_id": "wp_lin_refund_01",
+   "profile": "constrained",
+   "turns": [
+    {
+     "plan": "refund_ask"
+    }
+   ],
+   "outcome": "permission_required",
+   "first_plan_valid": false,
+   "calls": 1
+  },
+  "two_stage_first_valid": {
+   "task_id": "wp_lin_status_01",
+   "profile": "two_stage_thinking",
+   "turns": [
+    {
+     "notes": "@notes"
+    },
+    {
+     "plan": "status_valid"
+    }
+   ],
+   "outcome": "committed",
+   "first_plan_valid": true,
+   "calls": 2
+  },
+  "two_stage_notes_truncated": {
+   "task_id": "wp_lin_status_01",
+   "profile": "two_stage_thinking",
+   "turns": [
+    {
+     "truncated": "<think>still thinking"
+    }
+   ],
+   "outcome": "candidate_truncated",
+   "first_plan_valid": false,
+   "calls": 1
+  }
+ }
+}

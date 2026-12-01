@@ -1,0 +1,52 @@
+{
+ "name": "defect_unknown_argument",
+ "description": "An argument the tool does not take.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "unknown arg",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     },
+     {
+      "name": "verbose",
+      "literal_json": "true",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "unknown_argument",
+   "node_id": "n1",
+   "field": "/nodes/0/args/1/name"
+  }
+ ]
+}

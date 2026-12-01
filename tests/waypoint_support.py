@@ -123,3 +123,80 @@ def factory_of(make, *, pass_slot: bool = False):
 
     factory.pass_slot = pass_slot
     return factory
+
+
+# Part 2: planner helpers (synthetic protocol turns, never model evidence)
+
+ROOT = Path(__file__).resolve().parent.parent
+PLAN_FIXTURES = ROOT / "tests" / "fixtures" / "waypoint" / "plans"
+PLANNER_TURNS = ROOT / "tests" / "fixtures" / "waypoint" / "planner_turns.json"
+
+
+class JsonRenderer:
+    """A chat-template stand-in: the rendered prompt is the JSON of the messages and the thinking flag."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
+
+    def render(self, messages, tools=(), *, enable_thinking=None):
+        self.calls.append({"messages": messages, "tools": list(tools), "enable_thinking": enable_thinking})
+        return json.dumps({"messages": messages, "tools": list(tools), "enable_thinking": enable_thinking}, sort_keys=True)
+
+
+@functools.lru_cache(maxsize=1)
+def planner_turns() -> dict[str, Any]:
+    return json.loads(PLANNER_TURNS.read_text(encoding="utf-8"))
+
+
+def case_turns(name: str) -> list[dict[str, Any]]:
+    data = planner_turns()
+    turns = []
+    for turn in data["cases"][name]["turns"]:
+        turn = dict(turn)
+        if turn.get("notes") == "@notes":
+            turn["notes"] = data["notes"]
+        turns.append(turn)
+    return turns
+
+
+def plan_fixture(name: str) -> dict[str, Any]:
+    return json.loads((PLAN_FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def planner_for(turns, *, profile="constrained", repairs: int = 1, leaser=None, streaming: bool = False, **config):
+    """A real ToolsmithService over a scripted llama stand-in, wrapped in the Waypoint planner."""
+    from toolsmith.api import ToolsmithService
+    from toolsmith.repair import RepairPolicy
+    from waypoint.planner import Planner, PlannerConfig, ScriptedLlamaClient, ToolsmithPlannerModel
+
+    llama = ScriptedLlamaClient(turns, planner_turns()["plans"])
+    renderer = JsonRenderer()
+    service = ToolsmithService(llama, renderer, repair_policy=RepairPolicy(max_repairs=repairs))
+    planner = Planner(ToolsmithPlannerModel(service), PlannerConfig(profile=profile, streaming=streaming, **config),
+                      model_identity={"profile": "scripted", "model": "synthetic/planner-turns"}, leaser=leaser)
+    return planner, llama, renderer
+
+
+def planning_inputs(task_id: str):
+    """The planning task, registry, preflight context (irreversible store tools ask), and task budget for a suite task."""
+    from waypoint.check import TaskBudget
+    from waypoint.planner import PlanningTask
+    from waypoint.preflight import PreflightContext, planning_task_policy
+    from waypoint.tasks import registry_for
+
+    task = suite().by_id()[task_id]
+    return (PlanningTask.from_task(task), registry_for(task.environment), PreflightContext(planning_task_policy()),
+            TaskBudget.for_steps(task.max_steps))
+
+
+def planning_run(root: Path, run_id: str, task_ids, *, profile="constrained"):
+    from waypoint.planner import PlannerConfig, PlanningRun, build_planning_manifest
+    from waypoint.preflight import PreflightContext, planning_task_policy
+
+    config = PlannerConfig(profile=profile)
+    manifest = build_planning_manifest(
+        run_id, suite(), task_ids=list(task_ids), config=config, model={"profile": "scripted", "model": "synthetic/planner-turns"},
+        generation={"temperature": 0.0}, serving={}, scheduler={}, evidence="cpu_scripted_control_plane",
+        local_artifact_root=root, contexts={"store": PreflightContext(planning_task_policy())},
+    )
+    return PlanningRun(root, manifest)

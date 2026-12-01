@@ -17,11 +17,15 @@ TOOLSMITH_NOTEBOOK = ROOT / "notebooks" / "01_toolsmith.ipynb"
 STEADYHAND_NOTEBOOK = ROOT / "notebooks" / "02_steadyhand.ipynb"
 SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "hardware")
 SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup")
-LIVE_CELLS = ("waypoint-capacity-probe", "waypoint-tokenizer-probe", "waypoint-autotune", "waypoint-react-baseline",
-              "waypoint-baseline-report")
+LIVE_CELLS = ("waypoint-capacity-probe", "waypoint-tokenizer-probe", "waypoint-planner-probe", "waypoint-autotune",
+              "waypoint-react-baseline", "waypoint-baseline-report")
 PART1_MODULES = {"waypoint.tasks", "waypoint.eval.react", "waypoint.eval.tuning", "waypoint.eval.report", "waypoint.replay",
                  "waypoint.runtime", "waypoint.manifest", "waypoint.journal", "waypoint.types"}
+PART2_MODULES = {"waypoint.planir", "waypoint.plan_schema", "waypoint.planner", "waypoint.check", "waypoint.types_check",
+                 "waypoint.preflight", "waypoint.tool_contracts"}
+ALLOWED_MODULES = PART1_MODULES | PART2_MODULES  # no later-part (scheduler, monitor, repair, benchmark) API
 FAKE_HF, FAKE_LOCAL = "hf-fake-token-0123456789", "local-fake-key-0123456789"
+SYNTHETIC_PLAN = json.loads((ROOT / "tests" / "fixtures" / "waypoint" / "plans" / "valid_linear_read.json").read_text())["plan"]
 
 
 def load(path=NOTEBOOK_PATH):
@@ -53,9 +57,11 @@ def test_the_cells_are_valid_unique_ordered_and_have_no_outputs():
         "steadyhand-runtime",
         "waypoint-cpu-gate",
         "waypoint-baseline-gate",
+        "waypoint-plan-gate",
         "waypoint-live-notes",
         "waypoint-capacity-probe",
         "waypoint-tokenizer-probe",
+        "waypoint-planner-probe",
         "waypoint-autotune",
         "waypoint-react-baseline",
         "waypoint-baseline-report",
@@ -85,12 +91,13 @@ def test_the_introduction_and_plan_describe_scope_evidence_and_delivery():
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
     ))
     assert "Waypoint/Handoff.md" in intro and "tests/test_notebook_05.py" in intro
-    assert "part 1 implemented and CPU-verified" in intro and "parts 2 to 5 pending" in intro and "src/waypoint/" in intro
+    assert "parts 1 and 2 implemented and CPU-verified" in intro and "parts 3 to 5 pending" in intro and "src/waypoint/" in intro
+    assert "two_stage_thinking" in intro and "all three CPU gates" in intro
     assert "No live GPU run" in intro and "byte for byte" in intro and "waypoint-capacity-probe" in intro
 
     plan = notebook_source("waypoint-plan")
     assert all(f"{part}." in plan for part in range(1, 6))
-    assert "**Implemented (CPU-verified); live T4/L4 review pending.**" in plan
+    assert plan.count("**Implemented (CPU-verified); live T4/L4 review pending.**") == 2
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -124,7 +131,7 @@ def test_no_secret_values_later_part_imports_or_destructive_commands_in_the_sour
         modules = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
         modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
         waypoint = {module for module in modules if module == "waypoint" or module.startswith("waypoint.")}
-        assert waypoint <= PART1_MODULES, (cell["id"], waypoint - PART1_MODULES)  # live cells import no later-part API
+        assert waypoint <= ALLOWED_MODULES, (cell["id"], waypoint - ALLOWED_MODULES)  # cells import no later-part API
         if cell["id"] in (*SHARED_SETUP_CELLS, *SHARED_RUNTIME_CELLS):
             continue
         for line in "".join(cell["source"]).splitlines():
@@ -189,7 +196,7 @@ def gated(tmp_path_factory):
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json,
                  "shutil": shutil, "time": time}
     try:
-        for cell_id in ("waypoint-settings", "waypoint-cpu-gate", "waypoint-baseline-gate"):
+        for cell_id in ("waypoint-settings", "waypoint-cpu-gate", "waypoint-baseline-gate", "waypoint-plan-gate"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -204,7 +211,7 @@ def gated(tmp_path_factory):
 def test_the_cpu_gate_executes_existing_components_and_the_shaped_suite(gated):
     status = gated["WAYPOINT_STATUS"]
     assert status["passed"] is True and status["implementation_present"] is True
-    assert status["implementation_status"] == "part_1_implemented_parts_2_to_5_pending"
+    assert status["implementation_status"] == "parts_1_2_implemented_parts_3_to_5_pending"
     assert status["existing_suite"]["tasks"] == 60 and status["golden_replays"] == 3
     assert status["scripted_baseline"] == {"tasks_run": 2, "replayed": 2, "evidence": "cpu_scripted_control_only"}
     assert status["existing_tool_grammar"]["tool"] == "get_order"
@@ -239,6 +246,24 @@ def test_the_baseline_gate_runs_every_unit_and_records_control_plane_evidence(ga
     assert saved == gate
 
 
+def test_the_plan_gate_checks_every_defect_both_profiles_replay_and_no_tool_effect(gated):
+    gate = gated["WAYPOINT_PLAN_GATE"]
+    assert gate["passed"] is True and all(gate["checks"].values()), gate["checks"]
+    assert gate["fixtures"]["defects"] >= 45 and gate["fixtures"]["valid"] >= 4
+    for code in ("cycle", "forward_ref", "dangling_ref", "unknown_output", "bad_pointer", "type_mismatch", "unknown_tool",
+                 "invalid_literal", "effect_mismatch", "missing_resource", "irreversible_before_verify", "policy_deny",
+                 "policy_ask", "deferred_ref_invalid", "budget_exceeded"):
+        assert code in gate["fixtures"]["codes"], code
+    assert set(gate["grammar_sha256"]) == {"qwen3", "qwen35"}
+    planner = gate["planner"]
+    assert planner["infrastructure"] == 1 and planner["first_plan_valid"] == 2 and planner["first_candidate_repaired"] == 1
+    assert gate["replay"]["ok"] and gate["replay"]["replayed"] == planner["plannings"]
+    assert gate["tool_calls"] == 0 and gate["evidence"] == "cpu_synthetic_protocol_turns_not_model_evidence"
+    assert gate["live_results"] == "not_run"
+    saved = json.loads((gated["_tmp"] / "records" / "t4" / "waypoint" / "plan-gate.json").read_text(encoding="utf-8"))
+    assert saved == gate
+
+
 def test_the_live_notes_name_the_part_1_cells_and_the_two_gpu_review():
     notes = notebook_source("waypoint-live-notes")
     assert "unrun live benchmarks" in notes and "control-plane evidence only" in notes
@@ -247,7 +272,8 @@ def test_the_live_notes_name_the_part_1_cells_and_the_two_gpu_review():
     assert "No result is inferred" in notes
     ids = [cell["id"] for cell in load()["cells"]]
     assert ids.index("waypoint-live-notes") < ids.index("waypoint-capacity-probe")
-    assert ids[ids.index("waypoint-capacity-probe"):ids.index("waypoint-capacity-probe") + 5] == list(LIVE_CELLS)
+    assert ids[ids.index("waypoint-capacity-probe"):ids.index("waypoint-capacity-probe") + len(LIVE_CELLS)] == list(LIVE_CELLS)
+    assert "recorded as two calls" in notes and "never one mixed response" in notes
     assert ids[-2:] == ["steadyhand-server-stop", "cleanup"]
 
 
@@ -268,6 +294,12 @@ def test_the_live_cells_follow_the_part_1_contract():
     assert "replay_run(" in baseline and "verify_mirror(" in baseline and "write_run_report(" in baseline
     assert "utilization.json" in baseline and "correct_per_minute" in baseline and "phase_wall_s" in baseline
     assert "write_combined_report(" in notebook_source("waypoint-baseline-report")
+    probe = notebook_source("waypoint-planner-probe")
+    assert "'constrained', 'two_stage_thinking'" in probe and "RuntimeLeaser(" in probe and "handler_counting_registry(" in probe
+    assert "replay_planning_run(" in probe and "verify_mirror(" in probe and "planning_records_summary(" in probe
+    assert "reasoning" not in probe.replace("reasoning is never stored", "")  # only visible content is printed
+    assert "tune_planner_concurrency(" in autotune and "freeze_planner(" in autotune and "planner-frozen.json" in autotune
+    assert autotune.index("freeze(") < autotune.index("tune_planner_concurrency(")  # the ReAct shape is frozen first
 
 
 # Fake-backed live wiring
@@ -305,8 +337,17 @@ class FakeLlamaClient:
     def __init__(self, *args, **kwargs):
         self.closed = False
 
+    calls: list = []
+
     def complete(self, prompt, **options):
-        return {"content": "OK", "timings": {"predicted_per_second": 42.0}, "id_slot": options.get("id_slot", -1)}
+        FakeLlamaClient.calls.append({"grammar": "grammar" in options, "id_slot": options.get("id_slot")})
+        timings = {"predicted_per_second": 42.0, "prompt_n": 100, "predicted_n": 40}
+        if "grammar" in options:  # a planner's PlanIR stage (ReAct units use the scripted client, not this fake)
+            return {"content": json.dumps(SYNTHETIC_PLAN), "timings": timings, "id_slot": options.get("id_slot", -1)}
+        if "preparing to write a plan" in prompt:  # the thinking notes stage
+            return {"content": "<think>scripted</think>\n\nRead the order first.", "timings": timings,
+                    "id_slot": options.get("id_slot", -1)}
+        return {"content": "OK", "timings": timings, "id_slot": options.get("id_slot", -1)}
 
     def close(self):
         self.closed = True
@@ -452,12 +493,32 @@ def test_the_live_cells_run_end_to_end_on_cpu_fakes(live):
     run_cell("waypoint-tokenizer-probe", live)
     assert live["WAYPOINT_PARITY"].passed and len(live["WAYPOINT_MODEL"]["gguf_sha256"]) == 64
 
+    FakeLlamaClient.calls = []
+    run_cell("waypoint-planner-probe", live)
+    probe = live["WAYPOINT_PLANNER_PROBE"]
+    assert probe["tool_calls"] == 0
+    assert probe["constrained"]["summary"]["committed"] == 1 and probe["constrained"]["stages"] == ["plan"]
+    assert probe["two_stage_thinking"]["summary"]["model_calls"] == 2 and probe["two_stage_thinking"]["stages"] == ["notes", "plan"]
+    assert probe["constrained"]["summary"]["first_plan_valid"] == 1 and all(probe[p]["replay_ok"] for p in ("constrained", "two_stage_thinking"))
+    assert [call["grammar"] for call in FakeLlamaClient.calls] == [True, False, True]
+    assert all(call["id_slot"] is not None for call in FakeLlamaClient.calls)  # every planner call holds a slot
+    assert (records / "planner-probe" / "t4-wide.json").exists()
+    FakeLlamaClient.calls = []
+    run_cell("waypoint-planner-probe", live)  # a rerun replays the finished runs; it never plans again
+    assert FakeLlamaClient.calls == [] and live["WAYPOINT_PLANNER_PROBE"]["constrained"]["replay_ok"]
+
     run_cell("waypoint-autotune", live)
     frozen = live["WAYPOINT_FROZEN"]
     assert 2 <= len(frozen.selection["measurements"]) <= 3
     assert frozen.serving["per_slot_context"] == 16384 and frozen.policy == "pinned"
     assert all(m["correct"] == m["units"] == 4 for m in frozen.selection["measurements"] if m["fits"])
     assert (records / "autotune" / "wide-pinned-frozen.json").exists()
+    planner_frozen = live["WAYPOINT_PLANNER_FROZEN"]
+    assert planner_frozen.base_sha256 == frozen.sha256 and 1 <= planner_frozen.planner_concurrency <= frozen.plan["agent_slots"]
+    assert [m["value"] for m in planner_frozen.selection["measurements"]] == [frozen.plan["agent_slots"], 1][:len(
+        planner_frozen.selection["measurements"])]
+    assert all(m["eligible"] for m in planner_frozen.selection["measurements"])
+    assert (records / "autotune" / "wide-pinned-planner-frozen.json").exists()
 
     run_cell("waypoint-react-baseline", live)
     baseline = live["WAYPOINT_BASELINE"]

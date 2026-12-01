@@ -1,0 +1,80 @@
+{
+ "name": "defect_unknown_output",
+ "description": "A tool node's only output is 'result'.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "unknown output",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2003\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n2",
+    "goal": "Note",
+    "kind": "tool",
+    "tool": "add_order_note",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": null,
+      "ref": {
+       "node": "n1",
+       "pointer": "/output/order_id",
+       "many": false
+      }
+     },
+     {
+      "name": "note",
+      "literal_json": "\"x\"",
+      "ref": null
+     }
+    ],
+    "deps": [
+     "n1"
+    ],
+    "effect": "write",
+    "resource": "order:*",
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "unknown_output",
+   "node_id": "n2",
+   "field": "/nodes/1/args/0/ref/pointer"
+  }
+ ]
+}

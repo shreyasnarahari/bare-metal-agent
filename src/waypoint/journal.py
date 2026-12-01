@@ -13,12 +13,35 @@ Steadyhand's ``JOURNAL_VERSION``)::
     unit_finished  unit_id, attempt, outcome, task_success, reason_code, result_sha256, purposes, replay_verified
     run_finished   run_id, units, finished, outcomes
 
+Part 2 adds planning events (additive: part 1 records keep their meaning and
+the version stays 1). A planning belongs to an open unit or, with
+``unit_id: null``, to a planning-only run::
+
+    planning_started   planning_id, unit_id, task_id, profile, configuration, configuration_sha256,
+                       context, budget, registry, tool_contracts_sha256, model_sha256
+    planner_attempt    planning_id, unit_id, task_id, stage, purpose, round, profile, request_sha256,
+                       response_sha256, candidate_sha256, status, model_sha256, grammar_sha256,
+                       prompt_sha256, schema_sha256, repair_attempts, usage, notes_sha256,
+                       reasoning_sha256, diagnostic  (+ volatile timings, lease)
+    plan_checked       planning_id, unit_id, round, candidate_sha256, plan_sha256, accepted,
+                       diagnostics, diagnostic_count, topo_order, orphans, estimates
+    policy_preflight   planning_id, unit_id, round, plan_sha256, node_id, tool, status,
+                       arguments_sha256, deferred_arguments, decision, taint_before, taint_sources, reason
+    plan_committed     planning_id, unit_id, plan_version, parent_sha256, plan, plan_sha256, schema_version
+    planning_finished  planning_id, unit_id, task_id, outcome, rounds, model_calls, first_plan_valid,
+                       first_candidate_repaired, plan_sha256, requested_grants
+
+``plan_committed`` is the execution barrier: it needs an accepted
+``plan_checked`` for the same plan hash, at most one per planning, and the
+canonical plan must rebuild its own hash. Raw prompts and reasoning never
+appear (only their hashes); rejected candidates are referenced by hash.
+
 plus ``event``, ``seq`` (0, 1, 2, ... with no gap or duplicate), and
 ``recorded_at`` on every record; ``unit_finished`` may carry ``wall_s``.
-``recorded_at`` and ``wall_s`` are volatile evidence and never compared in
-replay; every other field is semantic. A unit that never starts an episode
-(``did_not_fit``, ``unsupported``) has ``episode_id: null`` and no
-``episode_ref``.
+``recorded_at``, ``wall_s``, ``timings``, and ``lease`` are volatile evidence and
+never compared in replay; every other field is semantic. A unit that never
+starts an episode (``did_not_fit``, ``unsupported``) has ``episode_id: null``
+and no ``episode_ref``.
 
 Secret values, authorization headers, environment dumps, raw reasoning, and
 prompts are forbidden: records are redacted like every journal, the reader
@@ -46,7 +69,7 @@ from .types import INFRASTRUCTURE_ONLY, Outcome, Purpose, check_run_id
 
 WAYPOINT_JOURNAL_VERSION = 1
 COMMON_FIELDS = frozenset({"event", "seq", "recorded_at"})
-VOLATILE_FIELDS = frozenset({"recorded_at", "wall_s"})
+VOLATILE_FIELDS = frozenset({"recorded_at", "wall_s", "timings", "lease"})
 EVENT_FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "run_started": (frozenset({"run_id", "version", "manifest_sha256", "mode", "units"}), frozenset()),
     "run_resumed": (frozenset({"run_id", "manifest_sha256", "segment", "pending", "done"}), frozenset()),
@@ -56,7 +79,26 @@ EVENT_FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "unit_finished": (frozenset({"unit_id", "attempt", "outcome", "task_success", "reason_code", "result_sha256",
                                  "purposes", "replay_verified"}), frozenset({"wall_s"})),
     "run_finished": (frozenset({"run_id", "units", "finished", "outcomes"}), frozenset()),
+    "planning_started": (frozenset({"planning_id", "unit_id", "task_id", "profile", "configuration", "configuration_sha256",
+                                    "context", "budget", "registry", "tool_contracts_sha256", "model_sha256"}), frozenset()),
+    "planner_attempt": (frozenset({"planning_id", "unit_id", "task_id", "stage", "purpose", "round", "profile",
+                                   "request_sha256", "response_sha256", "candidate_sha256", "status", "model_sha256",
+                                   "grammar_sha256", "prompt_sha256", "schema_sha256", "repair_attempts", "usage",
+                                   "notes_sha256", "reasoning_sha256", "diagnostic"}), frozenset({"timings", "lease"})),
+    "plan_checked": (frozenset({"planning_id", "unit_id", "round", "candidate_sha256", "plan_sha256", "accepted",
+                                "diagnostics", "diagnostic_count", "topo_order", "orphans", "estimates"}), frozenset()),
+    "policy_preflight": (frozenset({"planning_id", "unit_id", "round", "plan_sha256", "node_id", "tool", "status",
+                                    "arguments_sha256", "deferred_arguments", "decision", "taint_before", "taint_sources",
+                                    "reason"}), frozenset()),
+    "plan_committed": (frozenset({"planning_id", "unit_id", "plan_version", "parent_sha256", "plan", "plan_sha256",
+                                  "schema_version"}), frozenset()),
+    "planning_finished": (frozenset({"planning_id", "unit_id", "task_id", "outcome", "rounds", "model_calls",
+                                     "first_plan_valid", "first_candidate_repaired", "plan_sha256", "requested_grants"}),
+                          frozenset()),
 }
+MAX_RECORDED_DIAGNOSTICS = 128
+PLANNING_STAGES = ("notes", "plan")
+PREFLIGHT_STATUSES = ("allow", "deny", "ask", "deferred", "subtask", "skipped")
 # Keys that must never appear anywhere in a run record.
 FORBIDDEN_KEYS = frozenset({
     "authorization", "api_key", "hf_token", "local_key", "environ", "environment_variables", "env",
@@ -66,6 +108,7 @@ _HASH = re.compile(r"[0-9a-f]{64}")
 _UNIT_ID = re.compile(r"u_[0-9a-f]{24}")
 _EPISODE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 _JOURNAL_PATH = re.compile(r"journals/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.jsonl")
+_PLANNING_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}")
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(\+00:00|Z)")
 
 
@@ -104,6 +147,8 @@ class RunState:
         self.refs: set[str] = set()
         self.finished = False
         self.segments = 0
+        self.plannings: dict[str, dict[str, Any]] = {}  # open plannings: unit, accepted plan hashes, committed hash
+        self.planning_ids: set[str] = set()
 
     def check(self, record: Mapping[str, Any]) -> None:
         if not isinstance(record, Mapping):
@@ -177,6 +222,7 @@ class RunState:
         if record["segment"] != self.segments or not _is_count(record["pending"]) or not _is_count(record["done"]):
             raise RunJournalError("segments count up from 1 with pending/done counts", seq=seq, field="segment")
         self.open_units.clear()  # units interrupted by the crash are abandoned, not finished
+        self.plannings.clear()
 
     def _unit_started(self, record: Mapping[str, Any], seq: int) -> None:
         if seq == 0:
@@ -233,15 +279,171 @@ class RunState:
         wall = record.get("wall_s")
         if wall is not None and (not isinstance(wall, (int, float)) or isinstance(wall, bool) or wall < 0):
             raise RunJournalError("wall_s is a non-negative number", seq=seq, field="wall_s")
+        if any(state["unit_id"] == unit_id for state in self.plannings.values()):
+            raise RunJournalError("unit_finished while one of its plannings is still open", seq=seq, field="unit_id")
         del self.open_units[unit_id]
 
     def _run_finished(self, record: Mapping[str, Any], seq: int) -> None:
         self._same_run(record, seq)
         if self.open_units:
             raise RunJournalError(f"run_finished with units still running: {sorted(self.open_units)}", seq=seq, field="event")
+        if self.plannings:
+            raise RunJournalError(f"run_finished with plannings still open: {sorted(self.plannings)}", seq=seq, field="event")
         if not _is_count(record["units"]) or not _is_count(record["finished"]) or not isinstance(record["outcomes"], Mapping):
             raise RunJournalError("units/finished are counts and outcomes a mapping", seq=seq, field="outcomes")
         self.finished = True
+
+    # Planning events (part 2)
+
+    def _planning(self, record: Mapping[str, Any], seq: int, *, start: bool = False) -> dict[str, Any]:
+        if seq == 0:
+            raise RunJournalError("the first record must be run_started", seq=seq, field="event")
+        planning_id = record["planning_id"]
+        if not isinstance(planning_id, str) or not _PLANNING_ID.fullmatch(planning_id):
+            raise RunJournalError("planning_id must be a short filename-safe id", seq=seq, field="planning_id")
+        unit_id = record["unit_id"]
+        if unit_id is not None:
+            self._unit(record, seq)
+        if start:
+            if planning_id in self.planning_ids:
+                raise RunJournalError("a planning id is used twice", seq=seq, field="planning_id")
+            self.planning_ids.add(planning_id)
+            self.plannings[planning_id] = {"unit_id": unit_id, "accepted": set(), "committed": None}
+            return self.plannings[planning_id]
+        state = self.plannings.get(planning_id)
+        if state is None:
+            raise RunJournalError(f"{record['event']} for a planning that is not open", seq=seq, field="planning_id")
+        if state["unit_id"] != unit_id:
+            raise RunJournalError("a planning's unit_id changed", seq=seq, field="unit_id")
+        return state
+
+    def _counts(self, record: Mapping[str, Any], seq: int, *names: str) -> None:
+        for name in names:
+            if not _is_count(record[name]):
+                raise RunJournalError(f"{name} is a count", seq=seq, field=name)
+
+    def _planning_started(self, record: Mapping[str, Any], seq: int) -> None:
+        self._planning(record, seq, start=True)
+        for name in ("configuration_sha256", "tool_contracts_sha256", "model_sha256"):
+            self._hash(record, name, seq)
+        for name in ("configuration", "context", "budget", "registry"):
+            if not isinstance(record[name], Mapping):
+                raise RunJournalError(f"{name} is an object", seq=seq, field=name)
+        from toolsmith.evaluation.models import canonical_hash
+
+        if canonical_hash(dict(record["configuration"])) != record["configuration_sha256"]:
+            raise RunJournalError("configuration does not match configuration_sha256", seq=seq, field="configuration_sha256")
+        if not isinstance(record["task_id"], str) or not isinstance(record["profile"], str):
+            raise RunJournalError("task_id and profile are text", seq=seq, field="task_id")
+
+    def _planner_attempt(self, record: Mapping[str, Any], seq: int) -> None:
+        from .planner import REPLY_STATUSES
+
+        self._planning(record, seq)
+        if record["stage"] not in PLANNING_STAGES:
+            raise RunJournalError(f"stage must be one of {PLANNING_STAGES}", seq=seq, field="stage")
+        if record["purpose"] != Purpose.PLANNER.value:
+            raise RunJournalError("a planner attempt has purpose planner", seq=seq, field="purpose")
+        if record["status"] not in REPLY_STATUSES:
+            raise RunJournalError(f"unknown planner attempt status {record['status']!r}", seq=seq, field="status")
+        self._counts(record, seq, "round", "repair_attempts")
+        self._hash(record, "request_sha256", seq)
+        self._hash(record, "model_sha256", seq)
+        self._hash(record, "prompt_sha256", seq)
+        for name in ("response_sha256", "candidate_sha256", "grammar_sha256", "schema_sha256", "notes_sha256",
+                     "reasoning_sha256"):
+            self._hash(record, name, seq, nullable=True)
+        if record["stage"] == "plan" and record["schema_sha256"] is None:
+            raise RunJournalError("a plan-stage attempt names its response schema", seq=seq, field="schema_sha256")
+        usage = record["usage"]
+        if not isinstance(usage, Mapping) or not all(_is_count(usage.get(name)) for name in
+                                                    ("prompt_tokens", "completion_tokens", "total_tokens")):
+            raise RunJournalError("usage holds prompt/completion/total token counts", seq=seq, field="usage")
+        diagnostic = record["diagnostic"]
+        if diagnostic is not None and (not isinstance(diagnostic, str) or len(diagnostic) > 300):
+            raise RunJournalError("diagnostic is short text or null", seq=seq, field="diagnostic")
+
+    def _plan_checked(self, record: Mapping[str, Any], seq: int) -> None:
+        from .planir import Diagnostic
+
+        state = self._planning(record, seq)
+        self._counts(record, seq, "round", "diagnostic_count")
+        self._hash(record, "candidate_sha256", seq)
+        self._hash(record, "plan_sha256", seq, nullable=True)
+        diagnostics = record["diagnostics"]
+        if not isinstance(diagnostics, list) or len(diagnostics) > MAX_RECORDED_DIAGNOSTICS:
+            raise RunJournalError(f"diagnostics is a list of at most {MAX_RECORDED_DIAGNOSTICS}", seq=seq, field="diagnostics")
+        for index, item in enumerate(diagnostics):
+            try:
+                Diagnostic.from_dict(item)
+            except (ValueError, TypeError) as exc:
+                raise RunJournalError(f"diagnostic {index} is malformed: {exc}", seq=seq, field="diagnostics") from None
+        if record["diagnostic_count"] < len(diagnostics):
+            raise RunJournalError("diagnostic_count is at least the recorded diagnostics", seq=seq, field="diagnostic_count")
+        if not isinstance(record["accepted"], bool) or record["accepted"] != (record["diagnostic_count"] == 0):
+            raise RunJournalError("accepted means no diagnostic at all", seq=seq, field="accepted")
+        if record["accepted"]:
+            if record["plan_sha256"] is None:
+                raise RunJournalError("an accepted check names its plan", seq=seq, field="plan_sha256")
+            state["accepted"].add(record["plan_sha256"])
+
+    def _policy_preflight(self, record: Mapping[str, Any], seq: int) -> None:
+        self._planning(record, seq)
+        self._counts(record, seq, "round")
+        self._hash(record, "plan_sha256", seq)
+        self._hash(record, "arguments_sha256", seq, nullable=True)
+        if record["status"] not in PREFLIGHT_STATUSES:
+            raise RunJournalError(f"preflight status must be one of {PREFLIGHT_STATUSES}", seq=seq, field="status")
+        if record["taint_before"] not in ("trusted", "untrusted"):
+            raise RunJournalError("taint_before is trusted or untrusted", seq=seq, field="taint_before")
+        if record["decision"] is not None and not isinstance(record["decision"], Mapping):
+            raise RunJournalError("decision is an object or null", seq=seq, field="decision")
+        if record["status"] in ("allow", "deny", "ask", "deferred") and record["decision"] is None:
+            raise RunJournalError("a decided node records its decision", seq=seq, field="decision")
+
+    def _plan_committed(self, record: Mapping[str, Any], seq: int) -> None:
+        from .plan_schema import PLAN_IR_SCHEMA_VERSION
+        from .planir import Plan, PlanIRError
+
+        state = self._planning(record, seq)
+        self._hash(record, "plan_sha256", seq)
+        self._hash(record, "parent_sha256", seq, nullable=True)
+        if state["committed"] is not None:
+            raise RunJournalError("a planning commits at most one plan", seq=seq, field="plan_sha256")
+        if record["plan_sha256"] not in state["accepted"]:
+            raise RunJournalError("plan_committed needs an accepted plan_checked for the same plan", seq=seq,
+                                  field="plan_sha256")
+        if record["schema_version"] != PLAN_IR_SCHEMA_VERSION:
+            raise RunJournalError(f"schema_version must be {PLAN_IR_SCHEMA_VERSION}", seq=seq, field="schema_version")
+        try:
+            plan = Plan.from_dict(record["plan"])
+        except PlanIRError as exc:
+            raise RunJournalError(f"the committed plan is malformed: {exc}", seq=seq, field="plan") from None
+        if plan.sha256 != record["plan_sha256"] or plan.plan_version != record["plan_version"]:
+            raise RunJournalError("the committed plan does not rebuild its hash or version", seq=seq, field="plan")
+        state["committed"] = record["plan_sha256"]
+
+    def _planning_finished(self, record: Mapping[str, Any], seq: int) -> None:
+        from .planner import PlannerOutcome
+
+        state = self._planning(record, seq)
+        try:
+            outcome = PlannerOutcome(record["outcome"])
+        except ValueError:
+            raise RunJournalError(f"unknown planning outcome {record['outcome']!r}", seq=seq, field="outcome") from None
+        self._counts(record, seq, "rounds", "model_calls")
+        self._hash(record, "plan_sha256", seq, nullable=True)
+        if (outcome is PlannerOutcome.COMMITTED) != (state["committed"] is not None) or record["plan_sha256"] != state["committed"]:
+            raise RunJournalError("only a committed planning names its committed plan", seq=seq, field="outcome")
+        for name in ("first_plan_valid", "first_candidate_repaired"):
+            if not isinstance(record[name], bool):
+                raise RunJournalError(f"{name} is a boolean", seq=seq, field=name)
+        if record["first_plan_valid"] and record["first_candidate_repaired"]:
+            raise RunJournalError("a repaired first candidate is never first-plan valid", seq=seq, field="first_plan_valid")
+        grants = record["requested_grants"]
+        if not isinstance(grants, list) or not all(isinstance(item, str) and _HASH.fullmatch(item) for item in grants):
+            raise RunJournalError("requested_grants lists grant hashes", seq=seq, field="requested_grants")
+        del self.plannings[record["planning_id"]]
 
 
 def read_run_journal(path: str | Path) -> list[dict[str, Any]]:

@@ -1,0 +1,82 @@
+{
+ "name": "defect_fanout_invalid",
+ "description": "many=true must select an array.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "fanout",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2003\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n2",
+    "goal": "Each",
+    "kind": "subtask",
+    "tool": null,
+    "args": [
+     {
+      "name": "x",
+      "literal_json": null,
+      "ref": {
+       "node": "n1",
+       "pointer": "/result/order_id",
+       "many": true
+      }
+     }
+    ],
+    "deps": [
+     "n1"
+    ],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 40,
+   "max_tool_calls": 200,
+   "max_wall_s": 3600,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "fanout_invalid",
+   "node_id": "n2",
+   "field": "/nodes/1/args/0/ref/many"
+  }
+ ],
+ "budget": {
+  "max_llm_calls": 64,
+  "max_tool_calls": 256,
+  "max_wall_s": 3600,
+  "max_prompt_tokens": 1048576,
+  "max_completion_tokens": 262144
+ }
+}

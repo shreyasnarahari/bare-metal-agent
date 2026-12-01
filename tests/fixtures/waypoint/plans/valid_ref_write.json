@@ -1,0 +1,74 @@
+{
+ "name": "valid_ref_write",
+ "description": "A write whose order id comes from an earlier read through a typed ref; resource uses '*'.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "Note gift wrap on ord_2003",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read order ord_2003",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2003\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   },
+   {
+    "id": "n2",
+    "goal": "Add the note",
+    "kind": "tool",
+    "tool": "add_order_note",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": null,
+      "ref": {
+       "node": "n1",
+       "pointer": "/result/order_id",
+       "many": false
+      }
+     },
+     {
+      "name": "note",
+      "literal_json": "\"Customer requested gift wrap\"",
+      "ref": null
+     }
+    ],
+    "deps": [
+     "n1"
+    ],
+    "effect": "write",
+    "resource": "order:*",
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": []
+}

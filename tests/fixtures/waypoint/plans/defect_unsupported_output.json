@@ -1,0 +1,46 @@
+{
+ "name": "defect_unsupported_output",
+ "description": "A subtask output schema outside the reviewed subset (pattern).",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 1,
+  "goal": "unsupported",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Think",
+    "kind": "subtask",
+    "tool": null,
+    "args": [],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [
+     {
+      "name": "code",
+      "schema_json": "{\"type\":\"string\",\"pattern\":\"^[a-z]+$\"}"
+     }
+    ],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 6,
+   "max_tool_calls": 24,
+   "max_wall_s": 600,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "invalid_output_schema",
+   "node_id": "n1",
+   "field": "/nodes/0/outputs/0/schema_json"
+  }
+ ]
+}

@@ -380,3 +380,70 @@ def test_recorder_saves_grammar_and_validation_metadata(tmp_path):
     assert record["tool_choice"] == {"mode": "required"}
     assert record["validation"] == "passed"
     assert record["outcome"] == "success"
+
+
+class FakeStreamingBackend:
+    def __init__(self, events):
+        self.events = events
+        self.calls = []
+
+    def stream_complete(self, prompt, **settings):
+        self.calls.append(settings)
+        return iter([dict(event) for event in self.events])
+
+
+def _streaming_service(recorder=None):
+    from toolsmith.parsing import Qwen3IncrementalParser
+
+    backend = FakeStreamingBackend([
+        {"content": "Hello ", "stop": False},
+        {"content": "world", "stop": False},
+        {"content": "", "stop": True, "timings": {"prompt_n": 3, "predicted_n": 2}},
+    ])
+    service = ToolsmithService(backend, FakeRenderer(), recorder=recorder,
+                               parser_factory=lambda thinking: Qwen3IncrementalParser(lambda: "call_test", expect_thinking=thinking))
+    return service, backend
+
+
+def _stable(lines):
+    chunks = []
+    for line in lines:
+        payload = line[len("data: "):].strip()
+        if payload == "[DONE]":
+            chunks.append(payload)
+            continue
+        chunk = json.loads(payload)
+        chunk.pop("id", None)
+        chunk.pop("created", None)
+        chunks.append(chunk)
+    return chunks
+
+
+def test_chat_stream_id_slot_is_optional_and_the_default_path_is_unchanged(tmp_path):
+    stream_request = request(tools=[], stream=True, stream_options={"include_usage": True})
+    legacy, legacy_backend = _streaming_service(JsonlRecorder(tmp_path / "legacy.jsonl"))
+    explicit_none, none_backend = _streaming_service(JsonlRecorder(tmp_path / "none.jsonl"))
+    pinned, pinned_backend = _streaming_service(JsonlRecorder(tmp_path / "pinned.jsonl"))
+
+    legacy_lines = list(legacy.chat_stream(stream_request))
+    none_lines = list(explicit_none.chat_stream(stream_request, id_slot=None))
+    pinned_lines = list(pinned.chat_stream(stream_request, id_slot=3))
+
+    assert legacy_backend.calls == [{"max_tokens": 128, "temperature": 0.0, "seed": 7}]  # no id_slot key at all
+    assert none_backend.calls == legacy_backend.calls
+    assert pinned_backend.calls == [{**legacy_backend.calls[0], "id_slot": 3}]
+    assert _stable(legacy_lines) == _stable(none_lines) == _stable(pinned_lines)
+    assert _stable(legacy_lines)[-1] == "[DONE]"
+
+    def recorded(path):
+        record = json.loads(path.read_text().splitlines()[0])
+        record.pop("recorded_at")
+        return record
+
+    assert recorded(tmp_path / "legacy.jsonl") == recorded(tmp_path / "none.jsonl") == recorded(tmp_path / "pinned.jsonl")
+
+
+def test_chat_keeps_pinning_every_attempt_to_one_slot():
+    service, client, _ = make_service({"content": "It is sunny."})
+    service.chat(request(tools=[]), id_slot=1)
+    assert client.calls[0][1]["id_slot"] == 1

@@ -1,0 +1,47 @@
+{
+ "name": "defect_plan_version",
+ "description": "A first plan is revision 1.",
+ "environment": "store",
+ "policy": "store_planning",
+ "plan": {
+  "plan_version": 2,
+  "goal": "version",
+  "nodes": [
+   {
+    "id": "n1",
+    "goal": "Read order ord_2002",
+    "kind": "tool",
+    "tool": "get_order",
+    "args": [
+     {
+      "name": "order_id",
+      "literal_json": "\"ord_2002\"",
+      "ref": null
+     }
+    ],
+    "deps": [],
+    "effect": "read",
+    "resource": null,
+    "checks": [],
+    "outputs": [],
+    "post": null,
+    "alternatives": [
+     "retry"
+    ]
+   }
+  ],
+  "budget": {
+   "max_llm_calls": 4,
+   "max_tool_calls": 8,
+   "max_wall_s": 300,
+   "max_replans": 1
+  }
+ },
+ "expect": [
+  {
+   "code": "plan_version",
+   "node_id": null,
+   "field": "/plan_version"
+  }
+ ]
+}

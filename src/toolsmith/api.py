@@ -30,7 +30,10 @@ keyed by their exact inputs (schema or tools, choice, protocol, compiler version
 Every attempt can be written to a ``JsonlRecorder`` with the raw prompt, raw
 model output, grammar hash, and outcome. ``chat_stream`` streams the same
 pipeline as OpenAI-style chunks; it cannot repair, because deltas have already
-been sent. The service only returns tool calls; it never runs a tool.
+been sent. ``chat_stream(request, id_slot=...)`` optionally pins the stream to
+one llama-server slot; without the argument the upstream settings, SSE lines,
+and recorder output are exactly as before. The service only returns tool
+calls; it never runs a tool.
 
 Errors use OpenAI's shape. Status 500 means the model's output failed (a
 result worth counting); 502 means the backend failed (infrastructure).
@@ -469,10 +472,14 @@ class ToolsmithService:
             backend=sanitize_backend_fields(generation.response),
         ).as_dict()
 
-    def chat_stream(self, request: ChatCompletionRequest) -> Iterator[str]:
-        """SSE lines for a streamed completion. Request errors raise here, before streaming starts."""
+    def chat_stream(self, request: ChatCompletionRequest, *, id_slot: int | None = None) -> Iterator[str]:
+        """SSE lines for a streamed completion. Request errors raise here, before streaming starts.
+
+        ``id_slot`` (optional) pins the stream to one llama-server slot, as ``chat`` does; ``None`` sends the
+        same upstream settings as before the argument existed.
+        """
         prepared = self._prepare(request)
-        return self._stream_completion(request, prepared)
+        return self._stream_completion(request, prepared, id_slot)
 
     # The streaming generator. Validation can only run at the end, so a failure is sent as an
     # in-stream error event (the HTTP status is already 200), followed by [DONE].
@@ -480,6 +487,7 @@ class ToolsmithService:
         self,
         request: ChatCompletionRequest,
         prepared: _PreparedRequest,
+        id_slot: int | None = None,
     ) -> Iterator[str]:
         include_usage = bool(
             request.stream_options and request.stream_options.get("include_usage")
@@ -496,10 +504,10 @@ class ToolsmithService:
         usage: dict[str, int] | None = None
 
         try:
-            upstream = self.client.stream_complete(
-                prepared.prompt,
-                **self._generation_settings(request, prepared.grammar),
-            )
+            settings = self._generation_settings(request, prepared.grammar)
+            if id_slot is not None:
+                settings["id_slot"] = id_slot
+            upstream = self.client.stream_complete(prepared.prompt, **settings)
             yield sse_json(adapter.role_chunk())
             for raw_event in upstream:
                 raw_events.append(raw_event)
