@@ -1,0 +1,19 @@
+{
+  "version": "waypoint_fixtures_v1",
+  "limits": {
+    "max_file_bytes": 65536,
+    "max_fixture_bytes": 262144
+  },
+  "fixtures": {
+    "store_v1": {"environment": "store", "store": "store_v1.json"},
+    "ws_calc": {"environment": "sandbox", "root": "ws_calc"},
+    "ws_config": {"environment": "sandbox", "root": "ws_config"},
+    "ws_docs": {"environment": "sandbox", "root": "ws_docs"},
+    "ws_inventory": {"environment": "sandbox", "root": "ws_inventory"},
+    "ws_logs": {"environment": "sandbox", "root": "ws_logs"},
+    "ws_sales": {"environment": "sandbox", "root": "ws_sales"}
+  },
+  "checks": {
+    "calc_check": "checks/calc_check.py"
+  }
+}

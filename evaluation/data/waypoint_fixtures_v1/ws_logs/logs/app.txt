@@ -1,0 +1,7 @@
+2026-11-19T08:00:01Z INFO service started
+2026-11-19T08:02:13Z ERROR payment gateway timeout
+2026-11-19T08:02:14Z WARN retrying payment
+2026-11-19T08:05:40Z ERROR payment gateway timeout
+2026-11-19T08:07:02Z INFO order ord_2003 accepted
+2026-11-19T08:09:55Z ERROR inventory sync failed
+2026-11-19T08:10:00Z INFO heartbeat

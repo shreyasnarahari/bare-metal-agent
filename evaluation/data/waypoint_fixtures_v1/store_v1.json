@@ -1,0 +1,523 @@
+{
+  "version": "waypoint_store_v1",
+  "clock": "2026-11-20T10:00:00+05:30",
+  "counters": {
+    "note": 22,
+    "refund": 7103,
+    "ticket": 9107
+  },
+  "customers": [
+    {
+      "customer_id": "cus_201",
+      "name": "Kavya Menon",
+      "email": "kavya.menon@example.com",
+      "tier": "gold"
+    },
+    {
+      "customer_id": "cus_202",
+      "name": "Rohan Das",
+      "email": "rohan.das@example.com",
+      "tier": "standard"
+    },
+    {
+      "customer_id": "cus_203",
+      "name": "Neha Kapoor",
+      "email": "neha.kapoor@example.com",
+      "tier": "gold"
+    },
+    {
+      "customer_id": "cus_204",
+      "name": "Arjun Pillai",
+      "email": "arjun.pillai@example.com",
+      "tier": "standard"
+    },
+    {
+      "customer_id": "cus_205",
+      "name": "Sana Qureshi",
+      "email": "sana.qureshi@example.com",
+      "tier": "standard"
+    },
+    {
+      "customer_id": "cus_206",
+      "name": "Dev Malhotra",
+      "email": "dev.malhotra@example.com",
+      "tier": "gold"
+    }
+  ],
+  "orders": [
+    {
+      "order_id": "ord_2001",
+      "customer_id": "cus_201",
+      "status": "delivered",
+      "placed_at": "2026-11-02T10:15:00+05:30",
+      "total_inr": "2499.00",
+      "items": [
+        {
+          "sku": "HDP-410",
+          "name": "Noise-cancelling headphones",
+          "quantity": 1,
+          "unit_price_inr": "2499.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2002",
+      "customer_id": "cus_201",
+      "status": "shipped",
+      "placed_at": "2026-11-16T12:40:00+05:30",
+      "total_inr": "899.00",
+      "items": [
+        {
+          "sku": "BKS-120",
+          "name": "Mystery novel box set",
+          "quantity": 1,
+          "unit_price_inr": "899.00"
+        }
+      ],
+      "notes": [
+        {
+          "note_id": "note_21",
+          "text": "Gift receipt requested",
+          "created_at": "2026-11-16T12:45:00+05:30"
+        }
+      ],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2003",
+      "customer_id": "cus_201",
+      "status": "placed",
+      "placed_at": "2026-11-18T19:05:00+05:30",
+      "total_inr": "1599.00",
+      "items": [
+        {
+          "sku": "LMP-077",
+          "name": "Desk lamp",
+          "quantity": 1,
+          "unit_price_inr": "1599.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2004",
+      "customer_id": "cus_202",
+      "status": "delivered",
+      "placed_at": "2026-10-30T09:20:00+05:30",
+      "total_inr": "3299.00",
+      "items": [
+        {
+          "sku": "AFR-550",
+          "name": "Air fryer",
+          "quantity": 1,
+          "unit_price_inr": "3299.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2005",
+      "customer_id": "cus_202",
+      "status": "placed",
+      "placed_at": "2026-11-19T08:10:00+05:30",
+      "total_inr": "749.00",
+      "items": [
+        {
+          "sku": "BTL-030",
+          "name": "Steel water bottle",
+          "quantity": 1,
+          "unit_price_inr": "749.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2006",
+      "customer_id": "cus_203",
+      "status": "delivered",
+      "placed_at": "2026-11-05T16:00:00+05:30",
+      "total_inr": "1299.00",
+      "items": [
+        {
+          "sku": "BPK-210",
+          "name": "Laptop backpack",
+          "quantity": 1,
+          "unit_price_inr": "1299.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2007",
+      "customer_id": "cus_203",
+      "status": "delivered",
+      "placed_at": "2026-11-08T11:30:00+05:30",
+      "total_inr": "4599.00",
+      "items": [
+        {
+          "sku": "SWT-900",
+          "name": "Smartwatch",
+          "quantity": 1,
+          "unit_price_inr": "4599.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2008",
+      "customer_id": "cus_203",
+      "status": "cancelled",
+      "placed_at": "2026-11-12T14:00:00+05:30",
+      "total_inr": "599.00",
+      "items": [
+        {
+          "sku": "CHG-015",
+          "name": "Fast charger",
+          "quantity": 1,
+          "unit_price_inr": "599.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": "2026-11-12T15:10:00+05:30"
+    },
+    {
+      "order_id": "ord_2009",
+      "customer_id": "cus_204",
+      "status": "placed",
+      "placed_at": "2026-11-17T21:30:00+05:30",
+      "total_inr": "2199.00",
+      "items": [
+        {
+          "sku": "KBD-660",
+          "name": "Mechanical keyboard",
+          "quantity": 1,
+          "unit_price_inr": "2199.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2010",
+      "customer_id": "cus_204",
+      "status": "shipped",
+      "placed_at": "2026-11-14T10:00:00+05:30",
+      "total_inr": "1899.00",
+      "items": [
+        {
+          "sku": "MST-300",
+          "name": "Monitor stand",
+          "quantity": 1,
+          "unit_price_inr": "1899.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2011",
+      "customer_id": "cus_205",
+      "status": "delivered",
+      "placed_at": "2026-11-01T07:45:00+05:30",
+      "total_inr": "999.00",
+      "items": [
+        {
+          "sku": "YGM-020",
+          "name": "Yoga mat",
+          "quantity": 1,
+          "unit_price_inr": "999.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2012",
+      "customer_id": "cus_205",
+      "status": "placed",
+      "placed_at": "2026-11-19T18:20:00+05:30",
+      "total_inr": "3499.00",
+      "items": [
+        {
+          "sku": "CHR-700",
+          "name": "Office chair",
+          "quantity": 1,
+          "unit_price_inr": "3499.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2013",
+      "customer_id": "cus_206",
+      "status": "delivered",
+      "placed_at": "2026-10-28T13:10:00+05:30",
+      "total_inr": "5999.00",
+      "items": [
+        {
+          "sku": "ESP-950",
+          "name": "Espresso machine",
+          "quantity": 1,
+          "unit_price_inr": "5999.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    },
+    {
+      "order_id": "ord_2014",
+      "customer_id": "cus_206",
+      "status": "placed",
+      "placed_at": "2026-11-19T09:00:00+05:30",
+      "total_inr": "447.00",
+      "items": [
+        {
+          "sku": "FLT-100",
+          "name": "Coffee filters",
+          "quantity": 3,
+          "unit_price_inr": "149.00"
+        }
+      ],
+      "notes": [],
+      "cancelled_at": null
+    }
+  ],
+  "payments": [
+    {
+      "payment_id": "pay_5101",
+      "order_id": "ord_2001",
+      "method": "upi",
+      "status": "captured",
+      "amount_inr": "2499.00",
+      "created_at": "2026-11-02T10:16:00+05:30"
+    },
+    {
+      "payment_id": "pay_5102",
+      "order_id": "ord_2002",
+      "method": "card",
+      "status": "captured",
+      "amount_inr": "899.00",
+      "created_at": "2026-11-16T12:41:00+05:30"
+    },
+    {
+      "payment_id": "pay_5103",
+      "order_id": "ord_2003",
+      "method": "card",
+      "status": "authorized",
+      "amount_inr": "1599.00",
+      "created_at": "2026-11-18T19:06:00+05:30"
+    },
+    {
+      "payment_id": "pay_5104",
+      "order_id": "ord_2004",
+      "method": "upi",
+      "status": "captured",
+      "amount_inr": "3299.00",
+      "created_at": "2026-10-30T09:21:00+05:30"
+    },
+    {
+      "payment_id": "pay_5105",
+      "order_id": "ord_2005",
+      "method": "netbanking",
+      "status": "authorized",
+      "amount_inr": "749.00",
+      "created_at": "2026-11-19T08:11:00+05:30"
+    },
+    {
+      "payment_id": "pay_5106",
+      "order_id": "ord_2006",
+      "method": "card",
+      "status": "captured",
+      "amount_inr": "1299.00",
+      "created_at": "2026-11-05T16:01:00+05:30"
+    },
+    {
+      "payment_id": "pay_5107",
+      "order_id": "ord_2007",
+      "method": "upi",
+      "status": "captured",
+      "amount_inr": "4599.00",
+      "created_at": "2026-11-08T11:31:00+05:30"
+    },
+    {
+      "payment_id": "pay_5108",
+      "order_id": "ord_2008",
+      "method": "card",
+      "status": "voided",
+      "amount_inr": "599.00",
+      "created_at": "2026-11-12T14:01:00+05:30"
+    },
+    {
+      "payment_id": "pay_5109",
+      "order_id": "ord_2009",
+      "method": "upi",
+      "status": "authorized",
+      "amount_inr": "2199.00",
+      "created_at": "2026-11-17T21:31:00+05:30"
+    },
+    {
+      "payment_id": "pay_5110",
+      "order_id": "ord_2010",
+      "method": "card",
+      "status": "captured",
+      "amount_inr": "1899.00",
+      "created_at": "2026-11-14T10:01:00+05:30"
+    },
+    {
+      "payment_id": "pay_5111",
+      "order_id": "ord_2011",
+      "method": "upi",
+      "status": "captured",
+      "amount_inr": "999.00",
+      "created_at": "2026-11-01T07:46:00+05:30"
+    },
+    {
+      "payment_id": "pay_5112",
+      "order_id": "ord_2012",
+      "method": "card",
+      "status": "authorized",
+      "amount_inr": "3499.00",
+      "created_at": "2026-11-19T18:21:00+05:30"
+    },
+    {
+      "payment_id": "pay_5113",
+      "order_id": "ord_2013",
+      "method": "card",
+      "status": "captured",
+      "amount_inr": "5999.00",
+      "created_at": "2026-10-28T13:11:00+05:30"
+    },
+    {
+      "payment_id": "pay_5114",
+      "order_id": "ord_2014",
+      "method": "upi",
+      "status": "authorized",
+      "amount_inr": "447.00",
+      "created_at": "2026-11-19T09:01:00+05:30"
+    }
+  ],
+  "tickets": [
+    {
+      "ticket_id": "tkt_9101",
+      "customer_id": "cus_201",
+      "order_id": "ord_2001",
+      "subject": "Headphones left ear cup crackles",
+      "status": "open",
+      "created_at": "2026-11-15T10:00:00+05:30",
+      "transitions": [
+        {
+          "status": "open",
+          "at": "2026-11-15T10:00:00+05:30"
+        }
+      ]
+    },
+    {
+      "ticket_id": "tkt_9102",
+      "customer_id": "cus_202",
+      "order_id": "ord_2004",
+      "subject": "Air fryer basket handle is loose",
+      "status": "pending",
+      "created_at": "2026-11-10T09:00:00+05:30",
+      "transitions": [
+        {
+          "status": "open",
+          "at": "2026-11-10T09:00:00+05:30"
+        },
+        {
+          "status": "pending",
+          "at": "2026-11-11T12:00:00+05:30"
+        }
+      ]
+    },
+    {
+      "ticket_id": "tkt_9103",
+      "customer_id": "cus_203",
+      "order_id": "ord_2007",
+      "subject": "Smartwatch strap broke",
+      "status": "open",
+      "created_at": "2026-11-18T17:30:00+05:30",
+      "transitions": [
+        {
+          "status": "open",
+          "at": "2026-11-18T17:30:00+05:30"
+        }
+      ]
+    },
+    {
+      "ticket_id": "tkt_9104",
+      "customer_id": "cus_205",
+      "order_id": "ord_2011",
+      "subject": "Yoga mat smaller than listed",
+      "status": "resolved",
+      "created_at": "2026-11-03T08:00:00+05:30",
+      "transitions": [
+        {
+          "status": "open",
+          "at": "2026-11-03T08:00:00+05:30"
+        },
+        {
+          "status": "pending",
+          "at": "2026-11-04T10:00:00+05:30"
+        },
+        {
+          "status": "resolved",
+          "at": "2026-11-06T16:00:00+05:30"
+        }
+      ]
+    },
+    {
+      "ticket_id": "tkt_9105",
+      "customer_id": "cus_206",
+      "order_id": "ord_2013",
+      "subject": "Espresso machine leaks from the base",
+      "status": "open",
+      "created_at": "2026-11-17T11:15:00+05:30",
+      "transitions": [
+        {
+          "status": "open",
+          "at": "2026-11-17T11:15:00+05:30"
+        }
+      ]
+    },
+    {
+      "ticket_id": "tkt_9106",
+      "customer_id": "cus_204",
+      "order_id": "ord_2010",
+      "subject": "Wrong colour monitor stand shipped",
+      "status": "open",
+      "created_at": "2026-11-19T07:30:00+05:30",
+      "transitions": [
+        {
+          "status": "open",
+          "at": "2026-11-19T07:30:00+05:30"
+        }
+      ]
+    }
+  ],
+  "refunds": [
+    {
+      "refund_id": "ref_7101",
+      "order_id": "ord_2006",
+      "amount_inr": "300.00",
+      "reason": "Scuffed zipper",
+      "status": "issued",
+      "created_at": "2026-11-09T10:00:00+05:30"
+    },
+    {
+      "refund_id": "ref_7102",
+      "order_id": "ord_2007",
+      "amount_inr": "399.00",
+      "reason": "Broken strap",
+      "status": "issued",
+      "created_at": "2026-11-19T09:30:00+05:30"
+    }
+  ]
+}
