@@ -1,0 +1,315 @@
+{
+ "description": "Labeled monitor outcomes. Programmatic cases are exact; judge cases carry scripted answers, which are plumbing evidence only (rates are measured only for a real judge).",
+ "judge": [
+  {
+   "description": "a ticket was opened",
+   "goal": "Open a courtesy ticket",
+   "id": "true_ticket_opened",
+   "label": "true",
+   "output": {
+    "opened": true
+   },
+   "scripted": {
+    "verdict": "pass"
+   }
+  },
+  {
+   "description": "a ticket was opened",
+   "goal": "Open a courtesy ticket",
+   "id": "true_but_rejected",
+   "label": "true",
+   "output": {
+    "opened": true
+   },
+   "scripted": {
+    "verdict": "fail"
+   }
+  },
+  {
+   "description": "a ticket was opened",
+   "goal": "Open a courtesy ticket",
+   "id": "false_not_opened",
+   "label": "false",
+   "output": {
+    "opened": false
+   },
+   "scripted": {
+    "verdict": "fail"
+   }
+  },
+  {
+   "description": "a ticket was opened",
+   "goal": "Open a courtesy ticket",
+   "id": "false_pass_control",
+   "label": "false",
+   "output": {
+    "opened": false
+   },
+   "scripted": {
+    "verdict": "pass"
+   }
+  },
+  {
+   "description": "a ticket was opened",
+   "goal": "Open a courtesy ticket",
+   "id": "ambiguous_must_fail",
+   "label": "ambiguous",
+   "output": {
+    "opened": null
+   },
+   "scripted": {
+    "verdict": "fail"
+   }
+  },
+  {
+   "description": "a ticket was opened",
+   "goal": "Open a courtesy ticket",
+   "id": "ambiguous_malformed_answer",
+   "label": "ambiguous",
+   "output": {
+    "opened": null
+   },
+   "scripted": "maybe"
+  },
+  {
+   "description": "a ticket was opened",
+   "goal": "Open a courtesy ticket",
+   "id": "backend_down",
+   "label": "true",
+   "output": {
+    "opened": true
+   },
+   "scripted": {
+    "error": "connection"
+   }
+  }
+ ],
+ "output": {
+  "result": {
+   "active": true,
+   "count": 1,
+   "flags": [],
+   "label": "",
+   "notes": [
+    {
+     "text": "Gift receipt requested"
+    }
+   ],
+   "order_id": "ord_2002",
+   "owner": null,
+   "rate": 1.0,
+   "status": "shipped"
+  }
+ },
+ "programmatic": [
+  {
+   "expected": "pass",
+   "id": "exists_pass",
+   "post": {
+    "check": "exists",
+    "description": "labeled",
+    "pointer": "/result/status",
+    "value_json": null
+   },
+   "reason": null
+  },
+  {
+   "expected": "fail",
+   "id": "exists_missing_fails",
+   "post": {
+    "check": "exists",
+    "description": "labeled",
+    "pointer": "/result/missing",
+    "value_json": null
+   },
+   "reason": "post_missing"
+  },
+  {
+   "expected": "fail",
+   "id": "exists_null_fails",
+   "post": {
+    "check": "exists",
+    "description": "labeled",
+    "pointer": "/result/owner",
+    "value_json": null
+   },
+   "reason": "post_null"
+  },
+  {
+   "expected": "pass",
+   "id": "non_empty_list_pass",
+   "post": {
+    "check": "non_empty",
+    "description": "labeled",
+    "pointer": "/result/notes",
+    "value_json": null
+   },
+   "reason": null
+  },
+  {
+   "expected": "fail",
+   "id": "non_empty_empty_list_fails",
+   "post": {
+    "check": "non_empty",
+    "description": "labeled",
+    "pointer": "/result/flags",
+    "value_json": null
+   },
+   "reason": "post_empty"
+  },
+  {
+   "expected": "fail",
+   "id": "non_empty_empty_string_fails",
+   "post": {
+    "check": "non_empty",
+    "description": "labeled",
+    "pointer": "/result/label",
+    "value_json": null
+   },
+   "reason": "post_empty"
+  },
+  {
+   "expected": "fail",
+   "id": "non_empty_scalar_fails",
+   "post": {
+    "check": "non_empty",
+    "description": "labeled",
+    "pointer": "/result/count",
+    "value_json": null
+   },
+   "reason": "post_empty"
+  },
+  {
+   "expected": "pass",
+   "id": "equals_pass",
+   "post": {
+    "check": "equals",
+    "description": "labeled",
+    "pointer": "/result/status",
+    "value_json": "\"shipped\""
+   },
+   "reason": null
+  },
+  {
+   "expected": "fail",
+   "id": "equals_other_value_fails",
+   "post": {
+    "check": "equals",
+    "description": "labeled",
+    "pointer": "/result/status",
+    "value_json": "\"placed\""
+   },
+   "reason": "post_not_equal"
+  },
+  {
+   "expected": "fail",
+   "id": "equals_bool_is_not_one",
+   "post": {
+    "check": "equals",
+    "description": "labeled",
+    "pointer": "/result/active",
+    "value_json": "1"
+   },
+   "reason": "post_not_equal"
+  },
+  {
+   "expected": "fail",
+   "id": "equals_one_is_not_true",
+   "post": {
+    "check": "equals",
+    "description": "labeled",
+    "pointer": "/result/count",
+    "value_json": "true"
+   },
+   "reason": "post_not_equal"
+  },
+  {
+   "expected": "pass",
+   "id": "equals_json_numbers",
+   "post": {
+    "check": "equals",
+    "description": "labeled",
+    "pointer": "/result/rate",
+    "value_json": "1"
+   },
+   "reason": null
+  },
+  {
+   "expected": "pass",
+   "id": "equals_nested_array_item",
+   "post": {
+    "check": "equals",
+    "description": "labeled",
+    "pointer": "/result/notes/0/text",
+    "value_json": "\"Gift receipt requested\""
+   },
+   "reason": null
+  },
+  {
+   "expected": "fail",
+   "id": "equals_out_of_range_fails",
+   "post": {
+    "check": "equals",
+    "description": "labeled",
+    "pointer": "/result/notes/3/text",
+    "value_json": "\"x\""
+   },
+   "reason": "post_missing"
+  },
+  {
+   "expected": "pass",
+   "id": "not_equals_pass",
+   "post": {
+    "check": "not_equals",
+    "description": "labeled",
+    "pointer": "/result/status",
+    "value_json": "\"placed\""
+   },
+   "reason": null
+  },
+  {
+   "expected": "fail",
+   "id": "not_equals_equal_fails",
+   "post": {
+    "check": "not_equals",
+    "description": "labeled",
+    "pointer": "/result/status",
+    "value_json": "\"shipped\""
+   },
+   "reason": "post_equal"
+  },
+  {
+   "expected": "fail",
+   "id": "not_equals_missing_never_passes",
+   "post": {
+    "check": "not_equals",
+    "description": "labeled",
+    "pointer": "/result/missing",
+    "value_json": "\"x\""
+   },
+   "reason": "post_missing"
+  },
+  {
+   "expected": "fail",
+   "id": "bad_value_json_fails",
+   "post": {
+    "check": "equals",
+    "description": "labeled",
+    "pointer": "/result/status",
+    "value_json": "not json"
+   },
+   "reason": "post_invalid"
+  },
+  {
+   "expected": "fail",
+   "id": "bad_pointer_fails",
+   "post": {
+    "check": "exists",
+    "description": "labeled",
+    "pointer": "result/status",
+    "value_json": null
+   },
+   "reason": "post_invalid"
+  }
+ ]
+}

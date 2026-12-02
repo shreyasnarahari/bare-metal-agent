@@ -639,3 +639,141 @@ def test_streamed_provisional_records_are_re_derived_on_replay(tmp_path):
     with pytest.raises(UnitReplayMismatch) as error:
         replay_run(run.run_dir, suite())
     assert error.value.field == "node_parsed"
+
+
+# Part 4: monitored repair runs replay from records alone; tampering fails at the exact field; crashes leave 0 or 1 version
+
+from waypoint.replay import ReplayMismatch  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def repaired(tmp_path_factory):
+    from waypoint_support import run_repair
+
+    root = tmp_path_factory.mktemp("wp4-repaired")
+    run = run_repair(root, "waypoint", ["trap_resolved_ticket", "judge_pass", "replan_reuse"], run_id="wp4-replay")
+    assert [r.outcome for r in run.results] == ["success"] * 3
+    return run.run_dir
+
+
+@pytest.fixture
+def repaired_copy(repaired, tmp_path):
+    target = tmp_path / "run"
+    shutil.copytree(repaired, target)
+    return target
+
+
+def test_repair_replay_starts_no_model_process_socket_or_live_episode(repaired, monkeypatch):
+    import steadyhand.replay
+    import waypoint.execution
+    from toolsmith.api import ToolsmithService
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("replay must not call a model, start an episode, a process, or a socket")
+
+    monkeypatch.setattr(ToolsmithService, "chat", refuse)
+    monkeypatch.setattr(ToolsmithService, "chat_stream", refuse)
+    monkeypatch.setattr(steadyhand.replay, "run_claimed_episode", refuse)
+    monkeypatch.setattr(waypoint.execution, "run_claimed_episode", refuse)
+    monkeypatch.setattr(waypoint.execution, "run_approved_episode", refuse)
+    monkeypatch.setattr(socket, "socket", refuse)
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+    report = replay_run(repaired, suite())
+    assert report.ok and report.replayed == 3
+
+
+def _edit(path, event, mutate, *, nth=0):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    matches = [i for i, line in enumerate(lines) if json.loads(line)["event"] == event]
+    record = json.loads(lines[matches[nth]])
+    mutate(record)
+    lines[matches[nth]] = json.dumps(record, sort_keys=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return record["seq"]
+
+
+@pytest.mark.parametrize("event, mutate, field", [
+    ("repair_decision", lambda r: r.update(reason_code="replan_from_failure"), "reason_code"),
+    ("repair_decision", lambda r: r["excluded"].update(R4="disabled"), "excluded"),
+    ("plan_version", lambda r: r["diff"].update(removed=["n1"]), "diff"),
+    ("plan_version", lambda r: r.update(failed_nodes=["n2"]), "failed_nodes"),
+    ("repair_call", lambda r: r.update(candidate_sha256="0" * 64), "candidate_sha256"),
+    ("execution_finished", lambda r: r["model_calls"].update(judge=7), "model_calls"),
+])
+def test_a_tampered_repair_record_fails_at_its_exact_event_and_field(repaired_copy, event, mutate, field):
+    seq = _edit(repaired_copy / "run.jsonl", event, mutate)
+    with pytest.raises((ReplayMismatch, UnitReplayMismatch)) as error:
+        replay_run(repaired_copy, suite())
+    assert error.value.field == field and getattr(error.value, "seq", seq) == seq
+
+
+def test_a_tampered_reuse_binding_or_artifact_fails(repaired_copy):
+    from waypoint.journal import RunJournalError
+
+    _edit(repaired_copy / "run.jsonl", "node_reused", lambda r: r.update(reuse_of="n2"))
+    with pytest.raises(RunJournalError) as error:
+        replay_run(repaired_copy, suite())
+    assert error.value.field in ("result_sha256", "from_execution_id")
+
+
+def test_tampered_judge_and_repair_recordings_fail_replay(repaired_copy):
+    judge = repaired_copy / "judge_calls.jsonl"
+    original = judge.read_text(encoding="utf-8")
+    judge.write_text(original.replace('\\"pass\\"', '\\"fail\\"'), encoding="utf-8")
+    with pytest.raises((ReplayMismatch, UnitReplayMismatch)) as error:
+        replay_run(repaired_copy, suite())
+    assert error.value.field in ("outcome", "reason_code", "instances", "verdict_sha256", "result_sha256")
+    judge.write_text(original, encoding="utf-8")
+    calls = repaired_copy / "repair_calls.jsonl"
+    calls.write_text("", encoding="utf-8")
+    with pytest.raises(Exception, match="repair"):
+        replay_run(repaired_copy, suite())
+
+
+def test_an_edited_checkpoint_prefix_still_fails_after_the_semantic_replay(repaired_copy):
+    from waypoint.journal import RunJournalError
+
+    _edit(repaired_copy / "run.jsonl", "repair_checkpoint", lambda r: r.update(journal_prefix_sha256="0" * 64))
+    with pytest.raises(RunJournalError) as error:
+        replay_run(repaired_copy, suite())
+    assert error.value.field == "journal_prefix_sha256"
+
+
+CRASH_POINTS = [(when, event) for event in ("monitor_verdict", "repair_decision", "repair_call", "plan_version",
+                                            "repair_checkpoint") for when in ("before", "after")]
+
+
+@pytest.mark.parametrize("when, event", CRASH_POINTS)
+def test_a_crash_around_every_commit_leaves_zero_or_one_version_and_resumes(tmp_path, monkeypatch, when, event):
+    from waypoint import modes as modes_module
+    from waypoint_support import run_records, run_repair
+
+    original = modes_module._PlanRunner.append
+    state = {"fired": False}
+
+    def crashing(self, name, **fields):
+        if name == event and not state["fired"] and when == "before":
+            state["fired"] = True
+            raise KeyboardInterrupt(f"{when} {event}")
+        original(self, name, **fields)
+        if name == event and not state["fired"] and when == "after":
+            state["fired"] = True
+            raise KeyboardInterrupt(f"{when} {event}")
+
+    monkeypatch.setattr(modes_module._PlanRunner, "append", crashing)
+    with pytest.raises(KeyboardInterrupt):
+        run_repair(tmp_path, "waypoint", ["trap_resolved_ticket"], run_id="wp4-crash")
+    monkeypatch.undo()
+    records = read_run_journal(tmp_path / "run" / "run.jsonl")
+    assert len([r for r in records if r["event"] == "plan_version"]) <= 1  # never a half-applied graft
+    for claim in (tmp_path / "run" / "claims").glob("*.claim"):
+        claim.unlink()
+    run = run_repair(tmp_path, "waypoint", ["trap_resolved_ticket"], run_id="wp4-crash")
+    assert run.resumed and run.results[0].outcome == "success" and run.results[0].replay_verified
+    records = run_records(run)
+    versions = [r for r in records if r["event"] == "plan_version"]
+    assert len(versions) == 1 and versions[0]["accepted"]  # exactly one committed version
+    assert len([r for r in records if r["event"] == "repair_call"]) == 1
+    done = [r for r in records if r["event"] == "node_finished" and r["outcome"] == "done"]
+    assert len({e["episode_id"] for r in done for e in r["episodes"]}) == len(done)  # no DONE node ran twice
+    assert replay_run(run.run_dir, suite()).ok

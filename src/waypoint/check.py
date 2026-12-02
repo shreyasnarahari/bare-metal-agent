@@ -223,9 +223,10 @@ def _schema_message(error: Exception) -> str:
 
 class _Checker:
     def __init__(self, plan: Plan, registry: SteadyhandRegistry, context: PreflightContext, budget: TaskBudget,
-                 spent: Spent, round: int, expected_version: int) -> None:
+                 spent: Spent, round: int, expected_version: int, done: frozenset[str] = frozenset()) -> None:
         self.plan, self.registry, self.context, self.budget, self.spent = plan, registry, context, budget, spent
         self.round, self.expected_version = round, expected_version
+        self.done = done  # part 4 plan versions: retained DONE nodes are already in ``spent``
         self.plan_sha256 = plan.sha256
         self.positions = plan.index_of()
         self.found: list[tuple[int, Diagnostic]] = []
@@ -715,6 +716,8 @@ class _Checker:
         tool_calls = subtask_instances = 0
         tool_wall = 0
         for node in plan.nodes:
+            if node.id in self.done:
+                continue
             instances = budget.max_fanout if any(a.ref is not None and a.ref.many for a in node.args) else 1
             if node.kind == "tool":
                 tool_calls += instances
@@ -842,7 +845,7 @@ class PlanCheck:
     @staticmethod
     def check(candidate: Plan | Mapping[str, Any] | str, registry: SteadyhandRegistry,
               task_policy: TaskPolicy | PreflightContext, task_budget: TaskBudget, *, spent: Spent = Spent(),
-              round: int = 0, expected_version: int = 1) -> CheckResult:
+              round: int = 0, expected_version: int = 1, done: frozenset[str] | set[str] = frozenset()) -> CheckResult:
         context = task_policy if isinstance(task_policy, PreflightContext) else PreflightContext(task_policy)
         if isinstance(candidate, Plan):
             plan = candidate
@@ -863,7 +866,7 @@ class PlanCheck:
                 plan = Plan.from_dict(value)
             except PlanIRError as exc:
                 return _envelope_only([(exc.pointer, exc.message)], round)
-        checker = _Checker(plan, registry, context, task_budget, spent, round, expected_version)
+        checker = _Checker(plan, registry, context, task_budget, spent, round, expected_version, frozenset(done))
         checker.run()
         return checker.result()
 

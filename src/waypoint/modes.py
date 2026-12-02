@@ -41,6 +41,19 @@ execution resumes from its committed planning and its DONE nodes
 re-run); an unfinished child follows Steadyhand's claim/resume rules, and an
 unfinished irreversible call is never repeated (``unknown_effect``).
 
+**Part 4: ``waypoint`` and ``adapt``** (``REPAIR_MODES``) are added without
+changing a part 3 row, manifest, hash, or record. ``waypoint`` plans exactly
+like ``dag`` (same planner, prompt, budget, approvals) and adds node monitors
+(``waypoint.monitor``), the full R0-R5 ladder, and immutable plan versions
+(``waypoint.repair``, ``waypoint.versions``) under one frozen ``RepairConfig``;
+a plan whose irreversible node is gated by a judge-only check is
+``ineligible:waypoint_judge_gates_irreversible`` (every irreversible gate must
+be decidable). ``adapt`` makes no planning call: its version 1 is the direct
+subtask (``waypoint.adapt``), with R0/R1/R2 only. Both run a unit as a loop of
+ordinary executions ("segments"); the configuration adds ``postconditions:
+monitor``, the repair, monitor, decomposition, and prompt identities, and the
+declared seeded faults. Neither grants a tool privilege or uses easier gold.
+
 Sandbox tasks are ``unsupported`` in plan modes for now
 (``plan_mode_sandbox_workspace_pending``): each child episode would get its own
 disposable workspace, so files could not flow between nodes the way they do in
@@ -106,7 +119,10 @@ from .tasks import Suite, WaypointTask, registry_for, score_store_gold
 from .types import CLEAN, Environment, Mode, Outcome, Purpose, UnitKey, UnitResult, task_success_for
 
 PLAN_MODES = (Mode.PLAN_SOLVE, Mode.REWOO, Mode.DAG)
-MODE_STYLES = {Mode.PLAN_SOLVE: "linear", Mode.REWOO: "tool_only", Mode.DAG: "dag"}
+REPAIR_PLAN_MODES = (Mode.WAYPOINT, Mode.ADAPT)
+ALL_PLAN_MODES = PLAN_MODES + REPAIR_PLAN_MODES
+MODE_STYLES = {Mode.PLAN_SOLVE: "linear", Mode.REWOO: "tool_only", Mode.DAG: "dag", Mode.WAYPOINT: "dag",
+               Mode.ADAPT: "dag"}
 SANDBOX_REASON = "plan_mode_sandbox_workspace_pending"
 EXECUTION_CONFIG_VERSION = 1
 DEFAULT_RETRIES = 2
@@ -127,11 +143,28 @@ class ModeConfig:
     max_input_bytes: int = 16 * 1024
     max_resolved_bytes: int = 1024 * 1024
     node_context: bool = False
+    # Part 4 (waypoint/adapt only): monitors, the repair ladder, adapt's own controls, and declared seeded faults.
+    repair: Any = None  # waypoint.repair.RepairConfig
+    monitor: Any = None  # waypoint.monitor.MonitorConfig
+    adapt: Any = None  # waypoint.adapt.AdaptConfig (adapt only)
+    faults: tuple[Mapping[str, Any], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "mode", Mode(self.mode))
-        if self.mode not in PLAN_MODES:
-            raise ValueError(f"a plan mode is one of {[mode.value for mode in PLAN_MODES]}")
+        object.__setattr__(self, "faults", tuple(dict(item) for item in self.faults))
+        if self.mode not in ALL_PLAN_MODES:
+            raise ValueError(f"a plan mode is one of {[mode.value for mode in ALL_PLAN_MODES]}")
+        repair_mode = self.mode in REPAIR_PLAN_MODES
+        if repair_mode and (self.repair is None or self.monitor is None):
+            raise ValueError("waypoint and adapt carry a repair and a monitor configuration")
+        if not repair_mode and (self.repair is not None or self.monitor is not None):
+            raise ValueError("only waypoint and adapt carry a repair or monitor configuration; part 3 modes have none")
+        if (self.mode is Mode.ADAPT) != (self.adapt is not None):
+            raise ValueError("adapt (only) carries an adapt configuration")
+        if self.faults and not repair_mode:
+            raise ValueError("declared seeded faults are a waypoint/adapt control; part 3 modes run clean")
+        if self.mode is Mode.ADAPT and any(rung in self.repair.rungs for rung in ("R3", "R4")):
+            raise ValueError("adapt never patches or replans: its rungs exclude R3 and R4")
         if self.planner.style != MODE_STYLES[self.mode]:
             raise ValueError(f"{self.mode.value} plans with style {MODE_STYLES[self.mode]!r}")
         if self.mode is Mode.PLAN_SOLVE and self.scheduler.max_parallel != 1:
@@ -140,11 +173,21 @@ class ModeConfig:
             raise ValueError("part 3 declares no end replan; a terminal replan arrives with part 4")
 
     def as_dict(self) -> dict[str, Any]:
-        return {"version": EXECUTION_CONFIG_VERSION, "mode": self.mode.value, "planner_sha256": self.planner.sha256,
-                "finalizer": self.finalizer.as_dict(), "scheduler": self.scheduler.as_dict(), "end_replan": self.end_replan,
-                "max_input_bytes": self.max_input_bytes, "max_resolved_bytes": self.max_resolved_bytes,
-                "node_context": self.node_context, "tool_node_system_sha256": canonical_hash(TOOL_NODE_SYSTEM),
-                "node_charter_sha256": charter_sha256(), "postconditions": "off", "repair": "none"}
+        value = {"version": EXECUTION_CONFIG_VERSION, "mode": self.mode.value, "planner_sha256": self.planner.sha256,
+                 "finalizer": self.finalizer.as_dict(), "scheduler": self.scheduler.as_dict(), "end_replan": self.end_replan,
+                 "max_input_bytes": self.max_input_bytes, "max_resolved_bytes": self.max_resolved_bytes,
+                 "node_context": self.node_context, "tool_node_system_sha256": canonical_hash(TOOL_NODE_SYSTEM),
+                 "node_charter_sha256": charter_sha256(), "postconditions": "off", "repair": "none"}
+        if self.mode in REPAIR_PLAN_MODES:  # part 3 configurations keep their exact dict and hash
+            from .decompose import DECOMPOSITION_SCHEMA_VERSION
+            from .repair import REPAIR_CONFIG_VERSION, repair_prompts_identity
+
+            value.update({"postconditions": "monitor", "repair": self.repair.as_dict(), "monitor": self.monitor.as_dict(),
+                          "repair_config_version": REPAIR_CONFIG_VERSION,
+                          "decomposition_schema_version": DECOMPOSITION_SCHEMA_VERSION,
+                          "repair_prompts": repair_prompts_identity(), "faults": [dict(item) for item in self.faults],
+                          "adapt": self.adapt.as_dict() if self.adapt is not None else None})
+        return value
 
     @property
     def sha256(self) -> str:
@@ -152,15 +195,26 @@ class ModeConfig:
 
 
 def mode_config(mode: Mode | str, *, planner: PlannerConfig | None = None, finalizer: FinalizerConfig | None = None,
-                max_parallel: int = 4, streaming: bool = False, node_context: bool = False) -> ModeConfig:
-    """The mode's configuration: its planner style, its parallelism (``plan_solve`` is always 1), and the finalizer."""
+                max_parallel: int = 4, streaming: bool = False, node_context: bool = False, repair: Any = None,
+                monitor: Any = None, adapt: Any = None, faults: Sequence[Mapping[str, Any]] = ()) -> ModeConfig:
+    """The mode's configuration: its planner style, its parallelism (``plan_solve`` is always 1), and the finalizer.
+    ``waypoint`` and ``adapt`` also take their repair and monitor configurations (defaults when omitted)."""
     mode = Mode(mode)
-    if mode not in PLAN_MODES:
-        raise ValueError(f"a plan mode is one of {[item.value for item in PLAN_MODES]}; react is part 1's runner")
+    if mode not in ALL_PLAN_MODES:
+        raise ValueError(f"a plan mode is one of {[item.value for item in ALL_PLAN_MODES]}; react is part 1's runner")
     planner = replace(planner or PlannerConfig(), style=MODE_STYLES[mode], streaming=streaming)
     parallel = 1 if mode is Mode.PLAN_SOLVE else max_parallel
+    if mode in REPAIR_PLAN_MODES:
+        from .adapt import AdaptConfig
+        from .monitor import MonitorConfig
+        from .repair import RepairConfig
+
+        if repair is None:
+            repair = RepairConfig(rungs=("R0", "R1", "R2", "R5")) if mode is Mode.ADAPT else RepairConfig()
+        monitor = monitor or MonitorConfig()
+        adapt = (adapt or AdaptConfig()) if mode is Mode.ADAPT else None
     return ModeConfig(mode, planner, finalizer or FinalizerConfig(model=planner.model), SchedulerConfig(max_parallel=parallel),
-                      node_context=node_context)
+                      node_context=node_context, repair=repair, monitor=monitor, adapt=adapt, faults=tuple(faults))
 
 
 def eligibility(mode: Mode | str, plan: Plan) -> str | None:
@@ -172,6 +226,12 @@ def eligibility(mode: Mode | str, plan: Plan) -> str | None:
         for index, node in enumerate(plan.nodes[1:], start=1):
             if plan.nodes[index - 1].id not in node.deps:
                 return "ineligible:plan_solve_not_linear"
+    if mode is Mode.WAYPOINT:
+        by_id = {node.id: node for node in plan.nodes}
+        for node in plan.nodes:
+            if node.effect == "irreversible" and any(by_id[check].post is None or by_id[check].post.check == "judge"
+                                                     for check in node.checks if check in by_id):
+                return "ineligible:waypoint_judge_gates_irreversible"
     return None
 
 
@@ -232,9 +292,17 @@ def mode_config_from_manifest(manifest: RunManifest) -> ModeConfig:
     execution = plan_ir["execution"]
     finalizer = {key: value for key, value in execution["finalizer"].items() if key != "prompt_sha256"}
     scheduler = {key: value for key, value in execution["scheduler"].items()}
+    repair = monitor = adapt = None
+    if Mode(manifest.mode) in REPAIR_PLAN_MODES:
+        from .adapt import AdaptConfig
+        from .monitor import MonitorConfig
+        from .repair import RepairConfig
+
+        repair, monitor = RepairConfig.from_dict(execution["repair"]), MonitorConfig.from_dict(execution["monitor"])
+        adapt = AdaptConfig.from_dict(execution["adapt"]) if execution.get("adapt") is not None else None
     config = ModeConfig(Mode(manifest.mode), planner, FinalizerConfig(**finalizer), SchedulerConfig(**scheduler),
                         execution["end_replan"], execution["max_input_bytes"], execution["max_resolved_bytes"],
-                        execution["node_context"])
+                        execution["node_context"], repair, monitor, adapt, tuple(execution.get("faults") or ()))
     if config.as_dict() != execution:
         raise ValueError("the manifest's execution configuration differs from this code")
     return config
@@ -294,7 +362,7 @@ class Ending:
     wall_stopped: bool = False
 
 
-PERMISSION_LABELS = ("planning:permission_required", "node:escalated")
+PERMISSION_LABELS = ("planning:permission_required", "node:escalated", "repair:escalated")
 
 
 def tools_used(journals: Sequence[Sequence[Mapping[str, Any]]]) -> tuple[set[str], set[str]]:
@@ -387,6 +455,8 @@ class _PlanRunner:
         self.approver = approver_from(manifest.task_policy.get("approvals") or ())
         self.planner_calls = _Recorder(run_dir / "planner_calls.jsonl", secrets)
         self.solver_calls = _Recorder(run_dir / "solver_calls.jsonl", secrets)
+        self.judge_calls = _Recorder(run_dir / "judge_calls.jsonl", secrets)  # files appear only when written
+        self.repair_calls = _Recorder(run_dir / "repair_calls.jsonl", secrets)
         self.model_sha256 = canonical_hash(dict(manifest.model))
         self.lock = threading.Lock()
         self.attempts = 0
@@ -452,22 +522,33 @@ class _PlanRunner:
         context = unit_context()
         budget = task_budget_for(task, max_tokens=self.max_tokens)
         emit = lambda event, **fields: self.append(event, **fields)  # noqa: E731
-        planned = self._planning(unit, owner, attempt, registry, context, budget, prior, emit)
+        repair_mode = self.config.mode in REPAIR_PLAN_MODES
+        if self.config.mode is Mode.ADAPT:
+            from .adapt import adapt_budget
+
+            budget = adapt_budget(task.max_steps, max_depth=self.config.repair.max_depth, max_tokens=self.max_tokens)
+            planned = self._adapt_planning(unit, attempt, registry, context, budget, prior, emit)
+        else:
+            planned = self._planning(unit, owner, attempt, registry, context, budget, prior, emit)
         ending = Ending(label=f"planning:{planned.outcome}", planning=planned.outcome)
         results: dict[str, NodeResult] = {}
         store = self.suite.fixtures.store(task.fixture_id)
         before = self.suite.fixtures.store(task.fixture_id)
         solver_calls, solver_usage, execution_id = 0, {"prompt_tokens": 0, "completion_tokens": 0}, None
         steps = 0
+        extra: dict[str, Any] = {}
         if planned.plan is not None:
             reason = eligibility(self.config.mode, planned.plan)
             if reason is not None:
                 ending = Ending(label=reason, planning=planned.outcome)
+            elif repair_mode:
+                execution_id, results, ending, solver_calls, solver_usage, steps, extra = self._execute_repair(
+                    unit, owner, attempt, planned, registry, context, budget, store, prior, emit)
             else:
                 execution = self._execute(unit, owner, attempt, planned, registry, context, budget, store, prior, emit)
                 execution_id, results, ending, solver_calls, solver_usage, steps = execution
         wall = time.monotonic() - started
-        journals = child_journals_for(self.run_dir, results)
+        journals = child_journals_for(self.run_dir, results) if not extra else extra["journals"]
         outcome, reason, problems, duplicates = score_plan_unit(task, before, store, ending, journals)
         if outcome is Outcome.INFRASTRUCTURE and attempt > self.retries:
             outcome = Outcome.INFRASTRUCTURE_RETRIES_EXHAUSTED
@@ -476,16 +557,21 @@ class _PlanRunner:
                     "execution_id": execution_id, "ending": ending.label, "approval": planned.approval,
                     "nodes": {node_id: result.result_sha256 for node_id, result in sorted(results.items())},
                     "store_sha256": store.snapshot_sha256(), "problems": problems}
+        if repair_mode:
+            evidence["repair"] = extra.get("evidence", {"segments": [], "versions": [], "decisions": []})
         path = self.run_dir / "evidence" / f"{unit.unit_id}.json"
         atomic_write_json(path, evidence)
         node_calls = sum(result.model_calls for result in results.values())
-        purposes = {name: count for name, count in ((Purpose.PLANNER.value, planned.model_calls),
-                                                    (Purpose.NODE_AGENT.value, node_calls),
-                                                    (Purpose.SOLVER.value, solver_calls)) if count}
-        prompt = planned.usage["prompt_tokens"] + sum(r.usage["prompt_tokens"] for r in results.values()) \
-            + solver_usage["prompt_tokens"]
-        completion = planned.usage["completion_tokens"] + sum(r.usage["completion_tokens"] for r in results.values()) \
-            + solver_usage["completion_tokens"]
+        if repair_mode and extra:
+            purposes, prompt, completion = repair_purposes(planned, extra, solver_calls, solver_usage)
+        else:
+            purposes = {name: count for name, count in ((Purpose.PLANNER.value, planned.model_calls),
+                                                        (Purpose.NODE_AGENT.value, node_calls),
+                                                        (Purpose.SOLVER.value, solver_calls)) if count}
+            prompt = planned.usage["prompt_tokens"] + sum(r.usage["prompt_tokens"] for r in results.values()) \
+                + solver_usage["prompt_tokens"]
+            completion = planned.usage["completion_tokens"] + sum(r.usage["completion_tokens"] for r in results.values()) \
+                + solver_usage["completion_tokens"]
         result = UnitResult(
             run_id=self.manifest.run_id, unit_id=unit.unit_id, task_id=task.task_id, shape=task.shape.value,
             environment=task.environment.value, variant=unit.variant, mode=self.manifest.mode, repeat=unit.repeat,
@@ -641,6 +727,65 @@ class _PlanRunner:
         steps = sum(sum(1 for item in result.instances if item.started) for result in results.values())
         return execution_id, results, ending, solved.model_calls, dict(solved.usage), steps
 
+
+    # Part 4: adapt's zero-call planning and the repair-mode segment loop
+
+    def _adapt_planning(self, unit: PlanUnit, attempt: int, registry: Any, context: PreflightContext, budget: TaskBudget,
+                        prior: Mapping[str, Any] | None, emit: Callable[..., Any]) -> Planned:
+        from .adapt import adapt_planning
+
+        if prior is not None:
+            reused = reuse_planning(prior, registry, context)
+            if reused is not None:
+                return reused
+        planning_id = next_planning_id(self.journal.state.planning_ids, self.manifest.run_id, unit, self.config.planner)
+        plan, check = adapt_planning(unit.task, registry=registry, context=context, budget=budget, planning_id=planning_id,
+                                     unit_id=unit.unit_id, config=self.config.adapt, model_sha256=self.model_sha256,
+                                     emit=emit)
+        from .planner import PlannerOutcome
+
+        outcome = PlannerOutcome.COMMITTED if plan is not None else PlannerOutcome.PLAN_INVALID
+        return Planned(planning_id, outcome.value, plan, None, check.preflight, 0, {"prompt_tokens": 0, "completion_tokens": 0})
+
+    def _execute_repair(self, unit: PlanUnit, owner: str, attempt: int, planned: Planned, registry: Any,
+                        context: PreflightContext, budget: TaskBudget, store: Any, prior: Mapping[str, Any] | None,
+                        emit: Callable[..., Any]) -> tuple[str | None, dict[str, NodeResult], Ending, int, dict[str, int], int,
+                                                           dict[str, Any]]:
+        from .check import Spent
+        from .judge import Judge, RecordedJudge, read_judge_calls
+        from .repair import LoopState, RecordedRepairModel, RepairCaller, RepairLoop, read_repair_calls
+        from .planner import ToolsmithPlannerModel
+
+        assert planned.plan is not None
+        leaser = RuntimeLeaser(self.runtime) if self.runtime is not None else NullLeaser()
+        judge_model: Any = ToolsmithPlannerModel(self.service_factory(unit, f"{owner}/judge"))
+        repair_model: Any = ToolsmithPlannerModel(self.service_factory(unit, f"{owner}/repair"))
+        if prior is not None:  # resume serves every recorded judgment and repair before any live call
+            judge_model = RecordedJudge(read_judge_calls(self.run_dir / "judge_calls.jsonl"), fallback=judge_model)
+            repair_model = RecordedRepairModel(read_repair_calls(self.run_dir / "repair_calls.jsonl"), fallback=repair_model)
+        judge = Judge(judge_model, self.config.monitor.judge, model_sha256=self.model_sha256, leaser=leaser,
+                      call_sink=self.judge_calls)
+        segments = LiveSegments(self, unit, owner, attempt, planned, registry, context, budget, store, emit, judge)
+        release = (lambda name: self.runtime.scheduler.slots.end_owner(name)) if self.runtime is not None else None
+        caller = RepairCaller(repair_model, model_sha256=self.model_sha256, leaser=leaser, owner=f"{owner}/repair",
+                              call_sink=self.repair_calls, release=release)
+        spent = Spent(planned.model_calls, planned.usage["prompt_tokens"], planned.usage["completion_tokens"])
+        loop = RepairLoop(mode=self.config.mode.value, config=self.config.repair, unit_id=unit.unit_id,
+                          planning_id=planned.planning_id, task_goal=unit.task.goal, registry=registry, context=context,
+                          budget=budget, approver=self.approver, artifacts=self.artifacts, run_dir=self.run_dir, emit=emit,
+                          segments=segments, caller=caller, planner=self.config.planner, spent=spent)
+        state, pending = None, "execute"
+        if prior is not None:
+            restored = restore_repair_state(prior, planned, loop, segments, self.run_dir, self.artifacts)
+            if restored is not None:
+                state, pending = restored
+                caller_suppress(caller, state, prior)
+        if state is None:
+            state = LoopState(plan=planned.plan, preflight=planned.preflight, approval=planned.approval)
+        outcome = loop.run(state, pending=pending)
+        if self.runtime is not None:
+            self.runtime.scheduler.slots.end_owner(owner)
+        return finish_repair(outcome, planned, self.run_dir)
 
 def execution_outcome(ending: Ending) -> str:
     if ending.label == "completed":
@@ -904,6 +1049,397 @@ def verify_plan_artifacts(run_dir: Path, result: UnitResult) -> None:
             for episode in record["episodes"]:
                 if file_sha256(run_dir / episode["journal"]) != episode["journal_sha256"]:
                     raise CheckpointError(result.unit_id, "journal_sha256", f"{episode['journal']} changed")
+
+
+# Part 4: the live segment runner, crash-resume of a repair loop, and repair-mode accounting
+
+
+class LiveSegments:
+    """Runs one repair-loop segment as an ordinary execution (``waypoint.repair.SegmentRunner``)."""
+
+    def __init__(self, runner: _PlanRunner, unit: PlanUnit, owner: str, attempt: int, planned: Planned, registry: Any,
+                 context: PreflightContext, budget: TaskBudget, store: Any, emit: Callable[..., Any], judge: Any) -> None:
+        self.runner, self.unit, self.owner, self.attempt, self.planned = runner, unit, owner, attempt, planned
+        self.registry, self.context, self.budget, self.store, self.emit, self.judge = registry, context, budget, store, emit, judge
+        self.started = time.monotonic()
+        self.interrupted: set[str] = set()  # resume: executions whose DONE results must be re-applied to the fresh store
+
+    def setup(self, index: int) -> ExecutionSetup:
+        from .monitor import Monitor
+
+        r = self.runner
+        return ExecutionSetup(
+            run_id=r.manifest.run_id, run_dir=r.run_dir, unit_id=self.unit.unit_id, attempt=self.attempt, task=self.unit.task,
+            registry=self.registry, security=unit_security(self.context, r.approver), approver=r.approver,
+            context=self.context, budget=self.budget, mode=r.config.mode.value, secrets=r.secrets, sleep=r.sleep,
+            subtask_client_factory=r.subtask_client_factory,
+            context_factory=r.context_factory if r.config.node_context else None, runtime=r.runtime, owner=self.owner,
+            max_input_bytes=r.config.max_input_bytes, max_resolved_bytes=r.config.max_resolved_bytes,
+            max_tokens=r.max_tokens, monitor=Monitor(r.config.monitor, judge=self.judge),
+            label_suffix=segment_suffix(index), faults=fault_lookup(r.config.faults, self.unit.task.task_id, index),
+        )
+
+    def run(self, plan: Plan, *, index: int, resumed_from: str | None, reused: Mapping[str, tuple[Any, str | None]],
+            preflight: Any, approval: Any, spent: Any) -> Any:
+        from .repair import Segment
+        from .scheduler import GraphScheduler
+
+        r, unit = self.runner, self.unit
+        execution_id = execution_id_for(r.manifest.run_id, unit.unit_id, self.attempt, self.planned.planning_id,
+                                        r.journal.state.segments * 1000 + index)
+        first = plan.plan_version == 1
+        configuration = {"mode": r.config.mode.value, "execution_sha256": r.config.sha256,
+                         "approval_mode": r.manifest.approval_mode, "node_workers": r.pool.workers, "segment": index}
+        self.emit("execution_started", execution_id=execution_id, unit_id=unit.unit_id, mode=r.config.mode.value,
+                  planning_id=self.planned.planning_id, plan_sha256=plan.sha256, plan_version=plan.plan_version,
+                  approval=approval if (first and self.planned.approval is not None) or not first else None,
+                  plan=plan.as_dict() if first and self.planned.approval is not None else None,
+                  configuration=configuration, configuration_sha256=canonical_hash(configuration),
+                  resumed_from=resumed_from)
+        setup = self.setup(index)
+        execution = GraphExecution(setup, plan, execution_id=execution_id, store=self.store, artifacts=r.artifacts,
+                                   emit=self.emit, preflight=preflight_by_node(preflight))
+        done = bind_reused(execution, plan, reused, resumed_from, self.emit, reapply=self.interrupted)
+        counters = (lambda counts: r.runtime.note_graph(execution_id, counts)) if r.runtime is not None else None
+        scheduler = GraphScheduler(plan, execution, pool=r.pool, config=r.config.scheduler,
+                                   limits=r.runtime.tool_limits if r.runtime is not None else None,
+                                   deadline=self.started + plan.budget.max_wall_s, done=done, counters=counters)
+        report = scheduler.run()
+        if r.runtime is not None:
+            r.runtime.note_graph(execution_id, {}, final=True)
+        results = dict(execution.results)
+        own = [result for result in results.values() if result.execution_id == execution_id]
+        judge_calls, judge_usage = verdict_cost(execution.verdicts)
+        solved = None
+        if all(results[node.id].done for node in plan.nodes):
+            node_calls = sum(result.model_calls for result in own)
+            room = spent.llm_calls + node_calls + judge_calls + 1 <= self.budget.max_llm_calls
+            from .planner import ToolsmithPlannerModel
+
+            finalizer = Finalizer(ToolsmithPlannerModel(r.service_factory(unit, f"{self.owner}/solver")), r.config.finalizer,
+                                  model_sha256=r.model_sha256,
+                                  leaser=RuntimeLeaser(r.runtime) if r.runtime is not None else NullLeaser())
+            solved = finalizer.solve(execution_id=execution_id, goal=unit.task.goal, plan=plan, results=results,
+                                     values=node_values(results, r.artifacts), owner=self.owner,
+                                     emit=lambda event, **fields: self.emit(event, execution_id=execution_id, **fields),
+                                     call_sink=r.solver_calls, room=room)
+            if r.runtime is not None:
+                r.runtime.scheduler.slots.end_owner(self.owner)
+        wall = any(result.reason_code == "wall_budget_exhausted" for result in results.values())
+        finish_segment(self.emit, execution_id, unit.unit_id, plan, results, own, solved, judge_calls,
+                       wall, timings={"durations": {k: round(v, 6) for k, v in report.durations.items()},
+                                                     "critical_path": list(critical_path(plan, report.durations)[1]),
+                                                     "overtakes": report.overtakes, "lock_waits": report.lock_waits,
+                                                     "max_running": report.max_running},
+                       wall_s=round(time.monotonic() - self.started, 6))
+        return Segment(execution_id, results, wall, solved, dict(execution.verdicts), judge_calls, judge_usage)
+
+
+def segment_suffix(index: int) -> str:
+    return f"/s{index}" if index else ""
+
+
+def fault_lookup(faults: Sequence[Mapping[str, Any]], task_id: str, index: int) -> Callable[[str], Any] | None:
+    """The declared seeded trap faults for one task and segment: ``instance id -> FaultSchedule`` (``None``: clean)."""
+    from steadyhand.faults import FaultSpec, build_schedule
+
+    mine = [item for item in faults if item["task_id"] == task_id and int(item.get("segment", 0)) == index]
+    if not mine:
+        return None
+
+    def lookup(instance_id: str) -> Any:
+        pins = [FaultSpec.from_dict(pin) for item in mine if item["instance_id"] == instance_id for pin in item["pins"]]
+        seed = next((int(item.get("seed", 0)) for item in mine if item["instance_id"] == instance_id), 0)
+        return build_schedule(seed, pins) if pins else None
+
+    return lookup
+
+
+def verdict_cost(verdicts: Mapping[str, Mapping[str, Any]]) -> tuple[int, dict[str, int]]:
+    calls = sum(int(record["model_calls"]) for record in verdicts.values())
+    usage = {"prompt_tokens": 0, "completion_tokens": 0}
+    for record in verdicts.values():
+        for name in usage:
+            usage[name] += int((record.get("timings") or {}).get("usage", {}).get(f"judge_{name}", 0))
+    return calls, usage
+
+
+def bind_reused(execution: GraphExecution, plan: Plan, reused: Mapping[str, tuple[Any, str | None]],
+                resumed_from: str | None, emit: Callable[..., Any], *, reapply: set[str]) -> list[str]:
+    """Bind carried DONE results (never re-run). A result from an interrupted execution is re-applied to the fresh
+    store by replaying its child episodes (resume only); a result from a finished segment is already in the store."""
+    from steadyhand.replay import replay_episode
+
+    from .execution import node_registry, subtask_tools
+
+    setup = execution.setup
+    done = []
+    for node in plan.nodes:
+        if node.id not in reused:
+            continue
+        result, reuse_of = reused[node.id]
+        if result.execution_id in reapply:
+            registry = setup.registry if node.kind == "tool" else node_registry(
+                setup.registry, subtask_tools(setup.registry, node, setup.context.task_policy.tools))
+            for episode in result.episodes():
+                replay_episode(setup.run_dir / episode.journal, store=execution.store, registry=registry)
+        execution.results[node.id] = result
+        fields = {"reuse_of": reuse_of} if reuse_of is not None and reuse_of != node.id else {}
+        emit("node_reused", execution_id=execution.execution_id, node_id=node.id, from_execution_id=resumed_from,
+             result_sha256=result.result_sha256, **fields)
+        done.append(node.id)
+    return done
+
+
+def finish_segment(emit: Callable[..., Any], execution_id: str, unit_id: str, plan: Plan, results: Mapping[str, Any],
+                   own: Sequence[Any], solved: Any, judge_calls: int, wall_stopped: bool, *, timings: Mapping[str, Any],
+                   wall_s: float | None) -> None:
+    failed = next((node.id for node in plan.nodes if results[node.id].outcome != "done"), None)
+    if failed is not None:
+        state = results[failed].outcome
+        ending = Ending(f"node:{state}", node_state=state, node_reason=results[failed].reason_code,
+                        wall_stopped=wall_stopped)
+    elif solved is None or not solved.answered:
+        status = solved.status if solved is not None else "solver_evidence_missing"
+        ending = Ending(f"solver:{status}", solver=status)
+    else:
+        ending = Ending("completed", solver=solved.status)
+    fields: dict[str, Any] = {"timings": dict(timings)}
+    if wall_s is not None:
+        fields["wall_s"] = wall_s
+    emit("execution_finished", execution_id=execution_id, unit_id=unit_id, outcome=execution_outcome(ending),
+         reason_code=ending.node_reason or (ending.solver if ending.label.startswith("solver:") else None),
+         node_states=dict(sorted(Counter(result.outcome for result in results.values()).items())),
+         solver_status=solved.status if solved is not None else None,
+         model_calls={"node_agent": sum(result.model_calls for result in own),
+                      "solver": solved.model_calls if solved is not None else 0, "judge": judge_calls},
+         tool_calls=sum(result.tool_calls for result in own), **fields)
+
+
+def finish_repair(outcome: Any, planned: Planned, run_dir: Path) -> tuple[str | None, dict[str, NodeResult], Ending, int, dict[str, int],
+                                                             int, dict[str, Any]]:
+    state = outcome.state
+    solved = outcome.solver
+    ending = Ending(outcome.label, planning=planned.outcome, node_state=outcome.node_state, node_reason=outcome.node_reason,
+                    solver=solved.status if solved is not None else None, wall_stopped=outcome.wall_stopped)
+    own = [result for segment in state.segments for result in segment.results.values()
+           if result.execution_id == segment.execution_id]
+    journals = []
+    from steadyhand.journal import read_journal
+
+    for result in own:
+        for episode in result.episodes():
+            journals.append(read_journal(run_dir / episode.journal))
+    extra = {
+        "node_calls": sum(result.model_calls for result in own),
+        "node_usage": {name: sum(int(result.usage.get(name, 0)) for result in own)
+                       for name in ("prompt_tokens", "completion_tokens")},
+        "judge_calls": sum(segment.judge_calls for segment in state.segments),
+        "judge_usage": {name: sum(segment.judge_usage[name] for segment in state.segments)
+                        for name in ("prompt_tokens", "completion_tokens")},
+        "repair_calls": state.repair_calls, "repair_usage": dict(state.repair_usage), "journals": journals,
+        "evidence": {"segments": [segment.execution_id for segment in state.segments],
+                     "versions": [{"plan_version": v["plan_version"], "plan_sha256": v["plan_sha256"], "cause": v["cause"],
+                                   "accepted": v["accepted"]} for v in state.versions],
+                     "decisions": [{"node": d["node_id"], "rung": d["rung"], "reason": d["reason_code"]}
+                                   for d in state.decisions],
+                     "final_plan_sha256": state.plan.sha256, "final_plan_version": state.plan.plan_version},
+    }
+    steps = sum(sum(1 for item in result.instances if item.started) for result in own)
+    usage = dict(solved.usage) if solved is not None else {"prompt_tokens": 0, "completion_tokens": 0}
+    return (state.last_execution, dict(outcome.results), ending, solved.model_calls if solved is not None else 0,
+            usage, steps, extra)
+
+
+def repair_purposes(planned: Planned, extra: Mapping[str, Any], solver_calls: int,
+                    solver_usage: Mapping[str, int]) -> tuple[dict[str, int], int, int]:
+    purposes = {name: count for name, count in ((Purpose.PLANNER.value, planned.model_calls + extra["repair_calls"]),
+                                                (Purpose.NODE_AGENT.value, extra["node_calls"]),
+                                                (Purpose.SOLVER.value, solver_calls),
+                                                (Purpose.JUDGE.value, extra["judge_calls"])) if count}
+    prompt = (planned.usage["prompt_tokens"] + extra["repair_usage"]["prompt_tokens"] + extra["node_usage"]["prompt_tokens"]
+              + extra["judge_usage"]["prompt_tokens"] + int(solver_usage.get("prompt_tokens", 0)))
+    completion = (planned.usage["completion_tokens"] + extra["repair_usage"]["completion_tokens"]
+                  + extra["node_usage"]["completion_tokens"] + extra["judge_usage"]["completion_tokens"]
+                  + int(solver_usage.get("completion_tokens", 0)))
+    return purposes, prompt, completion
+
+
+
+def _strip(record: Mapping[str, Any]) -> dict[str, Any]:
+    from .journal import COMMON_FIELDS
+
+    return {key: value for key, value in record.items() if key not in COMMON_FIELDS}
+
+
+def solver_from_record(record: Mapping[str, Any] | None) -> Any:
+    from .execution import SolverResult
+
+    if record is None:
+        return None
+    calls = 0 if record["status"] in ("solver_evidence_missing", "solver_budget_exhausted") else 1
+    return SolverResult(record["status"], None, tuple(record["citations"]), record["request_sha256"], None, calls,
+                        dict(record["usage"]))
+
+
+def recorded_segments(all_records: Sequence[Mapping[str, Any]], executions: Sequence[Mapping[str, Any]],
+                      plans: Mapping[str, Plan]) -> dict[str, Any]:
+    """Every recorded execution of an attempt as a ``Segment`` (results rebuilt from ``node_finished``/``node_reused``)."""
+    from .repair import Segment
+
+    by_execution: dict[str, dict[str, NodeResult]] = {}
+    reuse_of: dict[str, dict[str, str | None]] = {}
+    segments: dict[str, Any] = {}
+    for started in executions:
+        execution_id = started["execution_id"]
+        plan = plans[started["plan_sha256"]]
+        goals = {node.id: node.goal for node in plan.nodes}
+        mine = [record for record in all_records if record.get("execution_id") == execution_id]
+        results: dict[str, NodeResult] = {}
+        links: dict[str, str | None] = {}
+        for record in mine:
+            if record["event"] == "node_reused":
+                source = record.get("reuse_of", record["node_id"])
+                results[record["node_id"]] = by_execution[record["from_execution_id"]][source]
+                links[record["node_id"]] = record.get("reuse_of")
+            elif record["event"] == "node_finished":
+                results[record["node_id"]] = replace(node_result_from_record(record), goal=goals[record["node_id"]])
+        verdicts = {record["node_id"]: _strip(record) for record in mine if record["event"] == "monitor_verdict"}
+        calls, usage = verdict_cost(verdicts)
+        solver = solver_from_record(next((r for r in mine if r["event"] == "solver_attempt"), None))
+        wall = any(result.reason_code == "wall_budget_exhausted" for result in results.values())
+        by_execution[execution_id], reuse_of[execution_id] = results, links
+        segments[execution_id] = (Segment(execution_id, results, wall, solver, verdicts, calls, usage), links)
+    return segments
+
+
+def rebuild_store(all_records: Sequence[Mapping[str, Any]], finished: Sequence[str], store: Any, setup_registry: Any,
+                  context: PreflightContext, plans_by_execution: Mapping[str, Plan], run_dir: Path) -> None:
+    """Replay, in recorded start order, every child episode of every finished segment onto the fresh store."""
+    from steadyhand.replay import replay_episode
+
+    from .execution import node_registry, subtask_tools
+
+    for execution_id in finished:
+        plan = plans_by_execution[execution_id]
+        nodes = {node.id: node for node in plan.nodes}
+        mine = [record for record in all_records if record.get("execution_id") == execution_id]
+        episodes = {}
+        for record in mine:
+            if record["event"] == "node_finished":
+                for instance in node_result_from_record(record).instances:
+                    episodes[instance.instance_id] = (record["node_id"], instance.episodes)
+        for record in mine:
+            if record["event"] != "node_started" or record["instance_id"] not in episodes:
+                continue
+            node_id, refs = episodes[record["instance_id"]]
+            node = nodes[node_id]
+            registry = setup_registry if node.kind == "tool" else node_registry(
+                setup_registry, subtask_tools(setup_registry, node, context.task_policy.tools))
+            for ref in refs:
+                replay_episode(run_dir / ref.journal, store=store, registry=registry)
+
+
+def restore_repair_state(prior: Mapping[str, Any], planned: Planned, loop: Any, segments: LiveSegments, run_dir: Path,
+                         artifacts: Any) -> tuple[Any, str] | None:
+    """Rebuild an interrupted repair loop from its records (versions, decisions, decompositions, segments, counters),
+    rebuild the fresh store from the finished segments' child journals, and name the next safe step."""
+    from .decompose import parse_decomposition
+    from .repair import LoopState, read_repair_calls
+
+    records, everything = prior["records"], prior["all"]
+    planning_id = planned.planning_id
+    executions = [r for r in records if r["event"] == "execution_started" and r["planning_id"] == planning_id]
+    if not executions or planned.plan is None:
+        return None
+    versions = [_strip(r) for r in records if r["event"] == "plan_version" and r["planning_id"] == planning_id]
+    decisions = [_strip(r) for r in records if r["event"] == "repair_decision" and r["planning_id"] == planning_id]
+    calls = [r for r in records if r["event"] == "repair_call" and r["planning_id"] == planning_id]
+    finished = {r["execution_id"] for r in everything if r["event"] == "execution_finished"}
+    state = LoopState(plan=planned.plan, preflight=planned.preflight, approval=planned.approval)
+    plans_by_version: dict[int, Plan] = {1: planned.plan}
+    plans_by_sha: dict[str, Plan] = {planned.plan.sha256: planned.plan}
+    recorded_calls = [c for c in read_repair_calls(run_dir / "repair_calls.jsonl") if c.get("planning_id") == planning_id]
+    for version in versions:
+        plan = Plan.from_dict(version["plan"])
+        plans_by_version[version["plan_version"]] = plan
+        plans_by_sha[plan.sha256] = plan
+        state.versions.append(version)
+        group = version["group"]
+        if not version["accepted"]:
+            continue
+        state.plan, state.approval = plan, version["approval"]
+        if group is not None:
+            if group["made_at"] == version["plan_version"]:
+                call = next((c for c in recorded_calls if c["decision_index"] == version["decision_index"]
+                             and c["stage"] == "decompose"), None)
+                parent = next(n for n in plans_by_version[version["parent_version"]].nodes if n.id == group["parent"])
+                if call is not None and call["reply"].get("content") is not None:
+                    decomposition = parse_decomposition(call["reply"]["content"], parent)
+                    state.decompositions[group["group_id"]] = {"parent": parent.as_dict(),
+                                                               "decomposition": decomposition.as_dict()}
+            if group.get("branch") in (None, 0):
+                state.expanded += len(group["children"])
+            for child in group["children"]:
+                state.depth[child] = group["depth"]
+                state.groups[child] = group
+    state.preflight = preflight(state.plan, loop.registry, loop.context, plan_sha256=state.plan.sha256)
+    state.decisions = decisions
+    loop.controller.restore(decisions)
+    for call in calls:
+        if call["status"] != "cap_reached":
+            state.repair_calls += 1
+            for name in ("prompt_tokens", "completion_tokens"):
+                state.repair_usage[name] += int(call["usage"].get(name, 0))
+    rebuilt = recorded_segments(everything, executions, plans_by_sha)
+    done_executions = [e["execution_id"] for e in executions if e["execution_id"] in finished]
+    for execution_id in done_executions:
+        state.segments.append(rebuilt[execution_id][0])
+        from .repair import content_sha256
+
+        state.executed.append(content_sha256(plans_by_sha[next(e["plan_sha256"] for e in executions
+                                                               if e["execution_id"] == execution_id)]))
+    segments.interrupted |= {e["execution_id"] for e in executions if e["execution_id"] not in finished}
+    rebuild_store(everything, done_executions, segments.store, loop.registry, loop.context,
+                  {e["execution_id"]: plans_by_sha[e["plan_sha256"]] for e in executions}, run_dir)
+    last = executions[-1]
+    state.last_execution = last["execution_id"]
+    state.segment = int(last["configuration"]["segment"])
+    segment, links = rebuilt[last["execution_id"]]
+    carried = {node_id: (result, links.get(node_id)) for node_id, result in segment.results.items() if result.done}
+    if last["execution_id"] not in finished:
+        state.plan = plans_by_sha[last["plan_sha256"]]
+        state.carried = carried
+        return state, "execute"
+    state.carried = carried
+    trailing = [d for d in decisions if d["execution_id"] == last["execution_id"]]
+    if not trailing:
+        return state, "decide"
+    decision = trailing[-1]
+    if decision["rung"] in ("R5", "halt"):
+        return state, "ending"
+    if decision["rung"] in ("R0", "R1"):
+        state.segment += 1
+        return state, "execute"
+    made = [v for v in versions if v["decision_index"] == decision["decision_index"]]
+    if not made:
+        return state, f"act:{decision['decision_index']}"
+    if not made[-1]["accepted"]:
+        return state, "decide"
+    version = made[-1]
+    if version["cause"] == "R4":
+        state.carried = {b["node"]: (carried[b["reuse_of"]][0], b["reuse_of"]) for b in version["reuse"]
+                         if b["reuse_of"] in carried}
+    else:
+        kept = {node.id for node in state.plan.nodes}
+        state.carried = {node_id: item for node_id, item in carried.items() if node_id in kept}
+    state.segment += 1
+    return state, "execute"
+
+
+def caller_suppress(caller: Any, state: Any, prior: Mapping[str, Any]) -> None:
+    """A resumed decision whose repair call is already journaled is served from records without a second record."""
+    caller.suppress |= {record["decision_index"] for record in prior["records"] if record["event"] == "repair_call"}
 
 
 __all__ = [

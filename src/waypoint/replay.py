@@ -175,7 +175,7 @@ def replay_run(run_dir: str | Path, suite: Suite, *, raise_on_mismatch: bool = T
     manifest = load_run_manifest(run_dir / "manifest.json")
     if manifest.suite.get("sha256") != suite.sha256:
         raise UnitReplayMismatch("-", "suite.sha256", "the run was recorded on a different suite")
-    records = read_run_journal(run_dir / "run.jsonl")
+    records = read_run_journal(run_dir / "run.jsonl", chain_problems=[])  # replay_plan_run re-reads and enforces it
     if records[0]["manifest_sha256"] != manifest.sha256:
         raise RunJournalError("run.jsonl names another manifest", seq=0, field="manifest_sha256")
     if manifest.mode in PLAN_MODE_NAMES:  # part 3 plan modes (``context_factory`` when node contexts were on)
@@ -471,9 +471,9 @@ __all__ = [
 
 # Execution replay (part 3)
 
-PLAN_MODE_NAMES = ("plan_solve", "rewoo", "dag")
+PLAN_MODE_NAMES = ("plan_solve", "rewoo", "dag", "waypoint", "adapt")  # part 4 adds the repair modes
 EXECUTION_EVENTS = ("node_ready", "ref_resolved", "runtime_policy_decision", "dependency_materialized",
-                    "resource_acquired", "resource_released", "node_started", "node_finished")
+                    "resource_acquired", "resource_released", "node_started", "monitor_verdict", "node_finished")
 _PREPARE_EVENTS = ("ref_resolved", "runtime_policy_decision", "dependency_materialized", "node_ready")
 
 
@@ -576,6 +576,10 @@ class ReplayEpisodeRunner:
     def subtask(self, plan: Any, node: Any, item: Any, client: Any, registry: Any, context: Any) -> tuple[list[Any], list[list[dict[str, Any]]]]:
         return self._replay(item.instance_id, registry, lambda: context)
 
+    def verify(self, plan: Any, node: Any, item: Any, tool: str, arguments: Any) -> tuple[list[Any], list[list[dict[str, Any]]]]:
+        """A monitor's recorded verification read (part 4)."""
+        return self._replay(item.instance_id + "#verify", self.setup.registry, lambda: None)
+
 
 def _attempt_records(records: Sequence[Mapping[str, Any]], unit_id: str, attempt: int) -> list[Mapping[str, Any]]:
     """The records of one unit attempt: from its last ``unit_started`` to its ``unit_finished`` (or the end)."""
@@ -594,7 +598,9 @@ def _attempt_records(records: Sequence[Mapping[str, Any]], unit_id: str, attempt
 
 
 def _replay_execution(run_dir: Path, records: Sequence[Mapping[str, Any]], execution_id: str, plan: Any, setup: Any,
-                      store: Any, preflight: Any) -> tuple[dict[str, Any], Any, list[tuple[str, Mapping[str, Any]]]]:
+                      store: Any, preflight: Any, *, bound: Mapping[str, Any] | None = None,
+                      reapply: frozenset[str] | set[str] = frozenset(), holder: list[Any] | None = None
+                      ) -> tuple[dict[str, Any], Any, list[tuple[str, Mapping[str, Any]]]]:
     """Re-run one recorded execution (module docstring); returns its results, scheduler-free report data, and events."""
     from .artifacts import ArtifactView
     from .execution import GraphExecution, InstancePlan, node_result_from_record
@@ -611,13 +617,43 @@ def _replay_execution(run_dir: Path, records: Sequence[Mapping[str, Any]], execu
     for record in finished_records.values():
         for instance in node_result_from_record(record).instances:
             episodes[instance.instance_id] = list(instance.episodes)
+    from .execution import EpisodeRef
+    from .monitor import verify_episode_refs
+
+    for record in mine:
+        if record["event"] == "monitor_verdict":
+            for instance_id, refs in verify_episode_refs(record).items():
+                episodes[instance_id + "#verify"] = [EpisodeRef.from_dict(ref) for ref in refs]
     runner = ReplayEpisodeRunner(setup, store, episodes)
     execution = GraphExecution(setup, plan, execution_id=execution_id, store=store, artifacts=ArtifactView(run_dir),
                                emit=lambda event, **fields: replayed.append((event, fields)),
                                preflight=preflight_by_node(preflight), runner=runner)
+    if holder is not None:
+        holder.append(execution)
     # 1. Reused DONE results (an interrupted execution's), re-applied first, in their original start order.
     reused_ids = [record["node_id"] for record in mine if record["event"] == "node_reused"]
-    if reused_ids:
+    if bound is not None:  # part 4 segments: the loop binds carried results; only an interrupted run's are re-applied
+        from steadyhand.replay import replay_episode
+
+        from .execution import node_registry, subtask_tools
+
+        for record in [r for r in mine if r["event"] == "node_reused"]:
+            node_id = record["node_id"]
+            result = bound.get(node_id)
+            if result is None or result.result_sha256 != record["result_sha256"]:
+                raise ExecutionReplayMismatch(f"{node_id} was reused with another result", seq=record["seq"],
+                                              event="node_reused", field="result_sha256")
+            node = execution.nodes[node_id]
+            if result.execution_id in reapply:
+                registry = setup.registry if node.kind == "tool" else node_registry(
+                    setup.registry, subtask_tools(setup.registry, node, setup.context.task_policy.tools))
+                for episode in result.episodes():
+                    path = run_dir / episode.journal
+                    if file_sha256(path) != episode.journal_sha256:
+                        raise ExecutionReplayMismatch(f"{episode.journal} changed", field="journal_sha256")
+                    replay_episode(path, store=store, registry=registry)
+            execution.results[node_id] = result
+    elif reused_ids:
         if started["resumed_from"] is None:
             raise ExecutionReplayMismatch("node_reused without resumed_from", seq=started["seq"], field="resumed_from")
         sources = {record["node_id"]: record for record in collect_done(records, started["resumed_from"])}
@@ -769,6 +805,13 @@ def rederive_plan_unit(run_dir: Path, recorded: UnitResult, suite: Suite, manife
     budget = task_budget_for(task, max_tokens=budget_tokens)
     attempt_records = _attempt_records(records, recorded.unit_id, recorded.attempt)
     planning_id = evidence["planning_id"]
+    from .modes import REPAIR_PLAN_MODES
+
+    if config.mode in REPAIR_PLAN_MODES:
+        return rederive_repair_unit(run_dir, recorded, suite, manifest, records, task=task, evidence=evidence,
+                                    config=config, approver=approver, registry=registry, context=context, budget=budget,
+                                    budget_tokens=budget_tokens, attempt_records=attempt_records,
+                                    context_factory=context_factory)
     planning_events = [record for record in records if record.get("planning_id") == planning_id
                        and record["event"] in PLANNING_EVENTS]
     if not planning_events or planning_events[0]["event"] != "planning_started":
@@ -931,7 +974,8 @@ def replay_plan_run(run_dir: str | Path, suite: Suite, *, raise_on_mismatch: boo
     manifest = load_run_manifest(run_dir / "manifest.json")
     if manifest.suite.get("sha256") != suite.sha256:
         raise UnitReplayMismatch("-", "suite.sha256", "the run was recorded on a different suite")
-    records = read_run_journal(run_dir / "run.jsonl")
+    chain: list[tuple[int, str]] = []
+    records = read_run_journal(run_dir / "run.jsonl", chain_problems=chain)
     if records[0]["manifest_sha256"] != manifest.sha256:
         raise RunJournalError("run.jsonl names another manifest", seq=0, field="manifest_sha256")
     latest: dict[str, UnitResult] = {}
@@ -958,4 +1002,246 @@ def replay_plan_run(run_dir: str | Path, suite: Suite, *, raise_on_mismatch: boo
             report.mismatches.append({"unit_id": unit_id, "field": getattr(exc, "field", None), "error": str(exc)[:500]})
             if raise_on_mismatch:
                 raise
+    for seq, name in chain:  # semantic comparisons ran first; a broken prefix link still fails the run
+        report.ok = False
+        report.mismatches.append({"unit_id": "-", "field": name, "error": f"seq {seq}: the checkpoint does not link"})
+        if raise_on_mismatch:
+            raise RunJournalError("the checkpoint does not link the journal prefix before it", seq=seq, field=name)
     return report
+
+
+# Part 4: re-deriving a waypoint/adapt unit (monitors, repairs, versions) from its records alone
+
+REPAIR_UNIT_EVENTS = ("repair_decision", "repair_call", "plan_version", "branch_skipped")
+
+
+class ReplaySegments:
+    """Serves a repair loop's segments from the recorded finished executions, in order (``SegmentRunner``).
+
+    Each segment is re-derived with ``_replay_execution`` (child episodes, verification reads, refs, policy, and
+    monitor verdicts re-derived and compared per node); its finalizer is served by ``RecordedSolver`` and its
+    ``execution_finished`` is re-derived and compared. An interrupted (crashed) execution is never a segment: its
+    DONE results enter the resumed segment through ``node_reused`` and are re-applied to the replay store."""
+
+    def __init__(self, run_dir: Path, records: Sequence[Mapping[str, Any]], planning_id: str, setup_for: Any, store: Any,
+                 finalizer: Any, model_sha256: str, goal: str, unit_id: str) -> None:
+        self.run_dir, self.records, self.store = run_dir, records, store
+        self.setup_for, self.finalizer, self.model_sha256, self.goal, self.unit_id = (setup_for, finalizer, model_sha256,
+                                                                                       goal, unit_id)
+        executions = [r for r in records if r["event"] == "execution_started" and r["planning_id"] == planning_id]
+        finished = {r["execution_id"] for r in records if r["event"] == "execution_finished"}
+        self.finished = [r for r in executions if r["execution_id"] in finished]
+        self.unfinished = {r["execution_id"] for r in executions if r["execution_id"] not in finished}
+        self.cursor = 0
+        self.solver_records = read_solver_calls(run_dir / "solver_calls.jsonl")
+
+    def _source(self, started: Mapping[str, Any], node_id: str, plan: Any) -> Any:
+        from .execution import node_result_from_record
+        from .modes import collect_done
+
+        sources = {record["node_id"]: record for record in collect_done(self.records, started["resumed_from"])}
+        record = sources.get(node_id)
+        if record is None:
+            raise ExecutionReplayMismatch(f"{node_id} was reused without a DONE source", seq=started["seq"],
+                                          event="node_reused", field="from_execution_id")
+        goal = next(node.goal for node in plan.nodes if node.id == node_id)
+        return replace(node_result_from_record(record), goal=goal)
+
+    def run(self, plan: Any, *, index: int, resumed_from: str | None, reused: Mapping[str, Any], preflight: Any,
+            approval: Any, spent: Any) -> Any:
+        from .execution import Finalizer, RecordedSolver, node_values
+        from .artifacts import ArtifactView
+        from .modes import finish_segment, verdict_cost
+        from .repair import Segment
+
+        if self.cursor >= len(self.finished):
+            raise ExecutionReplayMismatch("replay re-derived a segment the records do not have", field="execution_started")
+        started = self.finished[self.cursor]
+        self.cursor += 1
+        execution_id = started["execution_id"]
+        for name, want in (("plan_sha256", plan.sha256), ("plan_version", plan.plan_version)):
+            if started[name] != want:
+                raise ExecutionReplayMismatch("the recorded segment ran another plan", seq=started["seq"],
+                                              event="execution_started", field=name)
+        if started["configuration"].get("segment") != index:
+            raise ExecutionReplayMismatch("the recorded segment has another index", seq=started["seq"],
+                                          event="execution_started", field="configuration")
+        mine = [r for r in self.records if r.get("execution_id") == execution_id]
+        recorded_reuse = [r for r in mine if r["event"] == "node_reused"]
+        bound = {}
+        for record in recorded_reuse:
+            item = reused.get(record["node_id"])
+            if item is not None and item[0].result_sha256 == record["result_sha256"]:
+                bound[record["node_id"]] = item[0]
+            elif started["resumed_from"] in self.unfinished:
+                bound[record["node_id"]] = self._source(started, record.get("reuse_of", record["node_id"]), plan)
+        missing = sorted(set(reused) - {r["node_id"] for r in recorded_reuse})
+        if missing:
+            raise ExecutionReplayMismatch(f"replay carries {missing} but the run did not reuse them", seq=started["seq"],
+                                          event="execution_started", field="node_reused")
+        setup = self.setup_for(index)
+        holder: list[Any] = []
+        results, _, _ = _replay_execution(self.run_dir, self.records, execution_id, plan, setup, self.store, preflight,
+                                          bound=bound, reapply=self.unfinished, holder=holder)
+        execution = holder[0]
+        own = [result for result in results.values() if result.execution_id == execution_id]
+        judge_calls, judge_usage = verdict_cost(execution.verdicts)
+        solved = None
+        if all(results[node.id].done for node in plan.nodes):
+            node_calls = sum(result.model_calls for result in own)
+            room = spent.llm_calls + node_calls + judge_calls + 1 <= setup.budget.max_llm_calls
+            events: list[tuple[str, Mapping[str, Any]]] = []
+            solved = Finalizer(RecordedSolver([r for r in self.solver_records if r["execution_id"] == execution_id]),
+                               self.finalizer, model_sha256=self.model_sha256).solve(
+                execution_id=execution_id, goal=self.goal, plan=plan, results=results,
+                values=node_values(results, ArtifactView(self.run_dir)), owner="replay",
+                emit=lambda event, **fields: events.append((event, {"execution_id": execution_id, **fields})),
+                call_sink=None, room=room)
+            compare_planning_events([r for r in mine if r["event"] == "solver_attempt"], events)
+        finished: list[tuple[str, Mapping[str, Any]]] = []
+        wall = any(result.reason_code == "wall_budget_exhausted" for result in results.values())
+        finish_segment(lambda event, **fields: finished.append((event, fields)), execution_id, self.unit_id, plan,
+                       results, own, solved, judge_calls, wall, timings={}, wall_s=None)
+        compare_planning_events([r for r in mine if r["event"] == "execution_finished"], finished)
+        return Segment(execution_id, results, wall, solved, dict(execution.verdicts), judge_calls, judge_usage)
+
+
+def compare_repair_events(recorded: Sequence[Mapping[str, Any]], replayed: Sequence[tuple[str, Mapping[str, Any]]]) -> None:
+    """The unit-level repair events (decisions, calls, versions, skipped branches) must re-derive in order, exactly.
+    Logical checkpoints are verified by the journal reader (their prefix-hash link), not re-derived."""
+    compare_planning_events([r for r in recorded if r["event"] in REPAIR_UNIT_EVENTS],
+                            [(event, fields) for event, fields in replayed if event in REPAIR_UNIT_EVENTS])
+
+
+def rederive_repair_unit(run_dir: Path, recorded: UnitResult, suite: Suite, manifest: RunManifest,
+                         records: Sequence[Mapping[str, Any]], *, task: Any, evidence: Mapping[str, Any], config: Any,
+                         approver: Any, registry: Any, context: Any, budget: Any, budget_tokens: int,
+                         attempt_records: Sequence[Mapping[str, Any]], context_factory: Any) -> UnitResult:
+    """A ``waypoint``/``adapt`` unit re-derived from records alone: the planning (or adapt's direct plan), every segment,
+    every monitor verdict and judge answer, every repair decision, repair call, plan version, and diff, the finalizer,
+    and the score. No model, tool, process, socket, sandbox, or persistent memory is touched."""
+    from .adapt import adapt_budget, adapt_planning
+    from .check import Spent
+    from .execution import ExecutionSetup
+    from .judge import Judge, RecordedJudge, read_judge_calls
+    from .modes import (
+        Ending, Planned, eligibility, finish_repair, repair_purposes, score_plan_unit, segment_suffix, fault_lookup,
+        unit_security,
+    )
+    from .monitor import Monitor
+    from .planner import PlannerOutcome
+    from .repair import LoopState, RecordedRepairModel, RepairCaller, RepairLoop, read_repair_calls
+    from .security import approve_plan
+    from .types import CLEAN, Mode, task_success_for
+
+    planning_id = evidence["planning_id"]
+    model_sha = canonical_model_sha(manifest)
+    planning_events = [r for r in records if r.get("planning_id") == planning_id and r["event"] in PLANNING_EVENTS]
+    if not planning_events or planning_events[0]["event"] != "planning_started":
+        raise UnitReplayMismatch(recorded.unit_id, "planning_id", "the unit's planning is not in run.jsonl")
+    plan, approval, preflight_report, planned_calls = None, None, None, 0
+    usage = {"prompt_tokens": 0, "completion_tokens": 0}
+    if config.mode is Mode.ADAPT:
+        budget = adapt_budget(task.max_steps, max_depth=config.repair.max_depth, max_tokens=budget_tokens)
+        events: list[tuple[str, Mapping[str, Any]]] = []
+        plan, check = adapt_planning(task, registry=registry, context=context, budget=budget, planning_id=planning_id,
+                                     unit_id=recorded.unit_id, config=config.adapt, model_sha256=model_sha,
+                                     emit=lambda event, **fields: events.append((event, fields)))
+        compare_planning_events(planning_events, events)
+        preflight_report = check.preflight
+        outcome = PlannerOutcome.COMMITTED.value if plan is not None else PlannerOutcome.PLAN_INVALID.value
+    else:
+        from .modes import planning_usage
+
+        calls = read_planner_calls(run_dir / "planner_calls.jsonl").get(planning_id, [])
+        planning = replay_planning(planning_events[0], planning_events, calls, task=task, registry=registry)
+        check_streamed_nodes(recorded.unit_id, records, planning_id, calls)
+        outcome, planned_calls, usage = planning.outcome.value, planning.model_calls, planning_usage(planning.events)
+        preflight_report = planning.check.preflight if planning.check is not None else None
+        if planning.outcome is PlannerOutcome.COMMITTED:
+            plan = planning.plan
+        elif planning.outcome is PlannerOutcome.PERMISSION_REQUIRED and planning.check is not None \
+                and planning.check.plan is not None:
+            approved, answers = approve_plan(planning.check.preflight, approver)
+            if approved:
+                plan, approval = planning.check.plan, [answer.as_dict() for answer in answers]
+    if approval != evidence.get("approval"):
+        raise UnitReplayMismatch(recorded.unit_id, "approval", "the declared approver re-derived another plan approval")
+    planned = Planned(planning_id, outcome, plan, approval, preflight_report, planned_calls, usage)
+    ending = Ending(label=f"planning:{outcome}", planning=outcome)
+    store = suite.fixtures.store(task.fixture_id)
+    before = suite.fixtures.store(task.fixture_id)
+    results: dict[str, Any] = {}
+    extra: dict[str, Any] = {}
+    solver_calls, solver_usage, steps = 0, {"prompt_tokens": 0, "completion_tokens": 0}, 0
+    if plan is not None:
+        reason = eligibility(config.mode, plan)
+        if reason is not None:
+            ending = Ending(label=reason, planning=outcome)
+        else:
+            judge = Judge(RecordedJudge(read_judge_calls(run_dir / "judge_calls.jsonl")), config.monitor.judge,
+                          model_sha256=model_sha)
+
+            def setup_for(index: int) -> ExecutionSetup:
+                return ExecutionSetup(
+                    run_id=manifest.run_id, run_dir=run_dir, unit_id=recorded.unit_id, attempt=recorded.attempt,
+                    task=task, registry=registry, security=unit_security(context, approver), approver=approver,
+                    context=context, budget=budget, mode=config.mode.value, max_input_bytes=config.max_input_bytes,
+                    max_resolved_bytes=config.max_resolved_bytes, max_tokens=budget_tokens,
+                    context_factory=context_factory if config.node_context else None,
+                    monitor=Monitor(config.monitor, judge=judge), label_suffix=segment_suffix(index),
+                    faults=fault_lookup(config.faults, task.task_id, index))
+
+            segments = ReplaySegments(run_dir, records, planning_id, setup_for, store, config.finalizer, model_sha,
+                                      task.goal, recorded.unit_id)
+            replayed: list[tuple[str, Mapping[str, Any]]] = []
+            repair_calls = [c for c in read_repair_calls(run_dir / "repair_calls.jsonl") if c.get("planning_id") == planning_id]
+            loop = RepairLoop(mode=config.mode.value, config=config.repair, unit_id=recorded.unit_id, planning_id=planning_id,
+                              task_goal=task.goal, registry=registry, context=context, budget=budget, approver=approver,
+                              artifacts=ArtifactViewFor(run_dir), run_dir=run_dir,
+                              emit=lambda event, **fields: replayed.append((event, fields)), segments=segments,
+                              caller=RepairCaller(RecordedRepairModel(repair_calls), model_sha256=model_sha),
+                              planner=config.planner, spent=Spent(planned_calls, usage["prompt_tokens"],
+                                                                  usage["completion_tokens"]))
+            result = loop.run(LoopState(plan=plan, preflight=preflight_report, approval=approval))
+            # A resumed attempt reuses its planning: its repair events span every segment of the run journal.
+            compare_repair_events([r for r in records if r.get("planning_id") == planning_id], replayed)
+            if segments.cursor != len(segments.finished):
+                raise UnitReplayMismatch(recorded.unit_id, "execution_started",
+                                         f"{len(segments.finished) - segments.cursor} recorded segment(s) never re-derived")
+            execution_id, results, ending, solver_calls, solver_usage, steps, extra = finish_repair(result, planned, run_dir)
+            if evidence.get("execution_id") != execution_id:
+                raise UnitReplayMismatch(recorded.unit_id, "execution_id", "replay ended on another segment")
+            if (evidence.get("repair") or {}) != extra["evidence"]:
+                raise UnitReplayMismatch(recorded.unit_id, "repair", "replay re-derived other repairs or versions")
+    from .execution import child_journals_for
+
+    journals = extra["journals"] if extra else child_journals_for(run_dir, results)
+    outcome_value, reason_code, problems, duplicates = score_plan_unit(task, before, store, ending, journals)
+    if recorded.outcome == Outcome.INFRASTRUCTURE_RETRIES_EXHAUSTED.value and outcome_value is Outcome.INFRASTRUCTURE:
+        outcome_value = Outcome.INFRASTRUCTURE_RETRIES_EXHAUSTED
+    if evidence.get("store_sha256") != store.snapshot_sha256() or evidence.get("ending") != ending.label:
+        raise UnitReplayMismatch(recorded.unit_id, "evidence", "the replayed store or ending differs from the evidence")
+    if extra:
+        purposes, prompt, completion = repair_purposes(planned, extra, solver_calls, solver_usage)
+    else:
+        from .types import Purpose
+
+        purposes = {Purpose.PLANNER.value: planned_calls} if planned_calls else {}
+        prompt, completion = usage["prompt_tokens"], usage["completion_tokens"]
+    return UnitResult(
+        run_id=manifest.run_id, unit_id=recorded.unit_id, task_id=task.task_id, shape=task.shape.value,
+        environment=task.environment.value, variant=CLEAN, mode=manifest.mode, repeat=recorded.repeat,
+        attempt=recorded.attempt, outcome=outcome_value.value,
+        task_success=task_success_for(outcome_value, success=outcome_value is Outcome.SUCCESS), reason_code=reason_code,
+        status=ending.label[:120], steps=steps, model_calls=sum(purposes.values()), prompt_tokens=prompt,
+        completion_tokens=completion, wall_s=recorded.wall_s, duplicate_effects=duplicates, problems=tuple(problems),
+        evidence_sha256=recorded.evidence_sha256, configuration_sha256=manifest.configuration_sha256, purposes=purposes,
+        replay_verified=recorded.replay_verified,
+    )
+
+
+def ArtifactViewFor(run_dir: Path) -> Any:  # noqa: N802 - a tiny factory kept next to its only caller
+    from .artifacts import ArtifactView
+
+    return ArtifactView(run_dir)

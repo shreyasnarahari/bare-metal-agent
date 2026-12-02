@@ -16,7 +16,12 @@ node-scoped contexts (``waypoint.context``), the effect-aware ready-set
 scheduler (``waypoint.scheduler``), tool-only and subtask node execution with
 the citing finalizer (``waypoint.execution``), the explicit ``plan_solve``,
 ``rewoo``, and ``dag`` drivers (``waypoint.modes``), and side-effect-free
-execution replay. Later parts add monitors, repair, and adaptive decomposition.
+execution replay. Part 4 adds node monitors and the strict local judge
+(``waypoint.monitor``, ``waypoint.judge``), the R0-R5 repair ladder and its
+segment loop (``waypoint.repair``), immutable plan versions and structural
+diffs (``waypoint.versions``), closed AND/OR decomposition (``waypoint.decompose``),
+and the full ``waypoint`` and direct-first ``adapt`` modes (``waypoint.adapt``).
+Part 5 adds public benchmarks and live evaluation.
 
 Importing this package has no side effects: it starts no thread, pool, server,
 or sandbox, and reads no file. Submodules are imported explicitly.

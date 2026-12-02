@@ -18,14 +18,17 @@ STEADYHAND_NOTEBOOK = ROOT / "notebooks" / "02_steadyhand.ipynb"
 SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "hardware")
 SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup")
 LIVE_CELLS = ("waypoint-capacity-probe", "waypoint-tokenizer-probe", "waypoint-planner-probe", "waypoint-dag-smoke",
-              "waypoint-autotune", "waypoint-react-baseline", "waypoint-baseline-report", "waypoint-scheduler-report")
+              "waypoint-repair-smoke", "waypoint-adapt-depth", "waypoint-autotune", "waypoint-react-baseline",
+              "waypoint-baseline-report", "waypoint-scheduler-report")
 PART1_MODULES = {"waypoint.tasks", "waypoint.eval.react", "waypoint.eval.tuning", "waypoint.eval.report", "waypoint.replay",
                  "waypoint.runtime", "waypoint.manifest", "waypoint.journal", "waypoint.types"}
 PART2_MODULES = {"waypoint.planir", "waypoint.plan_schema", "waypoint.planner", "waypoint.check", "waypoint.types_check",
                  "waypoint.preflight", "waypoint.tool_contracts"}
 PART3_MODULES = {"waypoint.artifacts", "waypoint.refs", "waypoint.security", "waypoint.streaming", "waypoint.context",
                  "waypoint.scheduler", "waypoint.execution", "waypoint.modes"}
-ALLOWED_MODULES = PART1_MODULES | PART2_MODULES | PART3_MODULES  # no later-part (monitor, repair, benchmark) API
+PART4_MODULES = {"waypoint.monitor", "waypoint.judge", "waypoint.repair", "waypoint.versions", "waypoint.decompose",
+                 "waypoint.adapt"}
+ALLOWED_MODULES = PART1_MODULES | PART2_MODULES | PART3_MODULES | PART4_MODULES  # no later-part (benchmark) API
 FAKE_HF, FAKE_LOCAL = "hf-fake-token-0123456789", "local-fake-key-0123456789"
 SYNTHETIC_PLAN = json.loads((ROOT / "tests" / "fixtures" / "waypoint" / "plans" / "valid_linear_read.json").read_text())["plan"]
 
@@ -61,11 +64,14 @@ def test_the_cells_are_valid_unique_ordered_and_have_no_outputs():
         "waypoint-baseline-gate",
         "waypoint-plan-gate",
         "waypoint-execution-gate",
+        "waypoint-repair-gate",
         "waypoint-live-notes",
         "waypoint-capacity-probe",
         "waypoint-tokenizer-probe",
         "waypoint-planner-probe",
         "waypoint-dag-smoke",
+        "waypoint-repair-smoke",
+        "waypoint-adapt-depth",
         "waypoint-autotune",
         "waypoint-react-baseline",
         "waypoint-baseline-report",
@@ -96,14 +102,15 @@ def test_the_introduction_and_plan_describe_scope_evidence_and_delivery():
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
     ))
     assert "Waypoint/Handoff.md" in intro and "tests/test_notebook_05.py" in intro
-    assert "parts 1 to 3 implemented and CPU-verified" in intro and "parts 4 and 5 pending" in intro and "src/waypoint/" in intro
-    assert "two_stage_thinking" in intro and "all four CPU gates" in intro
+    assert "parts 1 to 4 implemented and CPU-verified" in intro and "part 5 pending" in intro and "src/waypoint/" in intro
+    assert "two_stage_thinking" in intro and "all five CPU gates" in intro
+    assert "R0–R5" in intro and "`waypoint`" in intro and "`adapt`" in intro and "judge last" in intro
     assert all(mode in intro for mode in ("`plan_solve`", "`rewoo`", "`dag`")) and "never runs a provisional node" in intro
     assert "No live GPU run" in intro and "byte for byte" in intro and "waypoint-capacity-probe" in intro
 
     plan = notebook_source("waypoint-plan")
     assert all(f"{part}." in plan for part in range(1, 6))
-    assert plan.count("**Implemented (CPU-verified); live T4/L4 review pending.**") == 3
+    assert plan.count("**Implemented (CPU-verified); live T4/L4 review pending.**") == 4
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -203,7 +210,7 @@ def gated(tmp_path_factory):
                  "shutil": shutil, "time": time}
     try:
         for cell_id in ("waypoint-settings", "waypoint-cpu-gate", "waypoint-baseline-gate", "waypoint-plan-gate",
-                        "waypoint-execution-gate"):
+                        "waypoint-execution-gate", "waypoint-repair-gate"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -218,7 +225,7 @@ def gated(tmp_path_factory):
 def test_the_cpu_gate_executes_existing_components_and_the_shaped_suite(gated):
     status = gated["WAYPOINT_STATUS"]
     assert status["passed"] is True and status["implementation_present"] is True
-    assert status["implementation_status"] == "parts_1_to_3_implemented_parts_4_5_pending"
+    assert status["implementation_status"] == "parts_1_to_4_implemented_part_5_pending"
     assert status["existing_suite"]["tasks"] == 60 and status["golden_replays"] == 3
     assert status["scripted_baseline"] == {"tasks_run": 2, "replayed": 2, "evidence": "cpu_scripted_control_only"}
     assert status["existing_tool_grammar"]["tool"] == "get_order"
@@ -282,6 +289,25 @@ def test_the_execution_gate_runs_every_mode_streams_resumes_and_replays_without_
     assert gate["evidence"] == "cpu_synthetic_plans_not_model_evidence" and gate["live_results"] == "not_run"
     saved = json.loads((gated["_tmp"] / "records" / "t4" / "waypoint" / "execution-gate.json").read_text(encoding="utf-8"))
     assert saved == gate
+
+
+def test_the_repair_gate_runs_every_rung_traps_adapt_crash_resume_and_replays_without_live_calls(gated):
+    gate = gated["WAYPOINT_REPAIR_GATE"]
+    assert gate["passed"] is True and all(gate["checks"].values()), gate["checks"]
+    assert set(gate["checks"]) >= {"labeled_monitor_outcomes", "judge_only_exact_pass", "r0_retries_a_transient_read",
+                                   "unsafe_retries_escalate", "r1_reruns_a_subtask", "r2_and_or",
+                                   "r3_patches_the_failed_subgraph", "r4_reuses_done_work_explicitly",
+                                   "r5_escalates_without_fake_success", "trap_pairs_from_records",
+                                   "adapt_direct_first_and_depth_ceiling", "crash_resume_commits_one_version",
+                                   "done_nodes_never_rerun", "every_run_replays_without_live_calls"}
+    assert gate["outcomes"]["trap_dag"] == {"wp_trap_wrong_owner_01": "failure", "wp_trap_resolved_ticket_01": "failure"}
+    assert set(gate["outcomes"]["trap_waypoint"].values()) == {"success"}  # measured from records, not assumed
+    assert gate["trap_pairs"]["violations"] == {"baseline": 1, "waypoint": 0}
+    assert [point["max_depth"] for point in gate["depth_curve"]["points"]] == [1, 2]
+    assert all(item["ok"] for item in gate["replay"].values())
+    assert gate["evidence"] == "cpu_synthetic_fixtures_scripted_judge_not_model_evidence" and gate["live_results"] == "not_run"
+    saved = json.loads((gated["_tmp"] / "records" / "t4" / "waypoint" / "repair-gate.json").read_text(encoding="utf-8"))
+    assert saved["passed"] is True and saved["checks"] == gate["checks"]
 
 
 def test_the_live_notes_name_the_part_1_cells_and_the_two_gpu_review():
@@ -560,6 +586,33 @@ def test_the_live_cells_run_end_to_end_on_cpu_fakes(live):
     FakeLlamaClient.calls = []
     run_cell("waypoint-dag-smoke", live)  # a rerun verifies and replays the finished runs; it never plans again
     assert FakeLlamaClient.calls == [] and all(block["replay_ok"] for block in live["WAYPOINT_DAG_SMOKE"].values())
+
+    FakeLlamaClient.calls = []
+    os.environ["WAYPOINT_ADAPT_TASKS"], os.environ["WAYPOINT_ADAPT_DEPTHS"] = "wp_lin_status_01", "1,2"
+    try:
+        run_cell("waypoint-repair-smoke", live)
+        repair = live["WAYPOINT_REPAIR_SMOKE"]
+        assert set(repair) == {"dag", "waypoint", "adapt", "paired"}
+        for mode in ("dag", "waypoint", "adapt"):
+            block = repair[mode]
+            assert block["replay_ok"] and block["mirror"]["durable"], mode
+            assert block["slot_leases"] == sum(block["model_calls"].values()), mode  # judge and repair calls leased too
+        assert repair["dag"]["outcomes"]["wp_lin_status_01"] == "success"
+        assert repair["waypoint"]["outcomes"]["wp_lin_status_01"] == "success"
+        assert repair["paired"]["pairs"] + len(repair["paired"]["unpaired"]) == 3 and repair["paired"]["control_plane"] is False
+        assert all(call["id_slot"] is not None for call in FakeLlamaClient.calls)
+        assert (records / "repair-smoke" / "t4-wide.json").exists()
+        run_cell("waypoint-adapt-depth", live)
+        curve = live["WAYPOINT_ADAPT_DEPTH"]["curve"]
+        assert curve["task_ids"] == ["wp_lin_status_01"] and [p["max_depth"] for p in curve["points"]] == [1, 2]
+        assert (records / "adapt-depth" / "t4-wide.json").exists()
+        FakeLlamaClient.calls = []
+        run_cell("waypoint-repair-smoke", live)  # a rerun verifies and replays the finished runs; nothing runs again
+        run_cell("waypoint-adapt-depth", live)
+        assert FakeLlamaClient.calls == []
+    finally:
+        os.environ.pop("WAYPOINT_ADAPT_TASKS", None)
+        os.environ.pop("WAYPOINT_ADAPT_DEPTHS", None)
 
     run_cell("waypoint-autotune", live)
     frozen = live["WAYPOINT_FROZEN"]

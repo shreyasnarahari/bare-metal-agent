@@ -34,7 +34,16 @@ the output schema hash and output artifact handle, trust and its sources,
 model calls, tool calls, and usage. A part 3 result is ``DONE`` by the declared
 execution-completion rule only (``completion_rule = execution_completion``);
 it never claims a Waypoint monitor or postcondition passed (``monitor_ref`` is
-null until part 4). Timings are volatile and kept out of ``result_sha256``.
+null). In the part 4 repair modes (``ExecutionSetup.monitor`` set), each DONE
+instance is checked on its worker while it still holds its locks
+(``waypoint.monitor``), the node verdict is journaled as ``monitor_verdict``
+before ``node_finished``, and the node is DONE only if it passed
+(``completion_rule = monitor_pass``, ``monitor_ref`` = the verdict hash); a
+failed verdict is ``postcondition_failed:<reason>`` and an unavailable one
+infrastructure. A repair segment's child episodes get their own run labels
+(``label_suffix``), so a retry is a new episode, and declared seeded faults
+(``faults``) enter each child's manifest. Timings are volatile and kept out of
+``result_sha256``.
 
 **Finalizer.** One structured, tool-free, slot-leased model call
 (``Purpose.SOLVER``) that sees only the DONE outputs (inline, or a handle when
@@ -96,6 +105,7 @@ TOOL_NODE_PROFILE = "waypoint-tool-node"
 TOOL_NODE_SYSTEM = ("Waypoint executor: this episode runs exactly one planned tool call with arguments resolved from "
                     "earlier plan steps. No model is called.")
 COMPLETION_RULE = "execution_completion"  # part 3: no postcondition, no monitor; weaker than a Waypoint pass
+MONITOR_RULE = "monitor_pass"  # part 4 (waypoint/adapt): the node's monitor verdict passed
 INFRASTRUCTURE_CODES = frozenset({"backend_error", "backend_timeout", "backend_connection_error", "invalid_backend_response",
                                   "internal_error", "cancelled"})
 PROMPT_TOKENS_PER_STEP = 8192
@@ -316,6 +326,10 @@ class ExecutionSetup:
     max_input_bytes: int = DEFAULT_MAX_INPUT_BYTES
     max_resolved_bytes: int = DEFAULT_MAX_RESOLVED_BYTES
     max_tokens: int = 512
+    # Part 4 (waypoint/adapt only; the defaults keep part 3 executions byte-identical):
+    monitor: Any = None  # waypoint.monitor.Monitor: node verdicts decide DONE
+    label_suffix: str = ""  # a repair segment's child episodes get their own run labels (a retry is a new episode)
+    faults: Callable[[str], Any] | None = None  # instance id -> a seeded Steadyhand FaultSchedule (trap faults)
 
     @property
     def journals(self) -> Path:
@@ -358,7 +372,8 @@ class EpisodeRunner:
         make = lambda: ToolCallClient(node.tool or "", instance.arguments, call_id_for(instance.instance_id))  # noqa: E731
         contract = contract_for(node.tool)
         path = self._claimed(make(), setup.registry, messages, security, label, recovery, None,
-                             refuse_incomplete=contract is not None and contract.irreversible)
+                             refuse_incomplete=contract is not None and contract.irreversible,
+                             faults=setup.faults(instance.instance_id) if setup.faults is not None else None)
         refs, journals = [self._ref(path)], [read_journal(path)]
         records = journals[0]
         if records[-1]["status"] == "escalated" and not setup.deny_all and any(
@@ -380,14 +395,28 @@ class EpisodeRunner:
         security = replace(setup.security, initial_taint=payload.trust.trust)
         path = self._claimed(client, registry, initial_messages(payload.charter or ""), security,
                              run_label_for(setup, plan, payload.instance.instance_id), strategy_for(setup.recovery), context,
-                             budgets=budgets)
+                             budgets=budgets,
+                             faults=setup.faults(payload.instance.instance_id) if setup.faults is not None else None)
+        return [self._ref(path)], [read_journal(path)]
+
+    def verify(self, plan: Plan, node: Node, item: WorkItem, tool: str,
+               arguments: Mapping[str, Any]) -> tuple[list[EpisodeRef], list[list[dict[str, Any]]]]:
+        """A monitor's read-only verification call: its own claimed child episode on the same execution route."""
+        setup, payload = self.setup, item.payload
+        security = replace(setup.security, initial_taint=payload.trust.trust)
+        call_id = call_id_for(item.instance_id) + "_verify"
+        messages = [{"role": "system", "content": TOOL_NODE_SYSTEM},
+                    {"role": "user", "content": f"Plan {plan.sha256[:12]} verify {item.instance_id} with {tool}"}]
+        label = run_label_for(setup, plan, item.instance_id) + "/verify"
+        path = self._claimed(ToolCallClient(tool, arguments, call_id), setup.registry, messages, security, label,
+                             strategy_for(setup.recovery), None)
         return [self._ref(path)], [read_journal(path)]
 
     # Live helpers
 
     def _claimed(self, client: Any, registry: SteadyhandRegistry, messages: list[dict[str, Any]], security: SecurityConfig,
                  label: str, recovery: Any, context: Any, *, refuse_incomplete: bool = False,
-                 budgets: Budgets | None = None) -> Path:
+                 budgets: Budgets | None = None, faults: Any = None) -> Path:
         from steadyhand.manifest import build_manifest
 
         setup = self.setup
@@ -397,7 +426,7 @@ class EpisodeRunner:
             client.settings(), registry, self.store, messages, budgets=budgets.as_dict(), guard_limit=DEFAULT_GUARD_LIMIT,
             run_label=label, recovery_policy=recovery.name, security=security,
             context_config=context.identity() if context is not None else None,
-            context_version=context.version if context is not None else None,
+            context_version=context.version if context is not None else None, fault_schedule=faults,
         )
         path = setup.journals / f"{manifest.episode_id}.jsonl"
         child = manifest_path_for(path)
@@ -408,6 +437,7 @@ class EpisodeRunner:
         result = run_claimed_episode(
             setup.journals, client, registry, self.store, messages, budgets=budgets, guard_limit=DEFAULT_GUARD_LIMIT,
             secrets=setup.secrets, run_label=label, recovery=recovery, sleep=setup.sleep, security=security, context=context,
+            faults=faults,
         )
         if result is None:  # completed earlier (a crash before its node result was recorded): re-apply, never re-run
             self._reapply(path, registry, context)
@@ -450,7 +480,7 @@ class UnknownEffect(RuntimeError):
 
 
 def run_label_for(setup: ExecutionSetup, plan: Plan, instance_id: str) -> str:
-    return f"waypoint/{setup.unit_id}/a{setup.attempt}/{plan.sha256[:16]}/{instance_id}"
+    return f"waypoint/{setup.unit_id}/a{setup.attempt}/{plan.sha256[:16]}/{instance_id}{setup.label_suffix}"
 
 
 def find_approved(directory: Path, parent_id: str, approval_id: str) -> Path | None:
@@ -489,6 +519,7 @@ class GraphExecution:
         self.runner = runner or EpisodeRunner(setup, store)
         self.planned_tool_calls = sum(len(result.instances) for result in self.results.values() if result.kind == "tool")
         self.lock = threading.Lock()
+        self.verdicts: dict[str, dict[str, Any]] = {}  # part 4: node id -> its monitor_verdict record
 
     def emit(self, event: str, **fields: Any) -> None:
         self._emit(event, execution_id=self.execution_id, **fields)
@@ -610,6 +641,10 @@ class GraphExecution:
             outcome = self._run_tool(node, item) if node.kind == "tool" else self._run_subtask(node, item)
         except UnknownEffect:
             outcome = InstanceOutcome(item.instance_id, NodeState.INFRASTRUCTURE, "unknown_effect")
+        monitor = self.setup.monitor
+        if monitor is not None and outcome.state is NodeState.DONE:
+            # The instance still holds its locks here, so a verification read sees exactly its effect.
+            outcome.evidence["verdict"] = monitor.check_instance(self, node, item, outcome.value, outcome.evidence)
         outcome.started, outcome.finished = started, time.monotonic()
         return outcome
 
@@ -720,10 +755,48 @@ class GraphExecution:
             outputs = ({name: [value[name] for value in values] for name in names} if resolution.fanout
                        else dict(values[0]))
         child_untrusted = any(record.child_untrusted for record in records)
-        result = self._result(node, state, reason, prepared, tuple(records), outputs, child_untrusted,
-                              {"seconds": round(max((o.finished for o in outcomes), default=0.0)
-                                                - min((o.started for o in outcomes), default=0.0), 6)})
+        timings = {"seconds": round(max((o.finished for o in outcomes), default=0.0)
+                                    - min((o.started for o in outcomes), default=0.0), 6)}
+        if self.setup.monitor is not None and state is NodeState.DONE:
+            state, reason, outputs, rule, monitor_ref = self._monitored(node, outcomes, outputs)
+            result = self._result(node, state, reason, prepared, tuple(records), outputs, child_untrusted, timings,
+                                  rule=rule, monitor_ref=monitor_ref)
+        else:
+            result = self._result(node, state, reason, prepared, tuple(records), outputs, child_untrusted, timings)
         return self._record(result)
+
+    def _monitored(self, node: Node, outcomes: Sequence[InstanceOutcome], outputs: Mapping[str, Any] | None
+                   ) -> tuple[NodeState, str | None, Mapping[str, Any] | None, str | None, str]:
+        """Combine instance verdicts into the node verdict (journaled before ``node_finished``).
+
+        The output artifact is stored even when the verdict fails, so a repair can cite the observation; only a
+        passing node names it in its result."""
+        from .monitor import combine_verdict
+
+        handle = self._store_output(outputs) if outputs is not None else None
+        instances = [outcome.evidence.get("verdict") for outcome in outcomes]
+        usage: dict[str, int] = {}
+        for item in instances:
+            for key, value in (item or {}).get("usage", {}).items():
+                if key != "elapsed_ms":
+                    usage[key] = usage.get(key, 0) + int(value)
+        verdict = combine_verdict(self.execution_id, node, self.setup.attempt, [item for item in instances if item],
+                                  value_sha256(outputs) if outputs is not None else None,
+                                  handle.as_dict() if handle is not None else None, usage=usage)
+        self.emit("monitor_verdict", **verdict.record())
+        self.verdicts[node.id] = {"execution_id": self.execution_id, **verdict.record()}
+        if verdict.outcome == "pass":
+            return NodeState.DONE, None, outputs, MONITOR_RULE, verdict.sha256
+        if verdict.outcome == "unavailable":
+            return NodeState.INFRASTRUCTURE, f"monitor_unavailable:{verdict.reason_code}", None, None, verdict.sha256
+        return NodeState.FAILED, f"postcondition_failed:{verdict.reason_code}", None, None, verdict.sha256
+
+    def _store_output(self, outputs: Mapping[str, Any]) -> ArtifactHandle:
+        if isinstance(self.artifacts, ArtifactStore):
+            return self.artifacts.put(outputs, kind="node_output")
+        handle = self.artifacts.handle_for(outputs, kind="node_output")  # replay: it must already be stored
+        self.artifacts.verify(handle)
+        return handle
 
     def end(self, node_id: str, state: NodeState, reason: str, prepared: Prepared | None) -> None:
         """A node that ends without running an instance (skipped, refused, did not fit, or an empty fan-out)."""
@@ -732,11 +805,21 @@ class GraphExecution:
         if state is NodeState.DONE:  # an empty fan-out: every output is an empty array
             names = [TOOL_OUTPUT] if node.kind == "tool" else [output.name for output in node.outputs]
             outputs = {name: [] for name in names}
-        self._record(self._result(node, state, reason, prepared, (), outputs, False, {}))
+        monitor_ref = None
+        if self.setup.monitor is not None and state is NodeState.DONE:
+            from .monitor import combine_verdict
+
+            handle = self._store_output(outputs)
+            verdict = combine_verdict(self.execution_id, node, self.setup.attempt, [], value_sha256(outputs),
+                                      handle.as_dict())
+            self.emit("monitor_verdict", **verdict.record())
+            self.verdicts[node.id] = {"execution_id": self.execution_id, **verdict.record()}
+            monitor_ref = verdict.sha256
+        self._record(self._result(node, state, reason, prepared, (), outputs, False, {}, monitor_ref=monitor_ref))
 
     def _result(self, node: Node, state: NodeState, reason: str | None, prepared: Prepared | None,
                 records: tuple[InstanceRecord, ...], outputs: Mapping[str, Any] | None, child_untrusted: bool,
-                timings: Mapping[str, Any]) -> NodeResult:
+                timings: Mapping[str, Any], *, rule: str | None = None, monitor_ref: str | None = None) -> NodeResult:
         details = prepared.details if prepared is not None else {}
         resolution: Resolution | None = details.get("resolution")
         trust_in: NodeTrust = details.get("trust") or input_trust(node, self.trusts(), self.setup.context.initial_taint)
@@ -749,9 +832,12 @@ class GraphExecution:
                 handle = self.artifacts.handle_for(outputs, kind="node_output")
                 self.artifacts.verify(handle)
         schemas = output_schemas(self.plan, self.setup.registry, node)
-        rule = None
-        if state is NodeState.DONE:
-            rule = "zero_instances" if resolution is not None and resolution.empty_fanout else COMPLETION_RULE
+        if state is not NodeState.DONE:
+            rule = None
+        elif resolution is not None and resolution.empty_fanout:
+            rule = "zero_instances"
+        elif rule is None:
+            rule = COMPLETION_RULE
         return NodeResult(
             run_id=self.setup.run_id, execution_id=self.execution_id, plan_sha256=self.plan.sha256,
             plan_version=self.plan.plan_version, node_id=node.id, kind=node.kind, tool=node.tool, attempt=self.setup.attempt,
@@ -762,7 +848,7 @@ class GraphExecution:
             output_schema_sha256=canonical_hash({name: schema for name, schema in sorted(schemas.items())}),
             output=handle, output_sha256=value_sha256(outputs) if outputs is not None else None, trust=trust,
             model_calls=sum(record.model_calls for record in records), tool_calls=sum(record.tool_calls for record in records),
-            usage=_sum_usage([record.usage for record in records]), timings=dict(timings),
+            usage=_sum_usage([record.usage for record in records]), monitor_ref=monitor_ref, timings=dict(timings),
         )
 
     def _record(self, result: NodeResult) -> NodeState:
@@ -1063,6 +1149,7 @@ def node_values(results: Mapping[str, NodeResult], artifacts: ArtifactView) -> d
 __all__ = [
     "COMPLETION_RULE",
     "DEFAULT_MAX_EVIDENCE_BYTES",
+    "MONITOR_RULE",
     "EpisodeRef",
     "EpisodeRunner",
     "ExecutionSetup",

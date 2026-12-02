@@ -74,6 +74,32 @@ are never held by two instances at once, every lock is released before its
 node finishes, and an execution finishes with no lock held and every node
 ended. A unit cannot finish with an execution still open.
 
+Part 4 adds monitor and repair events (still version 1, additive; only the
+``waypoint`` and ``adapt`` modes write them)::
+
+    monitor_verdict    execution_id, node_id, attempt, postcondition_sha256, outcome, check_kind, reason_code,
+                       instances, output_sha256, output, model_calls, tool_calls, verdict_sha256  (+ volatile timings)
+    repair_decision    unit_id, planning_id, decision_index, execution_id, node_id, rung, reason_code, cause,
+                       eligible, excluded, history, counts, plan_sha256, plan_version
+    repair_call        unit_id, planning_id, decision_index, rung, stage, request_sha256, response_sha256,
+                       candidate_sha256, status, prompt_sha256, schema_sha256, model_sha256, usage, diagnostic
+                       (+ volatile timings, lease)
+    plan_version       unit_id, planning_id, decision_index, plan_version, parent_version, parent_sha256,
+                       plan_sha256, plan, cause, failed_nodes, diff, reuse, group, accepted, diagnostics, approval
+    branch_skipped     unit_id, planning_id, group_id, node_id, reason
+    repair_checkpoint  unit_id, planning_id, kind, journal_prefix_sha256, plan_sha256, plan_version,
+                       node_states, done_artifacts, versions, decisions
+
+A monitored DONE node (``completion_rule: monitor_pass``) needs a passing
+``monitor_verdict`` for the same node in the same execution whose
+``verdict_sha256`` is its result's ``monitor_ref``; a ``postcondition_failed``
+node needs a failing one. A ``plan_version`` belongs to a finished planning of
+an open unit, counts its versions up by one from its parent (the committed plan
+is version 1), and must rebuild its plan hash and version; only an accepted
+version can execute (``execution_started`` names it, with ``plan: null``).
+``repair_checkpoint.journal_prefix_sha256`` is the running hash of every record
+before it (``RunState.chain``), so a checkpoint links an exact journal prefix.
+
 plus ``event``, ``seq`` (0, 1, 2, ... with no gap or duplicate), and
 ``recorded_at`` on every record; ``unit_finished`` may carry ``wall_s``.
 ``recorded_at``, ``wall_s``, ``timings``, and ``lease`` are volatile evidence and
@@ -156,13 +182,35 @@ EVENT_FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "node_finished": (frozenset({"execution_id", "node_id", "outcome", "reason_code", "completion_rule", "instances",
                                  "result_sha256", "output", "output_sha256", "trust", "trust_sources", "episodes",
                                  "model_calls", "tool_calls", "usage", "result"}), frozenset({"timings"})),
-    "node_reused": (frozenset({"execution_id", "node_id", "from_execution_id", "result_sha256"}), frozenset()),
+    "node_reused": (frozenset({"execution_id", "node_id", "from_execution_id", "result_sha256"}), frozenset({"reuse_of"})),
     "solver_attempt": (frozenset({"execution_id", "status", "request_sha256", "response_sha256", "prompt_sha256",
                                   "schema_sha256", "model_sha256", "citations", "answer_sha256", "usage", "reason_code"}),
                        frozenset({"timings", "lease"})),
     "execution_finished": (frozenset({"execution_id", "unit_id", "outcome", "reason_code", "node_states",
                                       "solver_status", "model_calls", "tool_calls"}), frozenset({"wall_s", "timings"})),
+    # Part 4: monitors, repair decisions, model repair calls, immutable plan versions, and logical checkpoints
+    "monitor_verdict": (frozenset({"execution_id", "node_id", "attempt", "postcondition_sha256", "outcome", "check_kind",
+                                   "reason_code", "instances", "output_sha256", "output", "model_calls", "tool_calls",
+                                   "verdict_sha256"}), frozenset({"timings"})),
+    "repair_decision": (frozenset({"unit_id", "planning_id", "decision_index", "execution_id", "node_id", "rung",
+                                   "reason_code", "cause", "eligible", "excluded", "history", "counts", "plan_sha256",
+                                   "plan_version"}), frozenset()),
+    "repair_call": (frozenset({"unit_id", "planning_id", "decision_index", "rung", "stage", "request_sha256",
+                               "response_sha256", "candidate_sha256", "status", "prompt_sha256", "schema_sha256",
+                               "model_sha256", "usage", "diagnostic"}), frozenset({"timings", "lease"})),
+    "plan_version": (frozenset({"unit_id", "planning_id", "decision_index", "plan_version", "parent_version",
+                                "parent_sha256", "plan_sha256", "plan", "cause", "failed_nodes", "diff", "reuse", "group",
+                                "accepted", "diagnostics", "approval"}), frozenset()),
+    "branch_skipped": (frozenset({"unit_id", "planning_id", "group_id", "node_id", "reason"}), frozenset()),
+    "repair_checkpoint": (frozenset({"unit_id", "planning_id", "kind", "journal_prefix_sha256", "plan_sha256",
+                                     "plan_version", "node_states", "done_artifacts", "versions", "decisions"}),
+                          frozenset()),
 }
+REPAIR_RUNGS = ("R0", "R1", "R2", "R3", "R4", "R5", "halt")
+REPAIR_STAGES = ("decompose", "patch", "replan")
+CHECKPOINT_KINDS = ("segment", "decision", "version")
+BRANCH_SKIP_REASONS = ("or_branch_succeeded", "and_child_failed", "unknown_effects")
+MONITOR_OUTCOMES = ("pass", "fail", "unavailable")
 NODE_OUTCOMES = ("done", "failed", "did_not_fit", "infrastructure", "escalated", "skipped")
 EXECUTION_OUTCOMES = ("completed", "failed", "did_not_fit", "infrastructure", "escalated", "budget_exhausted",
                       "ineligible")
@@ -227,6 +275,12 @@ class RunState:
         self.execution_ids: set[str] = set()
         self._plans: dict[str, dict[str, tuple[str, ...]]] = {}  # plan hash -> node deps (committed or approved plans)
         self.node_results: dict[str, dict[str, dict[str, Any]]] = {}  # execution id -> node id -> finished summary
+        # Part 4: the running prefix hash, accepted plan versions per planning, and decision indexes per planning.
+        self.chain = "0" * 64
+        self.versions: dict[str, dict[int, dict[str, Any]]] = {}  # planning id -> version -> {sha, accepted}
+        self.decisions: dict[str, int] = {}  # planning id -> decisions recorded
+        self.defer_chain = False  # replay: report prefix-hash breaks after the exact semantic comparison
+        self.chain_problems: list[tuple[int, str]] = []
 
     def check(self, record: Mapping[str, Any]) -> None:
         if not isinstance(record, Mapping):
@@ -256,6 +310,10 @@ class RunState:
             raise RunJournalError("recorded_at must be a UTC ISO time", seq=seq, field="recorded_at")
         getattr(self, f"_{event}")(record, seq)
         self.seq += 1
+        import hashlib
+
+        line = json.dumps(dict(record), ensure_ascii=False, sort_keys=True, allow_nan=False, separators=(",", ":"))
+        self.chain = hashlib.sha256((self.chain + line).encode("utf-8")).hexdigest()
 
     def _hash(self, record: Mapping[str, Any], name: str, seq: int, *, nullable: bool = False) -> None:
         value = record[name]
@@ -588,7 +646,13 @@ class RunState:
         if planning["unit_id"] != unit_id:
             raise RunJournalError("the planning belongs to another unit", seq=seq, field="planning_id")
         approval = record["approval"]
-        if approval is None:
+        version = next((item for item in self.versions.get(record["planning_id"], {}).values()
+                        if item["sha256"] == record["plan_sha256"] and item["accepted"]), None)
+        if version is not None:
+            if record["plan"] is not None or record["plan_version"] != version["version"]:
+                raise RunJournalError("an execution of a plan version names its version, and its plan is the "
+                                      "plan_version record's", seq=seq, field="plan")
+        elif approval is None:
             if planning["committed"] != record["plan_sha256"]:
                 raise RunJournalError("an execution runs only its planning's committed plan", seq=seq, field="plan_sha256")
         else:
@@ -605,7 +669,7 @@ class RunState:
 
         if canonical_hash(dict(record["configuration"])) != record["configuration_sha256"]:
             raise RunJournalError("configuration does not match configuration_sha256", seq=seq, field="configuration_sha256")
-        if approval is None:
+        if approval is None or version is not None:
             if record["plan"] is not None:
                 raise RunJournalError("a committed execution's plan is the plan_committed record's", seq=seq, field="plan")
             plan = self._plans.get(record["plan_sha256"])
@@ -629,7 +693,7 @@ class RunState:
         self.node_results[execution_id] = {}
         self.executions[execution_id] = {
             "unit_id": unit_id, "plan_sha256": record["plan_sha256"], "deps": plan, "ready": set(), "started": set(),
-            "finished": {}, "exclusive": {}, "shared": {}, "held": {}, "resumed_from": resumed,
+            "finished": {}, "exclusive": {}, "shared": {}, "held": {}, "resumed_from": resumed, "verdicts": {},
         }
 
     def _node_done(self, state: Mapping[str, Any], node_id: str) -> bool:
@@ -758,7 +822,7 @@ class RunState:
         self._counts(record, seq, "instances", "model_calls", "tool_calls")
         if (outcome == "done") != (record["output"] is not None) or (record["output"] is None) != (record["output_sha256"] is None):
             raise RunJournalError("only a DONE node names its output artifact and hash", seq=seq, field="output")
-        if outcome == "done" and record["completion_rule"] not in ("execution_completion", "zero_instances"):
+        if outcome == "done" and record["completion_rule"] not in ("execution_completion", "zero_instances", "monitor_pass"):
             raise RunJournalError("a DONE node names its completion rule", seq=seq, field="completion_rule")
         if outcome != "done" and record["completion_rule"] is not None:
             raise RunJournalError("only a DONE node has a completion rule", seq=seq, field="completion_rule")
@@ -777,6 +841,19 @@ class RunState:
         if result.get("node_id") != node_id or result.get("outcome") != outcome or \
                 result.get("execution_id") != record["execution_id"]:
             raise RunJournalError("the embedded result names another node or outcome", seq=seq, field="result")
+        verdict = state["verdicts"].get(node_id)
+        monitor_ref = result.get("monitor_ref")
+        if monitor_ref is not None and (verdict is None or verdict["verdict_sha256"] != monitor_ref):
+            raise RunJournalError("a monitored result names the verdict recorded for its node", seq=seq, field="result")
+        if verdict is not None and monitor_ref is None:
+            raise RunJournalError("a node with a monitor verdict carries it as monitor_ref", seq=seq, field="result")
+        if record["completion_rule"] == "monitor_pass" and (verdict is None or verdict["outcome"] != "pass"):
+            raise RunJournalError("monitor_pass needs a passing verdict", seq=seq, field="completion_rule")
+        if outcome == "done" and verdict is not None and verdict["outcome"] != "pass":
+            raise RunJournalError("a DONE node's verdict passed", seq=seq, field="outcome")
+        if str(record["reason_code"] or "").startswith("postcondition_failed") and (verdict is None
+                                                                                   or verdict["outcome"] != "fail"):
+            raise RunJournalError("postcondition_failed needs a failing verdict", seq=seq, field="reason_code")
         for episode in record["episodes"]:
             if not isinstance(episode, Mapping) or not _JOURNAL_PATH.fullmatch(str(episode.get("journal"))):
                 raise RunJournalError("episodes lists child journals by path and hash", seq=seq, field="episodes")
@@ -786,7 +863,10 @@ class RunState:
     def _node_reused(self, record: Mapping[str, Any], seq: int) -> None:
         state = self._execution(record, seq)
         node_id = self._node_id(record, seq, state)
-        source = self.node_results.get(record["from_execution_id"], {}).get(node_id)
+        source_id = record.get("reuse_of", node_id)  # part 4: an explicit R4 binding may reuse another id's result
+        if not isinstance(source_id, str) or not _NODE_ID.fullmatch(source_id):
+            raise RunJournalError("reuse_of names a node id", seq=seq, field="reuse_of")
+        source = self.node_results.get(record["from_execution_id"], {}).get(source_id)
         if record["from_execution_id"] != state["resumed_from"] or source is None:
             raise RunJournalError("a reused node comes from the execution this one resumed", seq=seq, field="from_execution_id")
         if source["outcome"] != "done" or source["result_sha256"] != record["result_sha256"]:
@@ -833,14 +913,167 @@ class RunState:
         del self.executions[record["execution_id"]]
 
 
-def read_run_journal(path: str | Path) -> list[dict[str, Any]]:
-    """Every record, strictly checked (unknown events or fields, seq gaps, forbidden keys, torn lines all fail)."""
+def _monitor_verdict(self: RunState, record: Mapping[str, Any], seq: int) -> None:
+    state = self._execution(record, seq)
+    node_id = self._node_id(record, seq, state)
+    if node_id in state["finished"] or node_id in state["verdicts"]:
+        raise RunJournalError("a node has one verdict per execution, before it finishes", seq=seq, field="node_id")
+    if record["outcome"] not in MONITOR_OUTCOMES:
+        raise RunJournalError(f"a verdict outcome is one of {MONITOR_OUTCOMES}", seq=seq, field="outcome")
+    if (record["outcome"] == "pass") != (record["reason_code"] is None):
+        raise RunJournalError("only a passing verdict has no reason code", seq=seq, field="reason_code")
+    self._hash(record, "verdict_sha256", seq)
+    self._hash(record, "postcondition_sha256", seq, nullable=True)
+    self._hash(record, "output_sha256", seq, nullable=True)
+    self._counts(record, seq, "attempt", "model_calls", "tool_calls")
+    if not isinstance(record["instances"], list) or not all(isinstance(item, Mapping) for item in record["instances"]):
+        raise RunJournalError("instances lists instance verdicts", seq=seq, field="instances")
+    for item in record["instances"]:
+        instance = item.get("instance_id")
+        if not isinstance(instance, str) or instance.split(".")[0] != node_id:
+            raise RunJournalError("an instance verdict names an instance of the node", seq=seq, field="instances")
+        if item.get("outcome") not in MONITOR_OUTCOMES:
+            raise RunJournalError("an instance verdict has a known outcome", seq=seq, field="instances")
+    from toolsmith.evaluation.models import canonical_hash
+
+    semantic = {key: record[key] for key in ("execution_id", "node_id", "attempt", "postcondition_sha256", "outcome",
+                                             "check_kind", "reason_code", "instances", "output_sha256", "output",
+                                             "model_calls", "tool_calls")}
+    from .monitor import MONITOR_VERSION
+
+    if canonical_hash({"version": MONITOR_VERSION, **semantic}) != record["verdict_sha256"]:
+        raise RunJournalError("the verdict does not rebuild verdict_sha256", seq=seq, field="verdict_sha256")
+    state["verdicts"][node_id] = {"outcome": record["outcome"], "verdict_sha256": record["verdict_sha256"]}
+
+
+def _repair_planning(self: RunState, record: Mapping[str, Any], seq: int) -> dict[str, Any]:
+    unit_id = self._unit(record, seq)
+    planning = self.finished_plannings.get(record["planning_id"])
+    if planning is None or planning["unit_id"] != unit_id:
+        raise RunJournalError("a repair event names a finished planning of its unit", seq=seq, field="planning_id")
+    if any(state["unit_id"] == unit_id for state in self.executions.values()):
+        raise RunJournalError("repairs happen at safe boundaries, never while the unit's execution is open", seq=seq,
+                              field="event")
+    return planning
+
+
+def _repair_decision(self: RunState, record: Mapping[str, Any], seq: int) -> None:
+    _repair_planning(self, record, seq)
+    if record["rung"] not in REPAIR_RUNGS:
+        raise RunJournalError(f"rung is one of {REPAIR_RUNGS}", seq=seq, field="rung")
+    expected = self.decisions.get(record["planning_id"], 0)
+    if record["decision_index"] != expected:
+        raise RunJournalError(f"decision_index counts up from 0 (expected {expected})", seq=seq, field="decision_index")
+    if record["execution_id"] not in self.execution_ids or record["execution_id"] in self.executions:
+        raise RunJournalError("a repair decision follows a finished execution", seq=seq, field="execution_id")
+    self._hash(record, "plan_sha256", seq)
+    self._counts(record, seq, "plan_version")
+    if not isinstance(record["eligible"], list) or not isinstance(record["excluded"], Mapping) \
+            or not isinstance(record["history"], list) or not isinstance(record["counts"], Mapping):
+        raise RunJournalError("eligible/history are lists and excluded/counts mappings", seq=seq, field="eligible")
+    if record["rung"] not in ("R5", "halt") and record["rung"] not in record["eligible"]:
+        raise RunJournalError("the chosen rung must be eligible", seq=seq, field="rung")
+    if not isinstance(record["reason_code"], str) or not record["reason_code"] or len(record["reason_code"]) > 120:
+        raise RunJournalError("reason_code is short text", seq=seq, field="reason_code")
+    self.decisions[record["planning_id"]] = expected + 1
+
+
+def _repair_call(self: RunState, record: Mapping[str, Any], seq: int) -> None:
+    from .planner import REPLY_STATUSES
+
+    _repair_planning(self, record, seq)
+    if record["stage"] not in REPAIR_STAGES or record["rung"] not in ("R2", "R3", "R4"):
+        raise RunJournalError("a repair call is a decompose, patch, or replan for R2-R4", seq=seq, field="stage")
+    if not 0 <= record["decision_index"] < self.decisions.get(record["planning_id"], 0):
+        raise RunJournalError("a repair call follows its decision", seq=seq, field="decision_index")
+    if record["status"] not in REPLY_STATUSES:
+        raise RunJournalError("unknown repair call status", seq=seq, field="status")
+    for name in ("request_sha256", "prompt_sha256", "schema_sha256", "model_sha256"):
+        self._hash(record, name, seq)
+    for name in ("response_sha256", "candidate_sha256"):
+        self._hash(record, name, seq, nullable=True)
+
+
+def _plan_version(self: RunState, record: Mapping[str, Any], seq: int) -> None:
+    from .plan_schema import PLAN_IR_SCHEMA_VERSION  # noqa: F401
+    from .planir import Plan, PlanIRError
+
+    planning = _repair_planning(self, record, seq)
+    versions = self.versions.setdefault(record["planning_id"], {})
+    if not versions:
+        base = planning["committed"] or planning.get("asked")
+        if base is None:
+            raise RunJournalError("a plan version extends a committed (or approved) plan", seq=seq, field="parent_sha256")
+        versions[1] = {"sha256": base, "accepted": True, "version": 1}
+    parent = versions.get(record["parent_version"])
+    if parent is None or parent["sha256"] != record["parent_sha256"] or not parent["accepted"]:
+        raise RunJournalError("a version's parent is an accepted earlier version", seq=seq, field="parent_sha256")
+    if record["plan_version"] != max(versions) + 1:
+        raise RunJournalError(f"plan_version counts up by one (expected {max(versions) + 1})", seq=seq, field="plan_version")
+    if not 0 <= record["decision_index"] < self.decisions.get(record["planning_id"], 0):
+        raise RunJournalError("a plan version follows its repair decision", seq=seq, field="decision_index")
+    if record["cause"] not in ("R2", "R3", "R4"):
+        raise RunJournalError("a plan version is caused by R2, R3, or R4", seq=seq, field="cause")
+    self._hash(record, "plan_sha256", seq)
+    try:
+        plan = Plan.from_dict(record["plan"])
+    except (PlanIRError, TypeError):
+        raise RunJournalError("a plan version carries its canonical plan", seq=seq, field="plan") from None
+    if plan.sha256 != record["plan_sha256"] or plan.plan_version != record["plan_version"]:
+        raise RunJournalError("the version's plan does not rebuild its hash or version", seq=seq, field="plan")
+    if not isinstance(record["accepted"], bool) or not isinstance(record["diagnostics"], list):
+        raise RunJournalError("accepted is a boolean and diagnostics a list", seq=seq, field="accepted")
+    if record["accepted"] and any(item.get("code") != "policy_ask" for item in record["diagnostics"]):
+        raise RunJournalError("an accepted version has no diagnostic but approved asks", seq=seq, field="accepted")
+    if record["accepted"] and record["diagnostics"] and not record["approval"]:
+        raise RunJournalError("a version with asks is accepted only with its recorded approval", seq=seq, field="approval")
+    if not isinstance(record["diff"], Mapping) or not isinstance(record["reuse"], list):
+        raise RunJournalError("diff is an object and reuse a list", seq=seq, field="diff")
+    versions[record["plan_version"]] = {"sha256": record["plan_sha256"], "accepted": record["accepted"],
+                                        "version": record["plan_version"]}
+    if record["accepted"]:
+        self._plans[record["plan_sha256"]] = {node.id: tuple(node.deps) for node in plan.nodes}
+
+
+def _branch_skipped(self: RunState, record: Mapping[str, Any], seq: int) -> None:
+    _repair_planning(self, record, seq)
+    if record["reason"] not in BRANCH_SKIP_REASONS:
+        raise RunJournalError(f"reason is one of {BRANCH_SKIP_REASONS}", seq=seq, field="reason")
+
+
+def _repair_checkpoint(self: RunState, record: Mapping[str, Any], seq: int) -> None:
+    _repair_planning(self, record, seq)
+    if record["kind"] not in CHECKPOINT_KINDS:
+        raise RunJournalError(f"kind is one of {CHECKPOINT_KINDS}", seq=seq, field="kind")
+    if record["journal_prefix_sha256"] != self.chain:
+        if not self.defer_chain:
+            raise RunJournalError("the checkpoint does not link the journal prefix before it", seq=seq,
+                                  field="journal_prefix_sha256")
+        self.chain_problems.append((seq, "journal_prefix_sha256"))
+    self._hash(record, "plan_sha256", seq)
+    if not isinstance(record["node_states"], Mapping) or not isinstance(record["done_artifacts"], Mapping):
+        raise RunJournalError("node_states and done_artifacts are mappings", seq=seq, field="node_states")
+
+
+for _name, _handler in (("_monitor_verdict", _monitor_verdict), ("_repair_decision", _repair_decision),
+                        ("_repair_call", _repair_call), ("_plan_version", _plan_version),
+                        ("_branch_skipped", _branch_skipped), ("_repair_checkpoint", _repair_checkpoint)):
+    setattr(RunState, _name, _handler)
+
+
+def read_run_journal(path: str | Path, *, chain_problems: list[tuple[int, str]] | None = None) -> list[dict[str, Any]]:
+    """Every record, strictly checked (unknown events or fields, seq gaps, forbidden keys, torn lines all fail).
+
+    With ``chain_problems`` (replay only), a checkpoint whose prefix hash does not link is collected there instead of
+    raised, so replay can first name the exact edited event and field; the caller raises them afterwards."""
     path = Path(path)
     text = path.read_text(encoding="utf-8")
     if text and not text.endswith("\n"):
         raise RunJournalError("the journal ends in a torn line; reopen it for appending to trim it",
                               seq=text.count("\n"), field="line")
     state = RunState()
+    if chain_problems is not None:
+        state.defer_chain, state.chain_problems = True, chain_problems
     records = []
     for line in text.splitlines():
         try:
@@ -904,6 +1137,8 @@ class WaypointRunJournal:
     def append(self, event: str, **fields: Any) -> dict[str, Any]:
         """Check, redact, and durably append one record (thread-safe: episode workers share one run journal)."""
         with self._lock:
+            if event == "repair_checkpoint" and fields.get("journal_prefix_sha256") is None:
+                fields = {**fields, "journal_prefix_sha256": self.state.chain}  # filled under the append lock
             record = self._recorder.snapshot({"event": event, "seq": self.state.seq, **fields})
             if record["recorded_at"].endswith("+00:00"):
                 record["recorded_at"] = record["recorded_at"][: -len("+00:00")] + "Z"

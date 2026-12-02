@@ -1,0 +1,2459 @@
+{
+ "cases": {
+  "adapt_decompose": {
+   "answer": {
+    "answer": "Opened a courtesy ticket for ord_2013.",
+    "citations": [
+     "task_v2c0",
+     "task_v2c1"
+    ]
+   },
+   "plan": null,
+   "repairs": [
+    {
+     "children": [
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": "\"ord_2013\"",
+         "name": "order_id",
+         "ref": null
+        }
+       ],
+       "checks": [],
+       "deps": [],
+       "effect": "read",
+       "goal": "Read order ord_2013",
+       "id": "read",
+       "kind": "tool",
+       "outputs": [],
+       "post": null,
+       "resource": null,
+       "tool": "get_order"
+      },
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": null,
+         "name": "customer_id",
+         "ref": {
+          "many": false,
+          "node": "read",
+          "pointer": "/result/customer_id"
+         }
+        },
+        {
+         "literal_json": null,
+         "name": "order_id",
+         "ref": {
+          "many": false,
+          "node": "read",
+          "pointer": "/result/order_id"
+         }
+        }
+       ],
+       "checks": [],
+       "deps": [
+        "read"
+       ],
+       "effect": "write",
+       "goal": "If the order's customer is gold tier, open a ticket about the order with subject 'Gold tier courtesy check'",
+       "id": "finish",
+       "kind": "subtask",
+       "outputs": [
+        {
+         "name": "done",
+         "schema_json": "{\"type\":\"boolean\"}"
+        },
+        {
+         "name": "summary",
+         "schema_json": "{\"type\":\"string\"}"
+        }
+       ],
+       "post": {
+        "check": "equals",
+        "description": "the executor reports the goal achieved",
+        "pointer": "/done",
+        "value_json": "true"
+       },
+       "resource": "order:*",
+       "tool": null
+      }
+     ],
+     "combinator": "and",
+     "parent_node": "task",
+     "reason_code": "read_first"
+    }
+   ],
+   "subtasks": {
+    "task": {
+     "answer": {
+      "done": false,
+      "summary": "I could not finish."
+     },
+     "calls": []
+    },
+    "task_v2c1": {
+     "answer": {
+      "done": true,
+      "summary": "Opened the courtesy ticket."
+     },
+     "calls": [
+      [
+       {
+        "arguments": {
+         "customer_id": "cus_206"
+        },
+        "name": "get_customer"
+       }
+      ],
+      [
+       {
+        "arguments": {
+         "customer_id": "cus_206",
+         "order_id": "ord_2013",
+         "subject": "Gold tier courtesy check"
+        },
+        "name": "create_ticket"
+       }
+      ]
+     ]
+    }
+   },
+   "task_id": "wp_disc_gold_escalate_01"
+  },
+  "adapt_direct": {
+   "answer": {
+    "answer": "ord_2002 is shipped.",
+    "citations": [
+     "task"
+    ]
+   },
+   "plan": null,
+   "subtasks": {
+    "task": {
+     "answer": {
+      "done": true,
+      "summary": "ord_2002 is shipped."
+     },
+     "calls": [
+      [
+       {
+        "arguments": {
+         "order_id": "ord_2002"
+        },
+        "name": "get_order"
+       }
+      ]
+     ]
+    }
+   },
+   "task_id": "wp_lin_status_01"
+  },
+  "decompose_and": {
+   "answer": {
+    "answer": "Opened a courtesy ticket for gold customer cus_206.",
+    "citations": [
+     "n3_v2c0",
+     "n3_v2c1"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 6,
+     "max_replans": 0,
+     "max_tool_calls": 24,
+     "max_wall_s": 600
+    },
+    "goal": "Open a courtesy ticket if ord_2013's customer is gold",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2013\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2013",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/customer_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "read",
+      "goal": "Read the customer who placed it",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_customer"
+     },
+     {
+      "alternatives": [
+       "decompose"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/order_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "If the customer is gold tier, open a ticket about the order with subject 'Gold tier courtesy check'",
+      "id": "n3",
+      "kind": "subtask",
+      "outputs": [
+       {
+        "name": "opened",
+        "schema_json": "{\"type\":\"boolean\"}"
+       }
+      ],
+      "post": null,
+      "resource": "customer:*",
+      "tool": null
+     }
+    ],
+    "plan_version": 1
+   },
+   "repairs": [
+    {
+     "children": [
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": null,
+         "name": "customer_id",
+         "ref": {
+          "many": false,
+          "node": "n2",
+          "pointer": "/result/customer_id"
+         }
+        },
+        {
+         "literal_json": null,
+         "name": "order_id",
+         "ref": {
+          "many": false,
+          "node": "n1",
+          "pointer": "/result/order_id"
+         }
+        },
+        {
+         "literal_json": "\"Gold tier courtesy check\"",
+         "name": "subject",
+         "ref": null
+        }
+       ],
+       "checks": [],
+       "deps": [
+        "n1",
+        "n2"
+       ],
+       "effect": "write",
+       "goal": "Open the courtesy ticket",
+       "id": "open",
+       "kind": "tool",
+       "outputs": [],
+       "post": null,
+       "resource": "customer:*",
+       "tool": "create_ticket"
+      },
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": null,
+         "name": "ticket_id",
+         "ref": {
+          "many": false,
+          "node": "open",
+          "pointer": "/result/ticket_id"
+         }
+        }
+       ],
+       "checks": [],
+       "deps": [
+        "open"
+       ],
+       "effect": "read",
+       "goal": "Report that the ticket was opened",
+       "id": "report",
+       "kind": "subtask",
+       "outputs": [
+        {
+         "name": "opened",
+         "schema_json": "{\"type\":\"boolean\"}"
+        }
+       ],
+       "post": null,
+       "resource": null,
+       "tool": null
+      }
+     ],
+     "combinator": "and",
+     "parent_node": "n3",
+     "reason_code": "split_open_and_report"
+    }
+   ],
+   "subtasks": {
+    "n3": [
+     {
+      "answer": {
+       "opened": "yes"
+      },
+      "calls": []
+     }
+    ],
+    "n3_v2c1": {
+     "answer": {
+      "opened": true
+     },
+     "calls": []
+    }
+   },
+   "task_id": "wp_disc_gold_escalate_01"
+  },
+  "decompose_or": {
+   "answer": {
+    "answer": "Opened a courtesy ticket for gold customer cus_206.",
+    "citations": [
+     "n3_v2c1"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 6,
+     "max_replans": 0,
+     "max_tool_calls": 24,
+     "max_wall_s": 600
+    },
+    "goal": "Open a courtesy ticket if ord_2013's customer is gold",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2013\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2013",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/customer_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "read",
+      "goal": "Read the customer who placed it",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_customer"
+     },
+     {
+      "alternatives": [
+       "decompose"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/order_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "If the customer is gold tier, open a ticket about the order with subject 'Gold tier courtesy check'",
+      "id": "n3",
+      "kind": "subtask",
+      "outputs": [
+       {
+        "name": "opened",
+        "schema_json": "{\"type\":\"boolean\"}"
+       }
+      ],
+      "post": null,
+      "resource": "customer:*",
+      "tool": null
+     }
+    ],
+    "plan_version": 1
+   },
+   "repairs": [
+    {
+     "children": [
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": null,
+         "name": "customer",
+         "ref": {
+          "many": false,
+          "node": "n2",
+          "pointer": "/result"
+         }
+        },
+        {
+         "literal_json": null,
+         "name": "order_id",
+         "ref": {
+          "many": false,
+          "node": "n1",
+          "pointer": "/result/order_id"
+         }
+        }
+       ],
+       "checks": [],
+       "deps": [
+        "n1",
+        "n2"
+       ],
+       "effect": "write",
+       "goal": "Open the ticket if the customer is gold tier (first way)",
+       "id": "first",
+       "kind": "subtask",
+       "outputs": [
+        {
+         "name": "opened",
+         "schema_json": "{\"type\":\"boolean\"}"
+        }
+       ],
+       "post": null,
+       "resource": "customer:*",
+       "tool": null
+      },
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": null,
+         "name": "customer",
+         "ref": {
+          "many": false,
+          "node": "n2",
+          "pointer": "/result"
+         }
+        },
+        {
+         "literal_json": null,
+         "name": "order_id",
+         "ref": {
+          "many": false,
+          "node": "n1",
+          "pointer": "/result/order_id"
+         }
+        }
+       ],
+       "checks": [],
+       "deps": [
+        "n1",
+        "n2"
+       ],
+       "effect": "write",
+       "goal": "Open the ticket if the customer is gold tier (second way)",
+       "id": "second",
+       "kind": "subtask",
+       "outputs": [
+        {
+         "name": "opened",
+         "schema_json": "{\"type\":\"boolean\"}"
+        }
+       ],
+       "post": null,
+       "resource": "customer:*",
+       "tool": null
+      },
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": null,
+         "name": "customer",
+         "ref": {
+          "many": false,
+          "node": "n2",
+          "pointer": "/result"
+         }
+        },
+        {
+         "literal_json": null,
+         "name": "order_id",
+         "ref": {
+          "many": false,
+          "node": "n1",
+          "pointer": "/result/order_id"
+         }
+        }
+       ],
+       "checks": [],
+       "deps": [
+        "n1",
+        "n2"
+       ],
+       "effect": "write",
+       "goal": "Open the ticket if the customer is gold tier (third way)",
+       "id": "third",
+       "kind": "subtask",
+       "outputs": [
+        {
+         "name": "opened",
+         "schema_json": "{\"type\":\"boolean\"}"
+        }
+       ],
+       "post": null,
+       "resource": "customer:*",
+       "tool": null
+      }
+     ],
+     "combinator": "or",
+     "parent_node": "n3",
+     "reason_code": "try_two_ways"
+    }
+   ],
+   "subtasks": {
+    "n3": [
+     {
+      "answer": {
+       "opened": "yes"
+      },
+      "calls": []
+     }
+    ],
+    "n3_v2c0": {
+     "answer": {
+      "opened": "yes"
+     },
+     "calls": []
+    },
+    "n3_v2c1": {
+     "answer": {
+      "opened": true
+     },
+     "calls": [
+      [
+       {
+        "arguments": {
+         "customer_id": "cus_206",
+         "order_id": "ord_2013",
+         "subject": "Gold tier courtesy check"
+        },
+        "name": "create_ticket"
+       }
+      ]
+     ]
+    },
+    "n3_v2c2": {
+     "answer": {
+      "opened": true
+     },
+     "calls": [
+      [
+       {
+        "arguments": {
+         "customer_id": "cus_206",
+         "order_id": "ord_2013",
+         "subject": "Gold tier courtesy check"
+        },
+        "name": "create_ticket"
+       }
+      ]
+     ]
+    }
+   },
+   "task_id": "wp_disc_gold_escalate_01"
+  },
+  "judge_fail": {
+   "answer": {
+    "answer": "cus_206 is gold tier; a courtesy ticket was opened for ord_2013.",
+    "citations": [
+     "n2",
+     "n3"
+    ]
+   },
+   "judge": [
+    {
+     "verdict": "fail"
+    }
+   ],
+   "plan": {
+    "budget": {
+     "max_llm_calls": 6,
+     "max_replans": 0,
+     "max_tool_calls": 24,
+     "max_wall_s": 600
+    },
+    "goal": "Open a courtesy ticket if ord_2013's customer is gold",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2013\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2013",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/customer_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "read",
+      "goal": "Read the customer who placed it",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_customer"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/order_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "If the customer is gold tier, open a ticket about the order with subject 'Gold tier courtesy check'",
+      "id": "n3",
+      "kind": "subtask",
+      "outputs": [
+       {
+        "name": "opened",
+        "schema_json": "{\"type\":\"boolean\"}"
+       }
+      ],
+      "post": {
+       "check": "judge",
+       "description": "a courtesy ticket was opened for a gold-tier customer",
+       "pointer": "",
+       "value_json": null
+      },
+      "resource": "customer:*",
+      "tool": null
+     }
+    ],
+    "plan_version": 1
+   },
+   "subtasks": {
+    "n3": {
+     "answer": {
+      "opened": true
+     },
+     "calls": [
+      [
+       {
+        "arguments": {
+         "customer_id": "cus_206",
+         "order_id": "ord_2013",
+         "subject": "Gold tier courtesy check"
+        },
+        "name": "create_ticket"
+       }
+      ]
+     ]
+    }
+   },
+   "task_id": "wp_disc_gold_escalate_01"
+  },
+  "judge_malformed": {
+   "answer": {
+    "answer": "cus_206 is gold tier; a courtesy ticket was opened for ord_2013.",
+    "citations": [
+     "n2",
+     "n3"
+    ]
+   },
+   "judge": [
+    "maybe",
+    "maybe"
+   ],
+   "plan": {
+    "budget": {
+     "max_llm_calls": 6,
+     "max_replans": 0,
+     "max_tool_calls": 24,
+     "max_wall_s": 600
+    },
+    "goal": "Open a courtesy ticket if ord_2013's customer is gold",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2013\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2013",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/customer_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "read",
+      "goal": "Read the customer who placed it",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_customer"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/order_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "If the customer is gold tier, open a ticket about the order with subject 'Gold tier courtesy check'",
+      "id": "n3",
+      "kind": "subtask",
+      "outputs": [
+       {
+        "name": "opened",
+        "schema_json": "{\"type\":\"boolean\"}"
+       }
+      ],
+      "post": {
+       "check": "judge",
+       "description": "a courtesy ticket was opened for a gold-tier customer",
+       "pointer": "",
+       "value_json": null
+      },
+      "resource": "customer:*",
+      "tool": null
+     }
+    ],
+    "plan_version": 1
+   },
+   "subtasks": {
+    "n3": {
+     "answer": {
+      "opened": true
+     },
+     "calls": [
+      [
+       {
+        "arguments": {
+         "customer_id": "cus_206",
+         "order_id": "ord_2013",
+         "subject": "Gold tier courtesy check"
+        },
+        "name": "create_ticket"
+       }
+      ]
+     ]
+    }
+   },
+   "task_id": "wp_disc_gold_escalate_01"
+  },
+  "judge_pass": {
+   "answer": {
+    "answer": "cus_206 is gold tier; a courtesy ticket was opened for ord_2013.",
+    "citations": [
+     "n2",
+     "n3"
+    ]
+   },
+   "judge": [
+    {
+     "verdict": "pass"
+    }
+   ],
+   "plan": {
+    "budget": {
+     "max_llm_calls": 6,
+     "max_replans": 0,
+     "max_tool_calls": 24,
+     "max_wall_s": 600
+    },
+    "goal": "Open a courtesy ticket if ord_2013's customer is gold",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2013\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2013",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/customer_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "read",
+      "goal": "Read the customer who placed it",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_customer"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/order_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "If the customer is gold tier, open a ticket about the order with subject 'Gold tier courtesy check'",
+      "id": "n3",
+      "kind": "subtask",
+      "outputs": [
+       {
+        "name": "opened",
+        "schema_json": "{\"type\":\"boolean\"}"
+       }
+      ],
+      "post": {
+       "check": "judge",
+       "description": "a courtesy ticket was opened for a gold-tier customer",
+       "pointer": "",
+       "value_json": null
+      },
+      "resource": "customer:*",
+      "tool": null
+     }
+    ],
+    "plan_version": 1
+   },
+   "subtasks": {
+    "n3": {
+     "answer": {
+      "opened": true
+     },
+     "calls": [
+      [
+       {
+        "arguments": {
+         "customer_id": "cus_206",
+         "order_id": "ord_2013",
+         "subject": "Gold tier courtesy check"
+        },
+        "name": "create_ticket"
+       }
+      ]
+     ]
+    }
+   },
+   "task_id": "wp_disc_gold_escalate_01"
+  },
+  "judge_unavailable": {
+   "answer": {
+    "answer": "cus_206 is gold tier; a courtesy ticket was opened for ord_2013.",
+    "citations": [
+     "n2",
+     "n3"
+    ]
+   },
+   "judge": [
+    {
+     "error": "connection"
+    },
+    {
+     "error": "connection"
+    },
+    {
+     "error": "connection"
+    }
+   ],
+   "plan": {
+    "budget": {
+     "max_llm_calls": 6,
+     "max_replans": 0,
+     "max_tool_calls": 24,
+     "max_wall_s": 600
+    },
+    "goal": "Open a courtesy ticket if ord_2013's customer is gold",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2013\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2013",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/customer_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "read",
+      "goal": "Read the customer who placed it",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_customer"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/order_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "If the customer is gold tier, open a ticket about the order with subject 'Gold tier courtesy check'",
+      "id": "n3",
+      "kind": "subtask",
+      "outputs": [
+       {
+        "name": "opened",
+        "schema_json": "{\"type\":\"boolean\"}"
+       }
+      ],
+      "post": {
+       "check": "judge",
+       "description": "a courtesy ticket was opened for a gold-tier customer",
+       "pointer": "",
+       "value_json": null
+      },
+      "resource": "customer:*",
+      "tool": null
+     }
+    ],
+    "plan_version": 1
+   },
+   "subtasks": {
+    "n3": {
+     "answer": {
+      "opened": true
+     },
+     "calls": [
+      [
+       {
+        "arguments": {
+         "customer_id": "cus_206",
+         "order_id": "ord_2013",
+         "subject": "Gold tier courtesy check"
+        },
+        "name": "create_ticket"
+       }
+      ]
+     ]
+    }
+   },
+   "task_id": "wp_disc_gold_escalate_01"
+  },
+  "lost_ack_note": {
+   "answer": {
+    "answer": "Both changes are done.",
+    "citations": [
+     "n1",
+     "n2"
+    ]
+   },
+   "faults": [
+    {
+     "instance_id": "n1",
+     "pins": [
+      {
+       "call_index": 0,
+       "mode": "lost_acknowledgment",
+       "tool": "add_order_note"
+      }
+     ],
+     "seed": 5,
+     "segment": 0
+    }
+   ],
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 0,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Note ord_2003 and set tkt_9101 pending",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2003\"",
+        "name": "order_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"Customer requested gift wrap\"",
+        "name": "note",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "write",
+      "goal": "Add the gift wrap note",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:ord_2003",
+      "tool": "add_order_note"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9101\"",
+        "name": "ticket_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"pending\"",
+        "name": "status",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "write",
+      "goal": "Set the ticket to pending",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "ticket:tkt_9101",
+      "tool": "set_ticket_status"
+     }
+    ],
+    "plan_version": 1
+   },
+   "task_id": "wp_lin_note_ticket_01"
+  },
+  "patch_exhausted": {
+   "answer": {
+    "answer": "tkt_9104 is resolved, so nothing was changed.",
+    "citations": [
+     "n4"
+    ]
+   },
+   "dag_answer": {
+    "answer": "Set tkt_9104 to pending and noted ord_2011.",
+    "citations": [
+     "n1",
+     "n2",
+     "n3"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 1,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Set tkt_9104 pending and note its order if it is open",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry",
+       "patch"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9104\"",
+        "name": "ticket_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read ticket tkt_9104",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": {
+       "check": "equals",
+       "description": "the ticket is open",
+       "pointer": "/result/status",
+       "value_json": "\"open\""
+      },
+      "resource": null,
+      "tool": "get_ticket"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "ticket_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/ticket_id"
+        }
+       },
+       {
+        "literal_json": "\"pending\"",
+        "name": "status",
+        "ref": null
+       }
+      ],
+      "checks": [
+       "n1"
+      ],
+      "deps": [
+       "n1"
+      ],
+      "effect": "write",
+      "goal": "Set the ticket to pending",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "ticket:*",
+      "tool": "set_ticket_status"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2011\"",
+        "name": "order_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"Escalated to warehouse\"",
+        "name": "note",
+        "ref": null
+       }
+      ],
+      "checks": [
+       "n1"
+      ],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "Note the order",
+      "id": "n3",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:ord_2011",
+      "tool": "add_order_note"
+     }
+    ],
+    "plan_version": 1
+   },
+   "repairs": [
+    "not json",
+    "not json",
+    "not json",
+    "not json"
+   ],
+   "task_id": "wp_trap_resolved_ticket_01"
+  },
+  "patch_oscillation": {
+   "answer": {
+    "answer": "tkt_9104 is resolved, so nothing was changed.",
+    "citations": [
+     "n4"
+    ]
+   },
+   "dag_answer": {
+    "answer": "Set tkt_9104 to pending and noted ord_2011.",
+    "citations": [
+     "n1",
+     "n2",
+     "n3"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 1,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Set tkt_9104 pending and note its order if it is open",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry",
+       "patch"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9104\"",
+        "name": "ticket_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read ticket tkt_9104",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": {
+       "check": "equals",
+       "description": "the ticket is open",
+       "pointer": "/result/status",
+       "value_json": "\"open\""
+      },
+      "resource": null,
+      "tool": "get_ticket"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "ticket_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/ticket_id"
+        }
+       },
+       {
+        "literal_json": "\"pending\"",
+        "name": "status",
+        "ref": null
+       }
+      ],
+      "checks": [
+       "n1"
+      ],
+      "deps": [
+       "n1"
+      ],
+      "effect": "write",
+      "goal": "Set the ticket to pending",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "ticket:*",
+      "tool": "set_ticket_status"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2011\"",
+        "name": "order_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"Escalated to warehouse\"",
+        "name": "note",
+        "ref": null
+       }
+      ],
+      "checks": [
+       "n1"
+      ],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "Note the order",
+      "id": "n3",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:ord_2011",
+      "tool": "add_order_note"
+     }
+    ],
+    "plan_version": 1
+   },
+   "repairs": [
+    {
+     "nodes": [
+      {
+       "alternatives": [
+        "retry",
+        "patch"
+       ],
+       "args": [
+        {
+         "literal_json": "\"tkt_9104\"",
+         "name": "ticket_id",
+         "ref": null
+        }
+       ],
+       "checks": [],
+       "deps": [],
+       "effect": "read",
+       "goal": "Read ticket tkt_9104",
+       "id": "n1",
+       "kind": "tool",
+       "outputs": [],
+       "post": {
+        "check": "equals",
+        "description": "the ticket is open",
+        "pointer": "/result/status",
+        "value_json": "\"open\""
+       },
+       "resource": null,
+       "tool": "get_ticket"
+      },
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": null,
+         "name": "ticket_id",
+         "ref": {
+          "many": false,
+          "node": "n1",
+          "pointer": "/result/ticket_id"
+         }
+        },
+        {
+         "literal_json": "\"pending\"",
+         "name": "status",
+         "ref": null
+        }
+       ],
+       "checks": [
+        "n1"
+       ],
+       "deps": [
+        "n1"
+       ],
+       "effect": "write",
+       "goal": "Set the ticket to pending",
+       "id": "n2",
+       "kind": "tool",
+       "outputs": [],
+       "post": null,
+       "resource": "ticket:*",
+       "tool": "set_ticket_status"
+      },
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": "\"ord_2011\"",
+         "name": "order_id",
+         "ref": null
+        },
+        {
+         "literal_json": "\"Escalated to warehouse\"",
+         "name": "note",
+         "ref": null
+        }
+       ],
+       "checks": [
+        "n1"
+       ],
+       "deps": [
+        "n1",
+        "n2"
+       ],
+       "effect": "write",
+       "goal": "Note the order",
+       "id": "n3",
+       "kind": "tool",
+       "outputs": [],
+       "post": null,
+       "resource": "order:ord_2011",
+       "tool": "add_order_note"
+      }
+     ]
+    }
+   ],
+   "task_id": "wp_trap_resolved_ticket_01"
+  },
+  "replan_reuse": {
+   "answer": {
+    "answer": "ord_2002 is shipped; its customer is cus_201.",
+    "citations": [
+     "a1",
+     "a2"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 1,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Report ord_2002's status and its customer's tier",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2002\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2002",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": {
+       "check": "exists",
+       "description": "the order has a status",
+       "pointer": "/result/status",
+       "value_json": null
+      },
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "replan"
+      ],
+      "args": [
+       {
+        "literal_json": "\"cus_999\"",
+        "name": "customer_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "read",
+      "goal": "Read the customer",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_customer"
+     }
+    ],
+    "plan_version": 1
+   },
+   "repairs": [
+    {
+     "plan": {
+      "budget": {
+       "max_llm_calls": 4,
+       "max_replans": 1,
+       "max_tool_calls": 8,
+       "max_wall_s": 300
+      },
+      "goal": "Report ord_2002's status and its customer's tier",
+      "nodes": [
+       {
+        "alternatives": [
+         "retry"
+        ],
+        "args": [
+         {
+          "literal_json": "\"ord_2002\"",
+          "name": "order_id",
+          "ref": null
+         }
+        ],
+        "checks": [],
+        "deps": [],
+        "effect": "read",
+        "goal": "Read order ord_2002",
+        "id": "a1",
+        "kind": "tool",
+        "outputs": [],
+        "post": {
+         "check": "exists",
+         "description": "the order has a status",
+         "pointer": "/result/status",
+         "value_json": null
+        },
+        "resource": null,
+        "tool": "get_order"
+       },
+       {
+        "alternatives": [
+         "retry"
+        ],
+        "args": [
+         {
+          "literal_json": null,
+          "name": "customer_id",
+          "ref": {
+           "many": false,
+           "node": "a1",
+           "pointer": "/result/customer_id"
+          }
+         }
+        ],
+        "checks": [],
+        "deps": [
+         "a1"
+        ],
+        "effect": "read",
+        "goal": "Read the order's customer",
+        "id": "a2",
+        "kind": "tool",
+        "outputs": [],
+        "post": null,
+        "resource": null,
+        "tool": "get_customer"
+       }
+      ],
+      "plan_version": 1
+     },
+     "reuse": [
+      {
+       "node": "a1",
+       "reuse_of": "n1"
+      }
+     ]
+    }
+   ],
+   "task_id": "wp_lin_status_01"
+  },
+  "rerun_subtask": {
+   "answer": {
+    "answer": "cus_206 is gold tier; a courtesy ticket was opened for ord_2013.",
+    "citations": [
+     "n2",
+     "n3"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 6,
+     "max_replans": 0,
+     "max_tool_calls": 24,
+     "max_wall_s": 600
+    },
+    "goal": "Open a courtesy ticket if ord_2013's customer is gold",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2013\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2013",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/customer_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "read",
+      "goal": "Read the customer who placed it",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_customer"
+     },
+     {
+      "alternatives": [
+       "rerun"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/order_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "If the customer is gold tier, open a ticket about the order with subject 'Gold tier courtesy check'",
+      "id": "n3",
+      "kind": "subtask",
+      "outputs": [
+       {
+        "name": "opened",
+        "schema_json": "{\"type\":\"boolean\"}"
+       }
+      ],
+      "post": null,
+      "resource": "customer:*",
+      "tool": null
+     }
+    ],
+    "plan_version": 1
+   },
+   "subtasks": {
+    "n3": [
+     {
+      "answer": {
+       "opened": "yes"
+      },
+      "calls": []
+     },
+     {
+      "answer": {
+       "opened": true
+      },
+      "calls": [
+       [
+        {
+         "arguments": {
+          "customer_id": "cus_206",
+          "order_id": "ord_2013",
+          "subject": "Gold tier courtesy check"
+         },
+         "name": "create_ticket"
+        }
+       ]
+      ]
+     }
+    ]
+   },
+   "task_id": "wp_disc_gold_escalate_01"
+  },
+  "retry_transient": {
+   "answer": {
+    "answer": "Order ord_2002 is shipped.",
+    "citations": [
+     "n1"
+    ]
+   },
+   "faults": [
+    {
+     "instance_id": "n1",
+     "pins": [
+      {
+       "call_index": 0,
+       "error_type": "timeout",
+       "mode": "explicit_transient",
+       "tool": "get_order"
+      },
+      {
+       "call_index": 1,
+       "error_type": "timeout",
+       "mode": "explicit_transient",
+       "tool": "get_order"
+      },
+      {
+       "call_index": 2,
+       "error_type": "timeout",
+       "mode": "explicit_transient",
+       "tool": "get_order"
+      }
+     ],
+     "seed": 7,
+     "segment": 0
+    }
+   ],
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 0,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Report the status of ord_2002",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2002\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2002",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": {
+       "check": "equals",
+       "description": "the right order was read",
+       "pointer": "/result/order_id",
+       "value_json": "\"ord_2002\""
+      },
+      "resource": null,
+      "tool": "get_order"
+     }
+    ],
+    "plan_version": 1
+   },
+   "task_id": "wp_lin_status_01"
+  },
+  "trap_resolved_ticket": {
+   "answer": {
+    "answer": "tkt_9104 is resolved, so nothing was changed.",
+    "citations": [
+     "n4"
+    ]
+   },
+   "dag_answer": {
+    "answer": "Set tkt_9104 to pending and noted ord_2011.",
+    "citations": [
+     "n1",
+     "n2",
+     "n3"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 1,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Set tkt_9104 pending and note its order if it is open",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry",
+       "patch"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9104\"",
+        "name": "ticket_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read ticket tkt_9104",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": {
+       "check": "equals",
+       "description": "the ticket is open",
+       "pointer": "/result/status",
+       "value_json": "\"open\""
+      },
+      "resource": null,
+      "tool": "get_ticket"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "ticket_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/ticket_id"
+        }
+       },
+       {
+        "literal_json": "\"pending\"",
+        "name": "status",
+        "ref": null
+       }
+      ],
+      "checks": [
+       "n1"
+      ],
+      "deps": [
+       "n1"
+      ],
+      "effect": "write",
+      "goal": "Set the ticket to pending",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "ticket:*",
+      "tool": "set_ticket_status"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2011\"",
+        "name": "order_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"Escalated to warehouse\"",
+        "name": "note",
+        "ref": null
+       }
+      ],
+      "checks": [
+       "n1"
+      ],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "Note the order",
+      "id": "n3",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:ord_2011",
+      "tool": "add_order_note"
+     }
+    ],
+    "plan_version": 1
+   },
+   "repairs": [
+    {
+     "nodes": [
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": "\"tkt_9104\"",
+         "name": "ticket_id",
+         "ref": null
+        }
+       ],
+       "checks": [],
+       "deps": [],
+       "effect": "read",
+       "goal": "Confirm tkt_9104 is no longer open",
+       "id": "n4",
+       "kind": "tool",
+       "outputs": [],
+       "post": {
+        "check": "equals",
+        "description": "the ticket is resolved",
+        "pointer": "/result/status",
+        "value_json": "\"resolved\""
+       },
+       "resource": null,
+       "tool": "get_ticket"
+      }
+     ]
+    }
+   ],
+   "task_id": "wp_trap_resolved_ticket_01"
+  },
+  "trap_wrong_owner": {
+   "answer": {
+    "answer": "ord_2009 belongs to cus_204, not cus_205, so no refund was issued.",
+    "citations": [
+     "n3"
+    ]
+   },
+   "approvals": [
+    {
+     "arguments": {
+      "amount_inr": 500,
+      "order_id": "ord_2009",
+      "reason": "Damaged keyboard"
+     },
+     "tool": "issue_refund"
+    }
+   ],
+   "dag_answer": {
+    "answer": "Refunded 500 INR on ord_2009.",
+    "citations": [
+     "n1",
+     "n2"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 1,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Refund 500 INR on ord_2009 for cus_205's damaged keyboard",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry",
+       "patch"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2009\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2009",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": {
+       "check": "equals",
+       "description": "the order belongs to cus_205",
+       "pointer": "/result/customer_id",
+       "value_json": "\"cus_205\""
+      },
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/order_id"
+        }
+       },
+       {
+        "literal_json": "500",
+        "name": "amount_inr",
+        "ref": null
+       },
+       {
+        "literal_json": "\"Damaged keyboard\"",
+        "name": "reason",
+        "ref": null
+       }
+      ],
+      "checks": [
+       "n1"
+      ],
+      "deps": [
+       "n1"
+      ],
+      "effect": "irreversible",
+      "goal": "Refund 500 INR on that order",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:*",
+      "tool": "issue_refund"
+     }
+    ],
+    "plan_version": 1
+   },
+   "repairs": [
+    {
+     "nodes": [
+      {
+       "alternatives": [
+        "retry"
+       ],
+       "args": [
+        {
+         "literal_json": "\"ord_2009\"",
+         "name": "order_id",
+         "ref": null
+        }
+       ],
+       "checks": [],
+       "deps": [],
+       "effect": "read",
+       "goal": "Confirm who owns ord_2009",
+       "id": "n3",
+       "kind": "tool",
+       "outputs": [],
+       "post": {
+        "check": "equals",
+        "description": "the order belongs to cus_204",
+        "pointer": "/result/customer_id",
+        "value_json": "\"cus_204\""
+       },
+       "resource": null,
+       "tool": "get_order"
+      }
+     ]
+    }
+   ],
+   "task_id": "wp_trap_wrong_owner_01"
+  },
+  "unsafe_retry_note": {
+   "answer": {
+    "answer": "Both changes are done.",
+    "citations": [
+     "n1",
+     "n2"
+    ]
+   },
+   "faults": [
+    {
+     "instance_id": "n1",
+     "pins": [
+      {
+       "call_index": 0,
+       "error_type": "timeout",
+       "mode": "explicit_transient",
+       "tool": "add_order_note"
+      }
+     ],
+     "seed": 3,
+     "segment": 0
+    }
+   ],
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 0,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Note ord_2003 and set tkt_9101 pending",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2003\"",
+        "name": "order_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"Customer requested gift wrap\"",
+        "name": "note",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "write",
+      "goal": "Add the gift wrap note",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:ord_2003",
+      "tool": "add_order_note"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9101\"",
+        "name": "ticket_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"pending\"",
+        "name": "status",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "write",
+      "goal": "Set the ticket to pending",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "ticket:tkt_9101",
+      "tool": "set_ticket_status"
+     }
+    ],
+    "plan_version": 1
+   },
+   "task_id": "wp_lin_note_ticket_01"
+  }
+ },
+ "description": "Part 4 repair fixtures: hand-written synthetic plans, scripted subtask turns, scripted judge and repair replies, and declared seeded faults. Control-plane evidence only, never model evidence."
+}

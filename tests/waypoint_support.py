@@ -218,28 +218,44 @@ def execution_case(name: str) -> dict[str, Any]:
     return copy.deepcopy(_execution_cases()[name])
 
 
-def scripted_services(names, *, answers=None, plan_turns=None, streaming_chunks: int | None = None, calls=None):
+def scripted_services(names, *, answers=None, plan_turns=None, streaming_chunks: int | None = None, calls=None,
+                      cases=None, judge_turns=None, repair_turns=None):
     """A ``service_factory`` for plan modes: each unit's planner gets its case's plan, its finalizer the case's answer.
 
     ``answers`` overrides a case's answer turn; ``plan_turns`` overrides a case's planner turns; ``calls`` collects
-    every scripted llama call (grammar presence and id_slot) when given.
+    every scripted llama call (grammar presence and id_slot) when given. Part 4: ``cases`` supplies case dicts directly
+    (repair fixtures); ``judge_turns``/``repair_turns`` (or a case's ``judge``/``repairs``) script the judge and the
+    repair calls (decompose, patch, replan) in order, one shared queue per unit.
     """
     from toolsmith.api import ToolsmithService
     from toolsmith.repair import RepairPolicy
     from waypoint.planner import ScriptedLlamaClient
 
-    cases = {name: execution_case(name) for name in names}
+    cases = dict(cases) if cases is not None else {name: execution_case(name) for name in names}
     by_task = {case["task_id"]: name for name, case in cases.items()}
-    plans = {name: case["plan"] for name, case in cases.items()}
+    plans = {name: case["plan"] for name, case in cases.items() if case.get("plan") is not None}
+    queues: dict[tuple[str, str], list] = {}
+
+    def queue(name, kind, default):
+        key = (name, kind)
+        if key not in queues:
+            queues[key] = [turn if isinstance(turn, dict) and set(turn) <= {"error", "truncated"} else
+                           {"content": turn if isinstance(turn, str) else json.dumps(turn)} for turn in default]
+        return queues[key]
 
     def factory(unit, owner):
         name = by_task[unit.task.task_id]
         if owner.endswith("/solver"):
             answer = (answers or {}).get(name, cases[name]["answer"])
             turns = [{"content": answer if isinstance(answer, str) else json.dumps(answer)}]
+        elif owner.endswith("/judge"):
+            turns = queue(name, "judge", (judge_turns or {}).get(name, cases[name].get("judge", [])))
+        elif owner.endswith("/repair"):
+            turns = queue(name, "repair", (repair_turns or {}).get(name, cases[name].get("repairs", [])))
         else:
             turns = list((plan_turns or {}).get(name, [{"plan": name}]))
-        llama = ScriptedLlamaClient(turns, plans)
+        llama = ScriptedLlamaClient([], plans)
+        llama.turns = turns  # a shared queue for judge/repair turns (each call pops the next one)
         if calls is not None:
             calls.append((unit.task.task_id, owner, llama.calls))
         return ToolsmithService(llama, JsonRenderer(), repair_policy=RepairPolicy(max_repairs=1))
@@ -283,3 +299,70 @@ def thread_runtime(slots: int = 2, *, workers: int = 4, node_workers: int | None
 
     return WaypointRuntime(SchedulerPlan(agent_slots=slots, cpu_workers=1, io_threads=1, episode_workers=workers),
                            cpu_executor=lambda: ThreadPoolExecutor(1), node_workers=node_workers)
+
+
+# Part 4: repair fixtures (synthetic plans, scripted subtask turns, judge answers, repair replies, seeded faults)
+
+REPAIR_CASES = ROOT / "tests" / "fixtures" / "waypoint" / "repair" / "cases.json"
+MONITOR_CASES = ROOT / "tests" / "fixtures" / "waypoint" / "monitor" / "cases.json"
+
+
+@functools.lru_cache(maxsize=1)
+def _repair_cases() -> dict[str, Any]:
+    return json.loads(REPAIR_CASES.read_text(encoding="utf-8"))["cases"]
+
+
+def repair_case(name: str) -> dict[str, Any]:
+    import copy
+
+    return copy.deepcopy(_repair_cases()[name])
+
+
+def monitor_cases() -> dict[str, Any]:
+    return json.loads(MONITOR_CASES.read_text(encoding="utf-8"))
+
+
+def attempt_subtask_factory(scripts):
+    """Scripted subtask clients where an entry may be a list: the n-th run of that instance gets the n-th script."""
+    from waypoint.execution import ScriptedNodeAgent
+
+    counters: dict[tuple[str, str], int] = {}
+
+    def factory(task, node, instance, owner):
+        table = scripts[task.task_id]
+        entry = table.get(instance.instance_id) if instance.instance_id in table else table[node.id]
+        if isinstance(entry, list):
+            key = (task.task_id, instance.instance_id)
+            count = counters.get(key, 0)
+            counters[key] = count + 1
+            entry = entry[min(count, len(entry) - 1)]
+        return ScriptedNodeAgent({instance.instance_id: entry}, node.id, instance)
+
+    factory.pass_slot = False  # type: ignore[attr-defined]
+    return factory
+
+
+def run_repair(root: Path, mode: str, names, *, run_id=None, approvals=None, repair=None, monitor=None, adapt=None,
+               dag_answers: bool = False, runtime=None, max_parallel: int = 4, plan_turns=None, cases=None):
+    """Run repair fixture ``names`` through ``run_plan_mode`` in ``mode`` (any plan mode) on CPU fakes.
+
+    ``cases`` maps extra names to case dicts (for example a part 3 execution case) used instead of the fixture file."""
+    from waypoint.modes import build_plan_run_manifest, mode_config, run_plan_mode
+
+    cases = {name: (dict(cases)[name] if cases and name in cases else repair_case(name)) for name in names}
+    faults = [{"task_id": case["task_id"], **item} for case in cases.values() for item in case.get("faults", [])]
+    extra = {"repair": repair, "monitor": monitor, "adapt": adapt, "faults": faults} if mode in ("waypoint", "adapt") else {}
+    config = mode_config(mode, max_parallel=max_parallel, **extra)
+    if approvals is None:
+        approvals = [item for case in cases.values() for item in case.get("approvals", [])]
+    manifest = build_plan_run_manifest(
+        run_id or f"wp4-{mode}", suite(), config=config, task_ids=[case["task_id"] for case in cases.values()],
+        model={"profile": "scripted", "model": "synthetic/repair-cases"}, generation={"temperature": 0.0},
+        serving={}, scheduler=runtime.plan.as_dict() if runtime is not None else {}, evidence="cpu_scripted_control_plane",
+        local_artifact_root=root, approvals=approvals,
+    )
+    answers = {name: case["dag_answer"] for name, case in cases.items() if dag_answers and "dag_answer" in case}
+    scripts = {case["task_id"]: case.get("subtasks", {}) for case in cases.values()}
+    return run_plan_mode(suite(), manifest, run_dir=root / "run", runtime=runtime,
+                         service_factory=scripted_services(names, cases=cases, answers=answers, plan_turns=plan_turns),
+                         subtask_client_factory=attempt_subtask_factory(scripts))

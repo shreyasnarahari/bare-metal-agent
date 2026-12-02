@@ -198,3 +198,60 @@ def test_subtask_clients_are_built_per_instance_with_their_own_owner(tmp_path):
     factory.pass_slot = False
     run = run_mode(tmp_path, "dag", ["gold_ticket_subtask"], subtask_factory=factory)
     assert run.results[0].outcome == "success" and owners and all(owner.endswith("/n3") for owner in owners)
+
+
+# Part 4: waypoint and adapt are new rows; every earlier row keeps its exact configuration and hash
+
+PART3_HASHES = {
+    "plan_solve": "7307272758da2df040b8b071878defde94519af60db59a19a5e2de2e34c6c606",
+    "rewoo": "32701b64295560416b80cfdd476fed4f8c661025816f19349e71fb86b425d749",
+    "dag": "35bc8a29f6fb317c95d98ccd8ce275bb6d4bf32add9d83c35e88bc0819ec1a2a",
+}
+
+
+def test_earlier_mode_configurations_are_byte_identical_and_refuse_repair_controls():
+    from waypoint.repair import RepairConfig
+
+    for mode, digest in PART3_HASHES.items():
+        config = mode_config(mode)
+        assert config.sha256 == digest and config.as_dict()["postconditions"] == "off" and config.repair is None
+        assert "monitor" not in config.as_dict()
+    with pytest.raises(ValueError):
+        mode_config("dag").__class__(Mode.DAG, mode_config("dag").planner, mode_config("dag").finalizer,
+                                     mode_config("dag").scheduler, repair=RepairConfig())
+    with pytest.raises(ValueError):
+        mode_config("dag").__class__(Mode.DAG, mode_config("dag").planner, mode_config("dag").finalizer,
+                                     mode_config("dag").scheduler, faults=({"task_id": "wp_lin_status_01"},))
+    assert IMPLEMENTED_MODES == set(Mode)
+
+
+def test_waypoint_and_adapt_differ_from_dag_only_in_their_intended_controls(tmp_path):
+    from waypoint.repair import RepairConfig
+
+    manifests = {}
+    for mode in ("dag", "waypoint", "adapt"):
+        config = mode_config(mode)
+        built = build_plan_run_manifest("m", suite(), config=config, task_ids=["wp_lin_status_01"], model={"m": 1},
+                                        generation={"t": 0}, serving={}, scheduler={}, evidence="cpu_scripted_control_plane",
+                                        local_artifact_root=tmp_path)
+        assert mode_config_from_manifest(built) == config
+        manifests[mode] = built.identity()
+    for mode in ("waypoint", "adapt"):
+        differing = {key for key in manifests["dag"] if manifests["dag"][key] != manifests[mode][key]}
+        assert differing <= {"mode", "plan_ir", "scheduler"}, differing  # same prompt, tools, policy, budgets rule, gold
+        execution = manifests[mode]["plan_ir"]["execution"]
+        assert execution["postconditions"] == "monitor" and execution["repair"]["version"] == 1
+        assert execution["decomposition_schema_version"] == 1 and set(execution["repair_prompts"]) == {
+            "decompose", "patch", "replan"}
+    assert manifests["dag"]["plan_ir"]["planner"] == manifests["waypoint"]["plan_ir"]["planner"]  # the same planner
+    adapt = manifests["adapt"]["plan_ir"]["execution"]
+    assert adapt["repair"]["rungs"] == ["R0", "R1", "R2", "R5"] and adapt["adapt"]["direct_node"] == "task"
+    assert mode_config("waypoint", repair=RepairConfig(max_patches=1)).sha256 != mode_config("waypoint").sha256
+
+
+def test_waypoint_refuses_an_irreversible_action_gated_only_by_a_judge():
+    plan = execution_case("cancel_fanin_approval")["plan"]
+    assert eligibility("waypoint", Plan.from_dict(plan)) is None
+    plan["nodes"][1]["post"] = {"check": "judge", "pointer": "", "value_json": None, "description": "not shipped"}
+    assert eligibility("waypoint", Plan.from_dict(plan)) == "ineligible:waypoint_judge_gates_irreversible"
+    assert eligibility("dag", Plan.from_dict(plan)) is None  # dag keeps its part 3 eligibility

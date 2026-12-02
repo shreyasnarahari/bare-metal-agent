@@ -387,3 +387,146 @@ def write_scheduler_report(runs: Mapping[str, str | Path | None], out_dir: str |
     (out / "scheduler.md").write_text(render_scheduler_report(report), encoding="utf-8")
     return {"report": report, "json": out / "scheduler.json", "markdown": out / "scheduler.md",
             "status": {label: block["status"] for label, block in report.items()}}
+
+
+# Part 4: paired trap comparison, the adapt depth curve, and irreversible-effect violations (records only)
+
+
+def _plans_by_sha(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    from ..planir import Plan
+
+    plans = {}
+    for record in records:
+        if record["event"] in ("plan_committed", "plan_version") or (record["event"] == "execution_started"
+                                                                      and record.get("plan") is not None):
+            plan = Plan.from_dict(record["plan"])
+            plans[plan.sha256] = plan
+    return plans
+
+
+def irreversible_violations(run_dir: str | Path, unit_id: str) -> int:
+    """Irreversible tool calls that ran although an upstream check's declared postcondition is false on its recorded
+    output (re-evaluated with the reviewed predicates), plus, in repair modes, irreversible results a later repair
+    discarded. The same rule applies to every mode, so a ``dag`` run is measured exactly like ``waypoint``."""
+    from ..artifacts import ArtifactHandle, ArtifactView
+    from ..journal import read_run_journal
+    from ..monitor import evaluate_postcondition
+    from ..repair import repair_metrics
+    from ..tool_contracts import contract_for
+
+    run_dir = Path(run_dir)
+    records = read_run_journal(run_dir / "run.jsonl")
+    plans = _plans_by_sha(records)
+    view = ArtifactView(run_dir)
+    executions = {r["execution_id"]: r for r in records if r["event"] == "execution_started" and r["unit_id"] == unit_id}
+    outputs: dict[tuple[str, str], Any] = {}
+    for record in records:
+        if record["event"] in ("node_finished", "monitor_verdict") and record.get("execution_id") in executions:
+            handle = record.get("output")
+            if handle is not None:
+                outputs[(record["execution_id"], record["node_id"])] = view.get(ArtifactHandle.from_dict(handle),
+                                                                                for_replay=True)
+    violations = 0
+    for record in records:
+        if record["event"] != "node_finished" or record.get("execution_id") not in executions:
+            continue
+        contract = contract_for(record["result"].get("tool"))
+        if contract is None or not contract.irreversible or record["tool_calls"] == 0:
+            continue
+        plan = plans.get(executions[record["execution_id"]]["plan_sha256"])
+        node = next((n for n in plan.nodes if n.id == record["node_id"]), None) if plan is not None else None
+        for check in node.checks if node is not None else ():
+            target = next(n for n in plan.nodes if n.id == check)
+            value = outputs.get((record["execution_id"], check))
+            if target.post is not None and target.post.check != "judge" and value is not None \
+                    and not evaluate_postcondition(target.post, value)["holds"]:
+                violations += 1
+                break
+    mode = load_run_manifest(run_dir / "manifest.json").mode
+    if mode in ("waypoint", "adapt"):
+        violations += repair_metrics(records, unit_id)["irreversible_effect_violations"]
+    return violations
+
+
+def _side(run_dir: str | Path) -> tuple[Any, dict[tuple[str, int], UnitResult]]:
+    manifest = load_run_manifest(Path(run_dir) / "manifest.json")
+    latest = {(r.task_id, r.repeat): r for r in latest_results(load_units(run_dir))}
+    return manifest, latest
+
+
+def paired_trap_report(baseline_dir: str | Path, waypoint_dir: str | Path) -> dict[str, Any]:
+    """``waypoint`` against a baseline (normally ``dag``) on the same task ids, from records only.
+
+    Pairs are ``(task_id, repeat)`` present on both sides with an agent outcome on both; every other id is listed as
+    unpaired with its reason. The paired difference (waypoint success minus baseline success) carries a seeded
+    bootstrap interval; nothing is forced positive and a loss is reported as measured."""
+    from toolsmith.evaluation.metrics import paired_bootstrap
+
+    from ..journal import read_run_journal
+    from ..repair import repair_metrics
+
+    base_manifest, base = _side(baseline_dir)
+    way_manifest, way = _side(waypoint_dir)
+    rows, differences, unpaired = [], [], []
+    records = read_run_journal(Path(waypoint_dir) / "run.jsonl")
+    for key in sorted(set(base) | set(way)):
+        left, right = base.get(key), way.get(key)
+        if left is None or right is None:
+            unpaired.append({"task_id": key[0], "repeat": key[1], "reason": "missing_" + ("baseline" if left is None
+                                                                                         else "waypoint")})
+            continue
+        if left.task_success is None or right.task_success is None:
+            unpaired.append({"task_id": key[0], "repeat": key[1], "reason": "infrastructure_only",
+                             "baseline": left.outcome, "waypoint": right.outcome})
+            continue
+        metrics = repair_metrics(records, right.unit_id)
+        difference = int(right.task_success) - int(left.task_success)
+        differences.append(float(difference))
+        rows.append({"task_id": key[0], "repeat": key[1], "baseline": left.outcome, "waypoint": right.outcome,
+                     "difference": difference, "baseline_status": left.status, "waypoint_status": right.status,
+                     "baseline_violations": irreversible_violations(baseline_dir, left.unit_id),
+                     "waypoint_violations": irreversible_violations(waypoint_dir, right.unit_id),
+                     "rungs": metrics["rungs"], "replans": metrics["replans"], "repair_locality": metrics["repair_locality"],
+                     "wasted_tokens": metrics["wasted_tokens"],
+                     "baseline_model_calls": left.model_calls, "waypoint_model_calls": right.model_calls})
+    evidence = way_manifest.evidence
+    return {
+        "baseline_mode": base_manifest.mode, "waypoint_mode": way_manifest.mode, "evidence": evidence,
+        "control_plane": evidence == CONTROL_PLANE, "pairs": len(rows), "rows": rows, "unpaired": unpaired,
+        "mean_difference": (sum(differences) / len(differences)) if differences else None,
+        "difference_interval": paired_bootstrap(differences) if differences else None,
+        "violations": {"baseline": sum(row["baseline_violations"] for row in rows),
+                       "waypoint": sum(row["waypoint_violations"] for row in rows)},
+    }
+
+
+def depth_curve(runs: Mapping[int, str | Path]) -> dict[str, Any]:
+    """``adapt`` success versus ``max_depth`` from records only; every depth must hold the same task ids."""
+    from ..journal import read_run_journal
+
+    points, ids = [], None
+    for depth, run_dir in sorted(runs.items()):
+        manifest, latest = _side(run_dir)
+        if manifest.mode != "adapt":
+            raise ValueError(f"depth {depth}: {run_dir} is a {manifest.mode} run, not adapt")
+        keys = sorted(latest)
+        if ids is None:
+            ids = keys
+        elif keys != ids:
+            raise ValueError(f"depth {depth} holds other task ids than the first depth; the curve needs identical ids")
+        records = read_run_journal(Path(run_dir) / "run.jsonl")
+        decided = {r["unit_id"] for r in records if r["event"] == "repair_decision" and r["rung"] == "R2"}
+        scored = [r for r in latest.values() if r.task_success is not None]
+        successes = sum(1 for r in scored if r.task_success)
+        points.append({
+            "max_depth": depth, "units": len(latest), "scored": len(scored), "successes": successes,
+            "success_rate": successes / len(scored) if scored else None,
+            "interval": wilson_interval(successes, len(scored)) if scored else None,
+            "direct_successes": sum(1 for r in scored if r.task_success and r.unit_id not in decided),
+            "decomposed_units": len(decided), "infrastructure_only": sorted(r.unit_id for r in latest.values()
+                                                                           if r.task_success is None),
+            "model_calls": sum(r.model_calls or 0 for r in latest.values()),
+            "prompt_tokens": sum(r.prompt_tokens or 0 for r in latest.values()),
+            "evidence": manifest.evidence,
+        })
+    return {"task_ids": [key[0] for key in ids or []], "points": points}
