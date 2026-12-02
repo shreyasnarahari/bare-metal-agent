@@ -69,7 +69,7 @@ import os
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -965,6 +965,7 @@ def run_plan_mode(
     max_tokens: int = 512,
     node_workers: int | None = None,
     on_unit: Callable[[UnitResult], None] | None = None,
+    only: Collection[str] | None = None,
 ) -> PlanModeRun:
     """Run every unit of a plan-mode manifest not already complete (module docstring); resumable and replay-verified.
 
@@ -991,6 +992,11 @@ def run_plan_mode(
         if pending:
             raise RuntimeError("run.jsonl is finished but units are pending; the records were edited")
         return PlanModeRun(run_dir, manifest, [done[unit.unit_id] for unit in units], 0, True)
+    from .eval.react import select_only
+
+    partial, pending = select_only(units, pending, only)
+    if partial and not pending:
+        return PlanModeRun(run_dir, manifest, [done[unit.unit_id] for unit in units if unit.unit_id in done], 0, resumed)
     if not journal.started:
         journal.append("run_started", run_id=manifest.run_id, version=WAYPOINT_JOURNAL_VERSION,
                        manifest_sha256=manifest.sha256, mode=manifest.mode, units=len(units))
@@ -1015,6 +1021,9 @@ def run_plan_mode(
             pool.close()
     latest = store.latest()
     missing = [unit.unit_id for unit in units if unit.unit_id not in latest]
+    if partial and not set(missing) & {unit.unit_id for unit in pending}:
+        return PlanModeRun(run_dir, manifest, [latest[unit.unit_id] for unit in units if unit.unit_id in latest],
+                           runner.attempts, resumed)
     if missing:
         raise RuntimeError(f"{len(missing)} unit(s) produced no result: {missing[:5]}")
     results = [latest[unit.unit_id] for unit in units]

@@ -21,7 +21,13 @@ execution replay. Part 4 adds node monitors and the strict local judge
 segment loop (``waypoint.repair``), immutable plan versions and structural
 diffs (``waypoint.versions``), closed AND/OR decomposition (``waypoint.decompose``),
 and the full ``waypoint`` and direct-first ``adapt`` modes (``waypoint.adapt``).
-Part 5 adds public benchmarks and live evaluation.
+Part 5 adds the six-mode paired matrix (``waypoint.eval.runner``), strict
+dataset manifests (``waypoint.eval.datasets``), record-only metrics
+(``waypoint.eval.metrics``), the pinned TextCraft, TravelPlanner, and WorfBench
+adapters with isolated drivers (``waypoint.eval.textcraft``,
+``waypoint.eval.travelplanner``, ``waypoint.eval.worfbench``), live
+orchestration (``waypoint.eval.live``), the CPU evaluation gate
+(``waypoint.eval.gate``), and the record-only results report.
 
 Importing this package has no side effects: it starts no thread, pool, server,
 or sandbox, and reads no file. Submodules are imported explicitly.

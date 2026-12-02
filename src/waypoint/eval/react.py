@@ -40,7 +40,7 @@ import json
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -630,6 +630,7 @@ def run_react_baseline(
     sleep: Callable[[float], None] = no_sleep,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     on_unit: Callable[[UnitResult], None] | None = None,
+    only: Collection[str] | None = None,
 ) -> BaselineRun:
     """Run every unit of ``manifest`` not already complete; resumable, claimed, and replay-verified.
 
@@ -662,6 +663,9 @@ def run_react_baseline(
         if pending:
             raise RuntimeError("run.jsonl is finished but units are pending; the records were edited")
         return BaselineRun(run_dir, manifest, [done[unit.unit_id] for unit in units], 0, True)
+    partial, pending = select_only(units, pending, only)
+    if partial and not pending:
+        return BaselineRun(run_dir, manifest, [done[unit.unit_id] for unit in units if unit.unit_id in done], 0, resumed)
     if not journal.started:
         journal.append("run_started", run_id=manifest.run_id, version=WAYPOINT_JOURNAL_VERSION,
                        manifest_sha256=manifest.sha256, mode=manifest.mode, units=len(units))
@@ -685,6 +689,9 @@ def run_react_baseline(
                              "Restart llama-server and run again: completed units are kept.")
     latest = store.latest()
     missing = [unit.unit_id for unit in units if unit.unit_id not in latest]
+    if partial and not set(missing) & {unit.unit_id for unit in pending}:
+        return BaselineRun(run_dir, manifest, [latest[unit.unit_id] for unit in units if unit.unit_id in latest],
+                           runner.attempts, resumed)
     if missing:
         raise RuntimeError(f"{len(missing)} unit(s) produced no result (claimed by another worker?): {missing[:5]}")
     results = [latest[unit.unit_id] for unit in units]
@@ -692,6 +699,19 @@ def run_react_baseline(
     journal.append("run_finished", run_id=manifest.run_id, units=len(units), finished=len(results),
                    outcomes=dict(sorted(outcomes.items())))
     return BaselineRun(run_dir, manifest, results, runner.attempts, resumed)
+
+
+def select_only(units: Sequence[Any], pending: Sequence[Any], only: Collection[str] | None) -> tuple[bool, list[Any]]:
+    """``(partial, pending)``: with ``only`` (part 5's balanced matrix order), run just those pending units now and
+    leave the run open (no ``run_finished``) while other units remain; an unknown id is refused."""
+    if only is None:
+        return False, list(pending)
+    wanted = set(only)
+    unknown = wanted - {unit.unit_id for unit in units}
+    if unknown:
+        raise ValueError(f"only names unit ids this run does not declare: {sorted(unknown)[:5]}")
+    chosen = [unit for unit in pending if unit.unit_id in wanted]
+    return len(chosen) < len(pending), chosen
 
 
 RUN_FILES = ("manifest.json", "run.jsonl", "units.jsonl", "checkpoint.json")

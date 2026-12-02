@@ -17,9 +17,10 @@ TOOLSMITH_NOTEBOOK = ROOT / "notebooks" / "01_toolsmith.ipynb"
 STEADYHAND_NOTEBOOK = ROOT / "notebooks" / "02_steadyhand.ipynb"
 SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "hardware")
 SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup")
-LIVE_CELLS = ("waypoint-capacity-probe", "waypoint-tokenizer-probe", "waypoint-planner-probe", "waypoint-dag-smoke",
-              "waypoint-repair-smoke", "waypoint-adapt-depth", "waypoint-autotune", "waypoint-react-baseline",
-              "waypoint-baseline-report", "waypoint-scheduler-report")
+LIVE_CELLS = ("waypoint-capacity-probe", "waypoint-tokenizer-probe", "waypoint-planner-probe", "waypoint-server-features",
+              "waypoint-dag-smoke", "waypoint-repair-smoke", "waypoint-adapt-depth", "waypoint-six-mode-smoke",
+              "waypoint-autotune", "waypoint-react-baseline", "waypoint-baseline-report", "waypoint-scheduler-report",
+              "waypoint-own-matrix", "waypoint-textcraft", "waypoint-travelplanner", "waypoint-worfbench", "waypoint-report")
 PART1_MODULES = {"waypoint.tasks", "waypoint.eval.react", "waypoint.eval.tuning", "waypoint.eval.report", "waypoint.replay",
                  "waypoint.runtime", "waypoint.manifest", "waypoint.journal", "waypoint.types"}
 PART2_MODULES = {"waypoint.planir", "waypoint.plan_schema", "waypoint.planner", "waypoint.check", "waypoint.types_check",
@@ -28,7 +29,9 @@ PART3_MODULES = {"waypoint.artifacts", "waypoint.refs", "waypoint.security", "wa
                  "waypoint.scheduler", "waypoint.execution", "waypoint.modes"}
 PART4_MODULES = {"waypoint.monitor", "waypoint.judge", "waypoint.repair", "waypoint.versions", "waypoint.decompose",
                  "waypoint.adapt"}
-ALLOWED_MODULES = PART1_MODULES | PART2_MODULES | PART3_MODULES | PART4_MODULES  # no later-part (benchmark) API
+PART5_MODULES = {"waypoint.eval", "waypoint.eval.gate", "waypoint.eval.datasets", "waypoint.eval.runner", "waypoint.eval.metrics",
+                 "waypoint.eval.live", "waypoint.eval.textcraft", "waypoint.eval.travelplanner", "waypoint.eval.worfbench"}
+ALLOWED_MODULES = PART1_MODULES | PART2_MODULES | PART3_MODULES | PART4_MODULES | PART5_MODULES
 FAKE_HF, FAKE_LOCAL = "hf-fake-token-0123456789", "local-fake-key-0123456789"
 SYNTHETIC_PLAN = json.loads((ROOT / "tests" / "fixtures" / "waypoint" / "plans" / "valid_linear_read.json").read_text())["plan"]
 
@@ -65,17 +68,25 @@ def test_the_cells_are_valid_unique_ordered_and_have_no_outputs():
         "waypoint-plan-gate",
         "waypoint-execution-gate",
         "waypoint-repair-gate",
+        "waypoint-eval-gate",
         "waypoint-live-notes",
         "waypoint-capacity-probe",
         "waypoint-tokenizer-probe",
         "waypoint-planner-probe",
+        "waypoint-server-features",
         "waypoint-dag-smoke",
         "waypoint-repair-smoke",
         "waypoint-adapt-depth",
+        "waypoint-six-mode-smoke",
         "waypoint-autotune",
         "waypoint-react-baseline",
         "waypoint-baseline-report",
         "waypoint-scheduler-report",
+        "waypoint-own-matrix",
+        "waypoint-textcraft",
+        "waypoint-travelplanner",
+        "waypoint-worfbench",
+        "waypoint-report",
         "steadyhand-server-stop",
         "cleanup",
     ]
@@ -102,15 +113,17 @@ def test_the_introduction_and_plan_describe_scope_evidence_and_delivery():
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
     ))
     assert "Waypoint/Handoff.md" in intro and "tests/test_notebook_05.py" in intro
-    assert "parts 1 to 4 implemented and CPU-verified" in intro and "part 5 pending" in intro and "src/waypoint/" in intro
-    assert "two_stage_thinking" in intro and "all five CPU gates" in intro
+    assert "parts 1 to 5 implemented and CPU-verified" in intro and "live T4/L4 review pending" in intro
+    assert "src/waypoint/" in intro and "part 5 pending" not in intro
+    assert "two_stage_thinking" in intro and "all six CPU gates" in intro
+    assert "six-mode paired" in intro and "isolated evaluation environment" in intro and "refuses to write without live records" in intro
     assert "R0–R5" in intro and "`waypoint`" in intro and "`adapt`" in intro and "judge last" in intro
     assert all(mode in intro for mode in ("`plan_solve`", "`rewoo`", "`dag`")) and "never runs a provisional node" in intro
     assert "No live GPU run" in intro and "byte for byte" in intro and "waypoint-capacity-probe" in intro
 
     plan = notebook_source("waypoint-plan")
     assert all(f"{part}." in plan for part in range(1, 6))
-    assert plan.count("**Implemented (CPU-verified); live T4/L4 review pending.**") == 4
+    assert plan.count("**Implemented (CPU-verified); live T4/L4 review pending.**") == 5
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -202,15 +215,16 @@ def test_the_settings_cell_selects_qwen3_and_derives_local_and_per_gpu_paths(tmp
 def gated(tmp_path_factory):
     """The settings cell, the CPU gate, and the baseline gate, run once on this host (sandbox only if proven here)."""
     tmp = tmp_path_factory.mktemp("gates")
-    saved = {name: os.environ.get(name) for name in ("WAYPOINT_LOCAL", "WAYPOINT_PHASE", "WAYPOINT_RUN_ID", "WAYPOINT_AFFINITY")}
+    saved = {name: os.environ.get(name) for name in ("WAYPOINT_LOCAL", "WAYPOINT_PHASE", "WAYPOINT_RUN_ID", "WAYPOINT_AFFINITY",
+                                                     "WAYPOINT_EVAL_PYTHON")}
     os.environ["WAYPOINT_LOCAL"] = str(tmp / "local")
-    for name in ("WAYPOINT_PHASE", "WAYPOINT_RUN_ID", "WAYPOINT_AFFINITY"):
+    for name in ("WAYPOINT_PHASE", "WAYPOINT_RUN_ID", "WAYPOINT_AFFINITY", "WAYPOINT_EVAL_PYTHON"):
         os.environ.pop(name, None)
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json,
                  "shutil": shutil, "time": time}
     try:
         for cell_id in ("waypoint-settings", "waypoint-cpu-gate", "waypoint-baseline-gate", "waypoint-plan-gate",
-                        "waypoint-execution-gate", "waypoint-repair-gate"):
+                        "waypoint-execution-gate", "waypoint-repair-gate", "waypoint-eval-gate"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -225,7 +239,7 @@ def gated(tmp_path_factory):
 def test_the_cpu_gate_executes_existing_components_and_the_shaped_suite(gated):
     status = gated["WAYPOINT_STATUS"]
     assert status["passed"] is True and status["implementation_present"] is True
-    assert status["implementation_status"] == "parts_1_to_4_implemented_part_5_pending"
+    assert status["implementation_status"] == "parts_1_to_5_implemented_live_review_pending"
     assert status["existing_suite"]["tasks"] == 60 and status["golden_replays"] == 3
     assert status["scripted_baseline"] == {"tasks_run": 2, "replayed": 2, "evidence": "cpu_scripted_control_only"}
     assert status["existing_tool_grammar"]["tool"] == "get_order"
@@ -310,6 +324,55 @@ def test_the_repair_gate_runs_every_rung_traps_adapt_crash_resume_and_replays_wi
     assert saved["passed"] is True and saved["checks"] == gate["checks"]
 
 
+def test_the_eval_gate_runs_six_modes_metrics_standins_and_the_live_evidence_barrier(gated):
+    gate = gated["WAYPOINT_EVAL_GATE"]
+    assert gate["passed"] is True and all(gate["checks"].values()), gate["checks"]
+    assert set(gate["checks"]) >= {"six_modes_recorded_from_their_runs", "runners_follow_the_balanced_order",
+                                   "fault_variants_listed_unsupported_for_plan_modes",
+                                   "recorded_units_durable_after_verified_mirror", "every_mode_run_replays_without_a_model",
+                                   "resume_runs_nothing", "changed_matrix_manifest_refused", "pairing_lists_every_unpaired_id",
+                                   "wilson_interval_by_hand", "throughput_needs_measured_phase_wall",
+                                   "textcraft_standin_success_decided_by_the_environment", "textcraft_prose_never_counts",
+                                   "travelplanner_standin_subset_denominators",
+                                   "worfbench_standin_invalid_predictions_stay_in_the_denominator",
+                                   "no_results_without_live_evidence"}
+    assert set(gate["matrix"]["clean_outcomes"]) == {"react", "plan_solve", "rewoo", "dag", "adapt", "waypoint"}
+    assert gate["eval_environment"]["supported"] is False  # no isolated environment in the core test process
+    assert gate["evidence"] == "cpu_synthetic_fixtures_and_standins_not_benchmark_evidence" and gate["live_results"] == "not_run"
+    saved = json.loads((gated["_tmp"] / "records" / "t4" / "waypoint" / "eval-gate.json").read_text(encoding="utf-8"))
+    assert saved["passed"] is True and saved["checks"] == gate["checks"]
+
+
+def test_the_part_5_live_cells_follow_their_contract():
+    features = notebook_source("waypoint-server-features")
+    assert "probe_server_features(" in features and "raw_client" in features and "server-features" in features
+    smoke = notebook_source("waypoint-six-mode-smoke")
+    assert "run_matrix(" in smoke and "build_matrix_manifest(" in smoke and "only=unit_ids" in smoke
+    assert "mirror_run(root / mode, drive / mode)" in smoke and "replay_run(" in smoke and "restart=" in smoke
+    assert "set_phase(f'scored-{mode}')" in smoke and "configuration_sha256" in smoke
+    matrix = notebook_source("waypoint-own-matrix")
+    assert "ScoredShapeGuard(WAYPOINT_FROZEN).require(WAYPOINT_PLAN)" in matrix and "matrix_frozen_config(" in matrix
+    assert "WAYPOINT_EXECUTION_FROZEN" in matrix and "purpose_limits=WAYPOINT_PLANNER_FROZEN.purpose_limits" in matrix
+    textcraft = notebook_source("waypoint-textcraft")
+    assert "probe_eval_environment(" in textcraft and "provision_commands(" in textcraft and "prepare_caches(" in textcraft
+    assert "unsupported_summary(" in textcraft and "RecordingModel(" in textcraft and "RuntimeLeaser(" in textcraft
+    assert "depth_points(" in textcraft and "uv" in textcraft and "KEY.txt" not in textcraft
+    assert "import subprocess" not in textcraft  # the shared namespace's subprocess is used
+    travel = notebook_source("waypoint-travelplanner")
+    assert "travelplanner_manifest(" in travel and "official_rows=waypoint_tp_rows if waypoint_tp_full else None" in travel
+    assert "subset_scores(" in travel and "test" not in travel.replace("Test queries", "")
+    worf = notebook_source("waypoint-worfbench")
+    assert "run_evaluator(" in worf and "check_parse_agreement(" in worf and "GRAPH_SCHEMA" in worf
+    for source in (travel, worf):  # infrastructure is listed, never scored as an empty or invalid prediction
+        assert "infrastructure_ids" in source and "!= 'infrastructure_retries_exhausted'" not in source
+        assert source.count("== 'infrastructure_retries_exhausted'") == 2
+    assert "never execution success" in worf
+    report = notebook_source("waypoint-report")
+    assert "write_results(" in report and "NoLiveRecords" in report and "('t4', 'l4')" in report
+    ids = [cell["id"] for cell in load()["cells"]]
+    assert ids.index("waypoint-report") == len(ids) - 3
+
+
 def test_the_live_notes_name_the_part_1_cells_and_the_two_gpu_review():
     notes = notebook_source("waypoint-live-notes")
     assert "unrun live benchmarks" in notes and "control-plane evidence only" in notes
@@ -348,7 +411,9 @@ def test_the_live_cells_follow_the_part_1_contract():
     assert autotune.index("freeze(") < autotune.index("tune_planner_concurrency(")  # the ReAct shape is frozen first
     assert "tune_execution(" in autotune and "freeze_execution(" in autotune and "execution-frozen.json" in autotune
     assert autotune.index("freeze_planner(") < autotune.index("tune_execution(")  # one frozen graph record per mode, last
-    assert "('plan_solve', 'rewoo', 'dag')" in autotune and "execution_task_ids(" in autotune
+    assert "('plan_solve', 'rewoo', 'dag', 'waypoint', 'adapt')" in autotune and "execution_task_ids(" in autotune
+    assert "config_factory=waypoint_execution_config(" in autotune and "autotune_record(" in autotune
+    assert autotune.index("freeze_execution(") < autotune.index("autotune_record(") and "-autotune.json" in autotune
     smoke = notebook_source("waypoint-dag-smoke")
     assert "('plan_solve', 'rewoo', 'dag')" in smoke and "run_plan_mode(" in smoke and "streaming=waypoint_smoke_mode == 'dag'" in smoke
     assert "replay_run(" in smoke and "verify_mirror(" in smoke and "barrier_ok" in smoke and "NodeContextFactory(" in smoke
@@ -524,7 +589,7 @@ def live(tmp_path, monkeypatch):
     for name, value in {"WAYPOINT_LOCAL": tmp_path / "local", "WAYPOINT_SERVER_LOG": tmp_path / "server.log",
                         "WAYPOINT_AUTOTUNE_CANDIDATES": "3", "WAYPOINT_AUTOTUNE_PER_SHAPE": "1"}.items():
         monkeypatch.setenv(name, str(value))
-    for name in ("WAYPOINT_PHASE", "WAYPOINT_RUN_ID", "WAYPOINT_AFFINITY"):
+    for name in ("WAYPOINT_PHASE", "WAYPOINT_RUN_ID", "WAYPOINT_AFFINITY", "WAYPOINT_EVAL_PYTHON", "WAYPOINT_EVAL_CACHE"):
         monkeypatch.delenv(name, raising=False)
     model = tmp_path / "Qwen3-8B-Q4_K_M.gguf"
     model.write_bytes(b"GGUF" + b"\0" * 64)
@@ -573,6 +638,11 @@ def test_the_live_cells_run_end_to_end_on_cpu_fakes(live):
     run_cell("waypoint-planner-probe", live)  # a rerun replays the finished runs; it never plans again
     assert FakeLlamaClient.calls == [] and live["WAYPOINT_PLANNER_PROBE"]["constrained"]["replay_ok"]
 
+    run_cell("waypoint-server-features", live)
+    features = json.loads((records / "server-features" / "t4-wide.json").read_text())
+    assert features["status"] == "complete" and features["slots_endpoint"] is False and "slots" in features["errors"]
+    assert features["id_slot"] is True and len(features["sha256"]) == 64
+
     FakeLlamaClient.calls = []
     run_cell("waypoint-dag-smoke", live)
     smoke = live["WAYPOINT_DAG_SMOKE"]
@@ -610,9 +680,21 @@ def test_the_live_cells_run_end_to_end_on_cpu_fakes(live):
         run_cell("waypoint-repair-smoke", live)  # a rerun verifies and replays the finished runs; nothing runs again
         run_cell("waypoint-adapt-depth", live)
         assert FakeLlamaClient.calls == []
+
+        os.environ["WAYPOINT_SIX_MODE_TASKS"] = "wp_lin_status_01"
+        run_cell("waypoint-six-mode-smoke", live)
+        six = live["WAYPOINT_SIX_MODE_SMOKE"]
+        assert six["passed"] and set(six["outcomes"]) == {"react", "plan_solve", "rewoo", "dag", "adapt", "waypoint"}
+        assert len(six["outcomes"]["react"]) == 3  # react runs every fault variant
+        assert six["outcomes"]["dag"]["wp_lin_status_01|clean"] == "success"
+        assert six["outcomes"]["dag"]["wp_lin_status_01|explicit_transient"] == "unsupported"  # listed, never dropped
+        assert six["slot_leases"] == sum(six["model_calls"].values())  # every model call of every mode leased
+        assert all(call["id_slot"] is not None for call in FakeLlamaClient.calls)
+        assert len(set(six["configuration_sha256"].values())) == 6 and (records / "six-mode-smoke" / "t4-wide.json").exists()
     finally:
         os.environ.pop("WAYPOINT_ADAPT_TASKS", None)
         os.environ.pop("WAYPOINT_ADAPT_DEPTHS", None)
+        os.environ.pop("WAYPOINT_SIX_MODE_TASKS", None)
 
     run_cell("waypoint-autotune", live)
     frozen = live["WAYPOINT_FROZEN"]
@@ -627,7 +709,11 @@ def test_the_live_cells_run_end_to_end_on_cpu_fakes(live):
     assert all(m["eligible"] for m in planner_frozen.selection["measurements"])
     assert (records / "autotune" / "wide-pinned-planner-frozen.json").exists()
     execution_frozen = live["WAYPOINT_EXECUTION_FROZEN"]
-    assert set(execution_frozen) == {"plan_solve", "rewoo", "dag"} and execution_frozen["plan_solve"].max_parallel == 1
+    assert set(execution_frozen) == {"plan_solve", "rewoo", "dag", "waypoint", "adapt"}
+    assert execution_frozen["plan_solve"].max_parallel == 1
+    autotune_record = json.loads((records / "autotune" / "wide-pinned-autotune.json").read_text())
+    assert autotune_record["scored"] is False and set(autotune_record["executions"]) == set(execution_frozen)
+    assert autotune_record["resume_confirmation"]["server_running_frozen_shape"] is True and autotune_record["untuned"]
     for mode, record in execution_frozen.items():
         assert record.base_sha256 == frozen.sha256 and record.planner_sha256 == planner_frozen.sha256
         assert all(m["eligible"] for m in record.selection["measurements"]), mode
@@ -657,6 +743,37 @@ def test_the_live_cells_run_end_to_end_on_cpu_fakes(live):
     assert scheduler["status"]["smoke-dag"] == "live" and scheduler["report"]["smoke-dag"]["executions"] >= 1
     assert all(block.get("speedup_claimed") is False for block in scheduler["report"].values() if block["status"] != "untested")
     assert (records / "report" / "wide" / "scheduler" / "scheduler.md").exists()
+
+    names = ("WAYPOINT_MATRIX_TASKS", "WAYPOINT_EVAL_INSTALL", "WAYPOINT_REPORT_DIR")
+    os.environ.update({"WAYPOINT_MATRIX_TASKS": "wp_lin_status_01", "WAYPOINT_EVAL_INSTALL": "0",
+                       "WAYPOINT_REPORT_DIR": str(live["WAYPOINT_LOCAL"] / "results")})
+    try:
+        FakeLlamaClient.calls = []
+        run_cell("waypoint-own-matrix", live)
+        matrix = live["WAYPOINT_OWN_MATRIX"]
+        assert all(matrix["replay_ok"].values()) and matrix["mirror"]["durable"] and matrix["problems"] == []
+        assert matrix["frozen_config_hash"] == live["WAYPOINT_AUTOTUNE"]["matrix_frozen_config"]
+        assert matrix["slot_leases"] == sum(matrix["model_calls"].values())
+        assert (records / "matrix" / "t4-wide-pinned.json").exists()
+        for cell_id in ("waypoint-textcraft", "waypoint-travelplanner", "waypoint-worfbench"):
+            run_cell(cell_id, live)
+        for name in ("textcraft", "travelplanner", "worfbench"):  # no isolated environment: nothing starts
+            summary = json.loads((records / name / "t4-wide.json").read_text())
+            assert summary["status"] == "unsupported"
+            assert summary["reason"] == "unsupported:no_isolated_evaluation_environment" and summary["results"] is None
+        run_cell("waypoint-report", live)
+        assert live["WAYPOINT_RESULTS"]["live_gpus"] == ["t4"]
+        text = (records / "report" / "RESULTS.md").read_text()
+        assert "textcraft**: `unsupported`" in text and "**l4**: no live records (`not_run`)" in text
+        assert (live["WAYPOINT_LOCAL"] / "results" / "units.csv").exists()
+        # A disconnect: the matrix restores from Drive, verifies, replays, and runs nothing again.
+        shutil.rmtree(live["WAYPOINT_LOCAL"] / "matrix")
+        FakeLlamaClient.calls = []
+        run_cell("waypoint-own-matrix", live)
+        assert FakeLlamaClient.calls == [] and all(live["WAYPOINT_OWN_MATRIX"]["replay_ok"].values())
+    finally:
+        for name in names:
+            os.environ.pop(name, None)
 
     # A disconnect: a fresh local folder restored from Drive resumes, verifies, and reruns nothing.
     shutil.rmtree(live["WAYPOINT_LOCAL"] / "runs")

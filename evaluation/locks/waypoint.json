@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "inspected_utc": "2026-12-02",
+  "note": "Exact source, data, and model identities for Waypoint's public-benchmark adapters, inspected and hashed on 2026-12-02 in an isolated environment (Python 3.13). Every file hash below was computed from the pinned bytes. A mismatch refuses execution. Upstream published numbers are not Waypoint measurements.",
+  "benchmarks": {
+    "textcraft": {
+      "source": {
+        "repository": "https://github.com/archiki/ADaPT.git",
+        "commit": "ecdc4ab0030b4be9be122622d8ea78f8c59c44c4",
+        "files": {
+          "TextCraft/env.py": "4755ca85c3aeddba1bfd2fc54a4249edd151cb11e696abec5a86a2db87974a9c",
+          "TextCraft/utils.py": "c9959c83b022b5916a7feebbc415139c529b5cf438f6e2168e6e608e38af4491",
+          "TextCraft/crafting_tree.py": "caba13fcfb7b8b255f13bdf36335e0236055e979ef6d07aa5e612eaae7f4f0e0"
+        }
+      },
+      "recipes": {
+        "repository": "https://github.com/InventivetalentDev/minecraft-assets.git",
+        "commit": "1b7a1d48b0343c0b8da80604598707df428dc32a",
+        "path": "data/minecraft/recipes",
+        "files": 860,
+        "tree_sha256": "66a94181db166983603dc03b64768b7e6c20ec75350a0c6ce6a0852b640e2348",
+        "tree_rule": "sha256 over '<name>\\t<file sha256>\\n' for every file, names sorted"
+      },
+      "shim": {
+        "package_alias": "the three TextCraft/*.py files are copied unchanged into a lowercase 'textcraft' package (upstream imports 'textcraft.*' but ships 'TextCraft/')",
+        "sorted_recipe_listing": "crafting_tree's os.listdir is replaced by a sorted listing; upstream's raw listing order changes which goal a seed selects, so upstream per-seed goals are filesystem-dependent and not comparable",
+        "hash_seed": 0,
+        "hash_seed_reason": "reset() builds the recipe list from string sets, so the observation depends on the string hash seed; the driver runs in its own process with PYTHONHASHSEED=0 under python -s -P (not -I: isolated mode implies -E, which ignores PYTHONHASHSEED; verified 2026-12-02), and reset() reseeds the global random state",
+        "excluded": ["run_textcraft.py (reads KEY.txt and calls OpenAI)", "the legacy conda manifest"]
+      },
+      "reset_contract": "reset(seed) -> (observation, {}); step(action) -> (observation, reward, terminated, truncated, info); actions 'craft <n> <item> using <n> <item>, ...', 'get <n> <item>', 'inventory'",
+      "upstream_games": 200
+    },
+    "travelplanner": {
+      "source": {
+        "repository": "https://github.com/OSU-NLP-Group/TravelPlanner.git",
+        "commit": "98f73a461676cec96ee24eaf28476e6a0e5bf91e",
+        "files": {
+          "evaluation/commonsense_constraint.py": "13cfda27b03d3c638a3a597a8a5f9cbb21ab49fe482745f13db435c9b0c88a6d",
+          "evaluation/hard_constraint.py": "18ffc300e9b61b87bcaf27fd54c5aa09c1319a4f403f308b53df3b696e5185b5",
+          "evaluation/eval.py": "8439d0f04716bbb60a1f2ae7f14e5e1fc365ba9a8b7e3f079fcc416632826040",
+          "utils/func.py": "7f3f0ff0558fae1a2d1ad714d9d6503048ca1d4bc1c9e1dcada18f73b02dbf3c",
+          "tools/flights/apis.py": "33cffd6273c3936dcdc9e872558da50417810ea77d461536bba75ebdaa9e1180",
+          "tools/accommodations/apis.py": "8f3d4c28e569c5cb227acf4a256cf02c0298c125035fcdfc0cd1242386466f86",
+          "tools/restaurants/apis.py": "31e1fc907860512fad9bb6ab41487089da87854390f8a988880d509089d078b3",
+          "tools/googleDistanceMatrix/apis.py": "66db2399128fa4f20c04c5977c6104cd23c8964d10b2a16faf1cc4b60acc7820",
+          "tools/attractions/apis.py": "d4b1c0d5341728de28372fdacd89ff3356cf02e427b1d18cb3bd5ba58bf1698a"
+        }
+      },
+      "dataset": {
+        "repo": "osunlp/TravelPlanner",
+        "revision": "c0edcef5486863c597a7a070c0fa1860430c6343",
+        "split": "validation",
+        "rows": 180,
+        "files": {
+          "validation.csv": "0e54b26b13c0b6d50e8683765e930bffca949488c44634e530da899914d40e80"
+        },
+        "typing": "days, visiting_city_number, people_number, budget are integers; date stays the CSV string; local_constraint is a literal dict (upstream eval()s it; Waypoint uses ast.literal_eval)",
+        "positions": "idx is the 1-based original row position"
+      },
+      "database": {
+        "url": "https://drive.google.com/file/d/1pF1Sw6pBmq2sFkJvm-LzJOqrmfWoQgxE/view?usp=drive_link",
+        "download": "https://drive.usercontent.google.com/download?id=1pF1Sw6pBmq2sFkJvm-LzJOqrmfWoQgxE&export=download&confirm=t",
+        "zip_sha256": "de345b0c243cd8c85355a264c5124db5db275327d2a38fa8685c6e69fabb650b",
+        "files": {
+          "database/background/citySet_with_states.txt": "a3d18b5c692857cd561cbb4ad8d221ac3eb6c47af7c787a3489e3ffa184ca4d6",
+          "database/attractions/attractions.csv": "8007fa851ba5b3adb205fbd298169c95116b297cef7ccd21dbea26ecce2605d8",
+          "database/flights/clean_Flights_2022.csv": "8dafdb0e3f8b79ce599a1e612a772865295bc226b46e5fb278368f7255b11cee",
+          "database/googleDistanceMatrix/distance.csv": "7dc1a26dc7877ae96ce63e74be0d9660bbdef96ffccaffce441128e3a4864a27",
+          "database/restaurants/clean_restaurant_2022.csv": "a38ef00a3398b1ef78306a9b1851c491723d27899c6a1d4a3d6fe042929c0f26",
+          "database/accommodations/clean_accommodations_2022.csv": "7e70cc8cb573e824267be47153a3cf7934c839f01c955fb523d18be405921d86"
+        },
+        "note": "Upstream hosts the evaluator's reference tables only as a Google Drive zip (no commit pin). These are the bytes inspected on 2026-12-02; different bytes refuse evaluation."
+      },
+      "shim": {
+        "stub_modules": ["gradio"],
+        "reason": "utils/func.py imports gradio at module top for its annotation UI (gr.Error only); the evaluator functions never use it",
+        "official_aggregate": "eval_score() calls load_dataset() without a revision and with force_redownload; Waypoint feeds it the pinned rows instead and runs it only for all 180 aligned plans"
+      },
+      "evaluator": {
+        "per_item": ["evaluation.commonsense_constraint.evaluation(query, plan)", "evaluation.hard_constraint.evaluation(query, plan)"],
+        "hard_only_when": "commonsense is_not_absent and is_valid_information_in_sandbox both pass",
+        "final_pass": "every non-null commonsense and hard result is true; a plan whose hard check did not run is not a final pass",
+        "full_split_denominators": {"delivery": 180, "commonsense_micro": 1440, "commonsense_macro": 180, "hard_micro": 420, "hard_macro": 180, "final": 180}
+      },
+      "aggregate_probe": "On 2026-12-02, Waypoint's per-item subset rules applied to all 180 of upstream's own example plans (postprocess/example_evaluation.jsonl, sha256 50af8a77602f23b6e8365c264bc5feddb1e39c8703d4d9d91cc95c4f860961dd) reproduced all six upstream eval_score rates exactly, and the per-row hard denominators of the pinned rows sum to upstream's 420. These are upstream example-plan scores, not Waypoint results."
+    },
+    "worfbench": {
+      "source": {
+        "repository": "https://github.com/zjunlp/WorfBench.git",
+        "commit": "38a6455557128dffceae9a08ffd745f04a4a9d03",
+        "files": {
+          "node_eval.py": "f5c0c0bfb3ade30dd4f3ffd3b6bd4e019c08238733656bfc8c2f929096d6fc7b",
+          "evaluator/graph_evaluator.py": "92e3a6643ab89a4eb9dcb2e7b7678663ee1b4969d69d85e6ca8c9e7bbbb468ef",
+          "prompts/eval_prompt.py": "47f7120960b7914abc8df0c2fd10f2fce70d619afb7644e3d56e219d805dfc31"
+        }
+      },
+      "dataset": {
+        "repo": "zjunlp/WorFBench_test",
+        "revision": "d8fd8f9adb41d77ecb4f5a306b45daa1c759baa6",
+        "files": {
+          "gold_traj/alfworld/graph_eval.json": "5f983a9da7cf3389015f418ca934a30046f296d7b7958e6beacc43539b32a239",
+          "gold_traj/intercodesql/graph_eval.json": "f8ed99c5653c73440b9416bf8c0525b4897be3d17dcfb106b44db65fb5fa379c",
+          "gold_traj/lumos/graph_eval.json": "89b422175c2fca97a99b18ef0f57172647c40377c5eedf7acd82cf73a31b1436",
+          "gold_traj/os/graph_eval.json": "7d64a0e3060493524d527935b8f9eb9d32b90901c6ad2dc784d61add740d2219",
+          "gold_traj/seal_tools/graph_eval.json": "bbc3d9b50fe7f76876726b2295dc8ba0b0e9325c33ba277b81d64e4f6d460123",
+          "gold_traj/toolalpaca/graph_eval.json": "4d48c72fa9ee7ef1420a7bf2d859f81fa42d146c12a1a9f23250c6a6f5436bcd",
+          "gold_traj/toolbench/graph_eval.json": "bc4890b27d523aa0ffbc6a88ce11e26265010b20ca0b2fc010762c385f516381",
+          "gold_traj/webshop/graph_eval.json": "eada0bc23f960cfab968f5ba549d9b700a1a86dded1a84136a1a0e15a2140dde",
+          "gold_traj/wikihow/graph_eval.json": "681a6d2fa53df166558b520f5f704e88d54978478d058bf9521f6e787c8b4f60"
+        },
+        "rows": {"alfworld": 312, "intercodesql": 500, "lumos": 489, "os": 20, "seal_tools": 223, "toolalpaca": 93,
+                 "toolbench": 114, "webshop": 133, "wikihow": 262},
+        "gold": "conversations[-1].content of each row (role assistant); the prompt is the system and user turns"
+      },
+      "embedding_model": {
+        "repo": "sentence-transformers/all-mpnet-base-v2",
+        "revision": "e8c3b32edf5434bc2275fc9bab85f82640a19130",
+        "files": {
+          "config.json": "d46a3e04ded82bba22528424480697d394eeda6a27484e08c5bb2bdf5906cfa0",
+          "config_sentence_transformers.json": "061ca9d39661d6c6d6de5ba27f79a1cd5770ea247f8d46412a68a498dc5ac9f3",
+          "modules.json": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
+          "sentence_bert_config.json": "cabfacded9272091a06ff595a46ef027a76ddf4ac9e77d0fcf11c605748f1667",
+          "special_tokens_map.json": "9ef40e9c160511bf3f46ceb71f1471dafa1e9473d5120bb816c36b2efa75f8ba",
+          "tokenizer.json": "b8be2c30ba5dd723a6d5ee26d013da103d5408d92ddcb23747622f9e48f1d842",
+          "tokenizer_config.json": "67f2ff7e223518e729869bb3a70f0caf8368fe549383fc11cfe2dfb42fffc268",
+          "vocab.txt": "dbd90cb94e2247bd4d4ccaecbf616d2290e66691d7d5e5bb81f063c2d0649ada",
+          "1_Pooling/config.json": "a37f83ada23e7887be6b88f4998927dbeac0038af301553c7cd5461413bf1a56",
+          "model.safetensors": "78c0197b6159d92658e319bc1d72e4c73a9a03dd03815e70e555c5ef05615658"
+        },
+        "device": "cpu"
+      },
+      "match_threshold": 0.6,
+      "shim": {
+        "stub_modules": ["LLM", "LLM.localLLM"],
+        "reason": "node_eval.py imports LLM.localLLM (an HTTP chat client) at module top; the stub raises if called, so the evaluator can make no model or network call"
+      },
+      "upstream_behavior": [
+        "workflow_to_graph_list returns [] without 'Node' or without edges; eval_workflow then skips the item but keeps it in the denominator (zero contribution)",
+        "t_eval_nodes keeps upstream's longest-increasing-subsequence counter, which starts at one, so a non-empty prediction with no matched node still counts one",
+        "all_topological_sorts returns the raw node list (START/END included) for graphs of 10 or more nodes, else the first 20 sorts without START/END",
+        "t_eval_graph matches START/END like any node",
+        "t_eval_graph compares matched predicted and gold edges by raw node index, without mapping predicted indices to their matched gold indices"
+      ],
+      "batched_encoding_probe": "On 2026-12-02, 18 pinned items scored through the driver's batched unique-string cache matched upstream's own per-call encoding exactly (maximum absolute difference 0.0); all 2,146 pinned gold graphs parse, have in-range edges, and are acyclic"
+    },
+    "llmcompiler": {
+      "stretch_only": true,
+      "repository": "https://github.com/SqueezeAILab/LLMCompiler.git",
+      "commit": "a00c9d35507507da70e8c637eee64efc8c1857ae",
+      "note": "Reference only; no core import, no hosted call, no adapter in the core parts."
+    }
+  },
+  "packages": {
+    "direct": {
+      "gymnasium": "0.28.1",
+      "numpy": "2.2.6",
+      "networkx": "3.4.2",
+      "sentence-transformers": "6.3.0",
+      "datasets": "4.4.1",
+      "pandas": "2.3.3"
+    },
+    "tools": {
+      "uv": "0.13.1",
+      "torch_index": "https://download.pytorch.org/whl/cpu",
+      "note": "The notebook builds the isolated evaluation environment with uv: a CPU torch build first, then the direct pins."
+    },
+    "constraints": {
+      "huggingface-hub": ">=1.3,<2.0 (datasets 4.4.1 requires <2.0; sentence-transformers 6.3.0 requires >=1.3)",
+      "torch": "CPU build in the isolated evaluation environment; the serving kernel is never touched"
+    },
+    "resolved_probe": {
+      "python": "3.13.16",
+      "packages": {
+        "datasets": "4.4.1", "gymnasium": "0.28.1", "huggingface-hub": "1.33.0", "jax-jumpy": "1.0.0", "networkx": "3.4.2",
+        "numpy": "2.2.6", "pandas": "2.3.3", "pyarrow": "26.0.1", "scikit-learn": "1.9.1", "scipy": "1.18.1",
+        "sentence-transformers": "6.3.0", "tokenizers": "0.23.3", "torch": "2.15.0+cpu", "transformers": "5.24.1"
+      },
+      "note": "What the 2026-12-02 isolated probe resolved. The notebook installs the direct pins into its own environment and records what it actually resolved; a direct-pin mismatch is unsupported, never a silent upgrade."
+    }
+  }
+}

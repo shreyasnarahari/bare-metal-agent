@@ -611,15 +611,20 @@ def evaluate_execution_candidate(value: tuple[int, int], index: int, *, mode: st
                                  run_dir: str | Path, plan: Any, runtime_factory: Callable[[Any, Path, int], Any],
                                  manifest_factory: Callable[[str, Any], Any], service_factory: Callable[..., Any],
                                  subtask_client_factory: Callable[..., Any] | None, context_factory: Any = None,
-                                 secrets: Sequence[str] = (), max_tokens: int = 512) -> ExecutionMeasurement:
-    """Run one unscored plan-mode candidate under its own runtime and measure it (records are kept)."""
+                                 secrets: Sequence[str] = (), max_tokens: int = 512,
+                                 config_factory: Callable[[int], Any] | None = None) -> ExecutionMeasurement:
+    """Run one unscored plan-mode candidate under its own runtime and measure it (records are kept).
+
+    ``config_factory(max_parallel)`` (part 5) builds the mode configuration when the mode needs more than the
+    defaults (``waypoint``/``adapt`` with the pinned judge model and their repair controls)."""
     from ..modes import mode_config, run_plan_mode
     from ..replay import replay_run
 
     node_workers, max_parallel = int(value[0]), int(value[1])
     directory = Path(run_dir) / f"execution-{mode}-{index:02d}-w{node_workers}-p{max_parallel}"
     try:
-        config = mode_config(mode, max_parallel=max_parallel, node_context=context_factory is not None)
+        config = (config_factory(max_parallel) if config_factory is not None
+                  else mode_config(mode, max_parallel=max_parallel, node_context=context_factory is not None))
         manifest = manifest_factory(f"autotune-{mode}-w{node_workers}-p{max_parallel}-{plan.sha256()[:10]}", config)
         runtime = runtime_factory(plan, directory, node_workers)
         started = time.monotonic()
@@ -657,7 +662,7 @@ class ExecutionFrozen:
     selection: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        if self.mode not in ("plan_solve", "rewoo", "dag"):
+        if self.mode not in ("plan_solve", "rewoo", "dag", "waypoint", "adapt"):
             raise ValueError("an execution record freezes one plan mode")
         if self.node_workers < 1 or self.max_parallel < 1 or (self.mode == "plan_solve" and self.max_parallel != 1):
             raise ValueError("node_workers and max_parallel are positive (plan_solve runs one at a time)")

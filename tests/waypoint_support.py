@@ -366,3 +366,70 @@ def run_repair(root: Path, mode: str, names, *, run_id=None, approvals=None, rep
     return run_plan_mode(suite(), manifest, run_dir=root / "run", runtime=runtime,
                          service_factory=scripted_services(names, cases=cases, answers=answers, plan_turns=plan_turns),
                          subtask_client_factory=attempt_subtask_factory(scripts))
+
+
+# Part 5: the six-mode matrix on CPU fakes (scripted ReAct client, scripted planners, scripted subtask turns)
+
+MATRIX_TASK = "wp_lin_status_01"
+MATRIX_MODEL = {"profile": "scripted", "model": "synthetic/six-mode-matrix"}
+MATRIX_CASES = {"react": None, "plan_solve": "status_read", "rewoo": "status_read", "dag": "status_read",
+                "waypoint": "status_read", "adapt": "adapt_direct"}
+
+
+def matrix_mode_manifests(root: Path, *, task_ids=(MATRIX_TASK,), repeats: int = 1, evidence: str = "cpu_scripted_control_plane"):
+    """One run manifest per mode over the same tasks, model, and repeats (react: every variant; plan modes: clean)."""
+    from waypoint.modes import build_plan_run_manifest, mode_config
+
+    manifests = {"react": build_run_manifest("m5-react", suite(), task_ids=list(task_ids), repeats=repeats,
+                                             model=MATRIX_MODEL, generation=GENERATION, serving={}, scheduler={},
+                                             evidence=evidence, local_artifact_root=str(root / "react"))}
+    for mode in ("plan_solve", "rewoo", "dag", "adapt", "waypoint"):
+        manifests[mode] = build_plan_run_manifest(
+            f"m5-{mode}", suite(), config=mode_config(mode), task_ids=list(task_ids), model=MATRIX_MODEL,
+            generation={"temperature": 0.0}, serving={}, scheduler={}, evidence=evidence, local_artifact_root=root / mode,
+            repeats=repeats)
+    return manifests
+
+
+def matrix_run_mode(root: Path, manifests, *, invocations=None):
+    """``run_mode(mode, unit_ids)`` for ``run_matrix``: each mode's own runner with ``only=`` on CPU fakes."""
+    from waypoint.eval.react import run_react_baseline, scripted_client_factory
+    from waypoint.modes import run_plan_mode
+
+    def run(mode, unit_ids):
+        if invocations is not None:
+            invocations.append((mode, list(unit_ids)))
+        if mode == "react":
+            return run_react_baseline(suite(), manifests["react"], run_dir=root / "react",
+                                      client_factory=scripted_client_factory(), only=unit_ids)
+        name = MATRIX_CASES[mode]
+        case = repair_case(name) if mode == "adapt" else execution_case(name)
+        return run_plan_mode(suite(), manifests[mode], run_dir=root / mode,
+                             service_factory=scripted_services([name], cases={name: case}),
+                             subtask_client_factory=attempt_subtask_factory({case["task_id"]: case.get("subtasks", {})}),
+                             only=unit_ids)
+
+    return run
+
+
+TIMING = {"initial_cache_state": "cold", "gpu": "cpu", "shape": "wide", "concurrency": 1, "affinity": "pinned",
+          "generation_path": "non_streaming", "phase_segment": 0}
+
+
+def six_mode_matrix(root: Path, *, run_id: str = "m5-matrix", policy: str = "pinned", block_size: int = 2,
+                    evidence: str = "cpu_scripted_control_plane"):
+    """Manifests, the matrix manifest, and a mirror into ``root/drive`` for one task through all six modes."""
+    from waypoint.eval.datasets import own_manifest
+    from waypoint.eval.live import mirror_run
+    from waypoint.eval.runner import build_matrix_manifest
+
+    manifests = matrix_mode_manifests(root, evidence=evidence)
+    dataset = own_manifest(suite(), task_ids=[MATRIX_TASK])
+    matrix = build_matrix_manifest(run_id, suite=suite(), dataset=dataset, mode_manifests=manifests,
+                                   frozen_config_hash="f" * 64, context={"per_slot_context": 16384, "slots": 1},
+                                   timing=TIMING, policy=policy, block_size=block_size, seed=0)
+
+    def mirror(mode):
+        return mirror_run(root / mode, root / "drive" / mode)
+
+    return manifests, dataset, matrix, mirror
