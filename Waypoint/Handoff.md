@@ -8,9 +8,11 @@ Canonical operational state for a fresh Waypoint session. The five numbered file
 - **Current phase:** part 3 ([execution modes, streaming intake, node contexts, DAG scheduling](03-execution-modes-and-dag-scheduler.md)) implemented and CPU-verified. Next unfinished implementation: [part 4](04-postconditions-repair-and-adaptive-decomposition.md), postconditions, the R0–R5 repair ladder, immutable plan versions, `adapt`, and full `waypoint`.
 - **Base commit:** `5ae65c600397c25773dac01384b24810dbd91edb` (`Record Steadyhand Colab T4 run outputs and normalize Bulkhead notebook metadata.`; `main` and `origin/main` matched before implementation).
 - **Implementation commit:** `a15c56a6cd9fac59c4e4acaada7a7810e0ee9e44` (`Waypoint: implement part 3 DAG execution modes`).
+- **Follow-up fix commit:** `09d126acf49b4cac95cec7e7c4c9cc78097590fd` (`Clear stale saved outputs from the Toolsmith and Steadyhand notebooks`), requested after the part 3 publication; it changes only saved notebook outputs.
 - **Previous Waypoint Handoff commit:** `15b4065d1c53e555f7dd97aa0bef2783caa0eba6` (`Waypoint: hand off part 2 for GPU acceptance`). **This Handoff commit:** the commit that last touched this file; find it with `git log -1 -- Waypoint/Handoff.md`.
 - **Branch / remote:** `main` / `origin` (`https://github.com/shreyasnarahari/bare-metal-agent.git`). Work directly on `main`; no feature branch.
 - **Written (UTC):** 2026-12-02T06:40:46Z.
+- **Updated (UTC):** 2026-12-02T10:21:38Z (records the follow-up fix; the part 3 implementation and its verification are unchanged).
 - **Live evidence:** no Waypoint T4/L4 session has run (no part 1, 2, or 3 live cell). No model accuracy, first-plan rate, latency, throughput, fan-out speedup, utilization, cache, or cost result exists or is claimed.
 
 ## Delivered in part 3
@@ -71,7 +73,17 @@ No dependency was added. Outside `src/waypoint/`, the only source changes are th
 git diff --check                               # passed (new files checked with intent-to-add)
 ```
 
-Both failures are pre-existing and unrelated, and both reproduce identically on an untouched worktree of the base commit `5ae65c6`. `notebooks/01_toolsmith.ipynb` holds saved error outputs (the failure recorded by the part 1 and part 2 Handoffs). `notebooks/02_steadyhand.ipynb` now holds the Colab T4 run outputs recorded by the user's base commit `5ae65c6` (`Record Steadyhand Colab T4 run outputs ...`), which its structural test requires to be empty; those outputs are deliberate user work and were not stripped. Neither notebook nor its test was touched by part 3. The 54 skips are the existing environment-gated AgentDojo and Bulkhead integration tests. Every part 1 and part 2 Waypoint suite (`test_waypoint_planir`, `_planner`, `_check`, `_preflight`, `_tasks`, `_react`, `_runtime`, `_replay`) and `test_api.py` pass unchanged.
+Both failures were pre-existing and unrelated to part 3: both reproduced identically on an untouched worktree of the base commit `5ae65c6`, and part 3 touched neither notebook nor its test. `notebooks/01_toolsmith.ipynb` held a saved error output (the `day10-maskbench` cell's failed run, `CommandFailed ... exit -14`; the failure recorded by the part 1 and part 2 Handoffs), and `notebooks/02_steadyhand.ipynb` held the Colab T4 run outputs recorded in `5ae65c6` (including a failed `steadyhand-sweep` cell), which its structural test requires to be empty.
+
+**Resolved after publication (at the user's request) by `09d126a`:** the `day10-maskbench` output was cleared from notebook 01 (its other, non-error outputs remain, as its test allows) and every output and execution count was cleared from notebook 02. Cell sources, ids, and metadata are byte-identical (checked against the previous commit), and the cleared outputs remain in Git history (`git show 7b4c748:notebooks/01_toolsmith.ipynb`, `git show 5ae65c6:notebooks/02_steadyhand.ipynb`). On that tree:
+
+```bash
+.venv/bin/python -m pytest tests/test_notebook_01.py tests/test_notebook_02.py tests/test_notebook_03.py \
+  tests/test_notebook_04.py tests/test_notebook_05.py
+# 99 passed in 344.5s
+```
+
+Those five files are the only readers of the two notebooks, and nothing else changed since the full-suite run above, so the full suite has no known failure. The 54 skips are the existing environment-gated AgentDojo and Bulkhead integration tests. Every part 1 and part 2 Waypoint suite (`test_waypoint_planir`, `_planner`, `_check`, `_preflight`, `_tasks`, `_react`, `_runtime`, `_replay`) and `test_api.py` pass unchanged.
 
 The notebook CPU gates ran for real inside `tests/test_notebook_05.py`: `waypoint-cpu-gate`, `waypoint-baseline-gate`, `waypoint-plan-gate`, and the new `waypoint-execution-gate` (every two-chunk split of a golden plan, separate stream errors, ordered/empty/bounded fan-out, all three modes on golden plans with streaming intake and a node-scoped Tidemark session in `dag`, the exact approval path for a refund and a cancel, `deny_all` running nothing, `plan_solve` chain/ineligible, `rewoo` tool workers/`ineligible:rewoo_subtask`, never-overlapping exclusive locks, untrusted dependency trust, a simulated crash whose resume reuses DONE nodes, citing answers, and replay of every run with model calls and live episodes refused). The live cells (`waypoint-dag-smoke`, the autotune execution pass, `waypoint-scheduler-report`) ran end to end against fakes. All of this is control-plane evidence on hand-written synthetic plans, not model or hardware results.
 
@@ -166,7 +178,7 @@ Suggested ids: `wp3-dag-smoke-<gpu>-<shape>-<mode>` (for example `wp3-dag-smoke-
 - The per-node checkpoint is the fsynced `node_finished` record plus its artifact on local SSD; Drive copies are made per mode run (the smoke mirrors each run after it finishes and requires `verify_mirror(...)['durable']`), not after every node.
 - The execution autotune measures graph controls without node contexts (replay stays on the CPU pool); the smoke exercises node contexts.
 - `tmp-windows.ps1` (untracked) is unrelated user work: not staged, modified, or deleted.
-- Known pre-existing failures (see *CPU verification*): `tests/test_notebook_01.py::test_notebook_has_no_destructive_sync_or_stale_error_outputs` (saved error outputs in `notebooks/01_toolsmith.ipynb`) and `tests/test_notebook_02.py::test_the_cells_are_valid_ordered_and_have_no_outputs` (the Colab outputs committed in `5ae65c6`). Clearing or accepting those outputs is the user's decision; part 3 leaves both notebooks unchanged.
+- No known test failure remains: the two pre-existing notebook failures were fixed by `09d126a` (see *CPU verification*). Committing Colab run outputs breaks them again: `tests/test_notebook_02.py` (like `test_notebook_05.py`) allows no saved outputs and `tests/test_notebook_01.py` allows no saved errors, so keep run evidence in the Drive records instead of committed notebooks.
 
 ## Exact next implementation action (part 4)
 
