@@ -31,6 +31,16 @@ infrastructure outcome and every recorded planning replays. Ties keep the
 default. ``freeze_planner`` writes a separate ``PlannerFrozen`` record that
 names the base ``FrozenShape`` hash, so the ReAct frozen hash never changes and
 no paired comparison can start before both are frozen.
+
+**Graph execution (part 3).** On the frozen server shape and planner
+concurrency, ``execution_dimension`` tries a bounded set of (node workers,
+per-graph parallelism) pairs for one plan mode (``plan_solve`` is always one at
+a time) on representative linear and fan-out tasks. Candidates are ranked by
+correct, replay-clean tasks per minute; a candidate is eligible only when every
+unit produced a result, none ended on infrastructure, and the run replays. Ties
+keep the default. ``freeze_execution`` writes one ``ExecutionFrozen`` record
+per scored mode naming the base shape and planner records, so every scored mode
+runs with its own frozen, recorded graph controls.
 """
 
 from __future__ import annotations
@@ -525,6 +535,154 @@ def freeze_planner(frozen: FrozenShape, selection: Mapping[str, Any]) -> Planner
     return PlannerFrozen(frozen.sha256, frozen.policy, int(selection["selected"]), dict(selection))
 
 
+EXECUTION_DIMENSION = "graph_execution"
+EXECUTION_SELECTION_METRIC = "correct replay-clean plan-mode tasks per minute of whole-candidate wall time"
+
+
+def execution_dimension(plan: Any, mode: str) -> GridDimension:
+    """Bounded (node_workers, max_parallel) candidates for one mode; the first is the default. ``plan`` is a capacity
+    plan (its scheduler plan's workers are the default node workers) or a scheduler plan."""
+    scheduler = plan.scheduler_plan() if hasattr(plan, "scheduler_plan") else plan
+    workers = int(scheduler.workers)
+    slots = int(plan.agent_slots)
+    if mode == "plan_solve":
+        values: tuple[Any, ...] = ((workers, 1),)
+    else:
+        values = tuple(dict.fromkeys(((workers, 4), (workers, 2), (max(1, slots), 2))))
+    return GridDimension(EXECUTION_DIMENSION, values, f"node workers and per-graph parallelism for {mode}; unscored")
+
+
+def execution_task_ids(suite: Any, *, per_shape: int = 1) -> list[str]:
+    """Representative linear and fan-out store tasks (in suite order)."""
+    picked: list[str] = []
+    for shape in (Shape.LINEAR, Shape.FAN_OUT_FAN_IN):
+        picked += [task.task_id for task in suite.tasks if task.shape is shape and task.environment.value == "store"][:per_shape]
+    return picked
+
+
+@dataclass(frozen=True)
+class ExecutionMeasurement:
+    index: int
+    mode: str
+    node_workers: int
+    max_parallel: int
+    units: int = 0
+    correct: int = 0
+    infrastructure: int = 0
+    replay_clean: bool = False
+    wall_s: float | None = None
+    correct_per_minute: float | None = None
+    max_nodes_running: int | None = None
+    problems: tuple[str, ...] = ()
+
+    @property
+    def eligible(self) -> bool:
+        return self.units > 0 and self.infrastructure == 0 and self.replay_clean and self.correct_per_minute is not None
+
+    def as_dict(self) -> dict[str, Any]:
+        value = asdict(self)
+        value["problems"] = list(self.problems)
+        value["eligible"] = self.eligible
+        return value
+
+
+def tune_execution(dimension: GridDimension, evaluate: Callable[[tuple[int, int], int], ExecutionMeasurement], *,
+                   min_gain: float = DEFAULT_MIN_GAIN, log: Callable[[str], None] = print) -> dict[str, Any]:
+    """Evaluate every candidate (the default first) and keep the default unless another beats it by ``min_gain``."""
+    measurements: list[ExecutionMeasurement] = []
+    best: ExecutionMeasurement | None = None
+    for index, value in enumerate(dimension.values):
+        measurement = evaluate(tuple(value), index)
+        measurements.append(measurement)
+        log(f"execution {value}: {measurement.correct}/{measurement.units} correct, {measurement.correct_per_minute} per "
+            f"minute, eligible={measurement.eligible}")
+        if best is None or (measurement.eligible and (not best.eligible or (
+                measurement.correct_per_minute or 0.0) > (best.correct_per_minute or 0.0) * (1 + min_gain))):
+            best = measurement
+    if best is None or not best.eligible:
+        raise RuntimeError(f"No execution candidate finished cleanly: {[m.problems for m in measurements]}")
+    return {"dimension": dimension.as_dict(), "selected": [best.node_workers, best.max_parallel],
+            "selected_index": best.index, "measurements": [m.as_dict() for m in measurements],
+            "selection_rule": {"metric": EXECUTION_SELECTION_METRIC, "min_gain": min_gain, "ties": "keep the default",
+                               "eligible": "every unit finished, none infrastructure, the run replays"}}
+
+
+def evaluate_execution_candidate(value: tuple[int, int], index: int, *, mode: str, suite: Any, task_ids: Sequence[str],
+                                 run_dir: str | Path, plan: Any, runtime_factory: Callable[[Any, Path, int], Any],
+                                 manifest_factory: Callable[[str, Any], Any], service_factory: Callable[..., Any],
+                                 subtask_client_factory: Callable[..., Any] | None, context_factory: Any = None,
+                                 secrets: Sequence[str] = (), max_tokens: int = 512) -> ExecutionMeasurement:
+    """Run one unscored plan-mode candidate under its own runtime and measure it (records are kept)."""
+    from ..modes import mode_config, run_plan_mode
+    from ..replay import replay_run
+
+    node_workers, max_parallel = int(value[0]), int(value[1])
+    directory = Path(run_dir) / f"execution-{mode}-{index:02d}-w{node_workers}-p{max_parallel}"
+    try:
+        config = mode_config(mode, max_parallel=max_parallel, node_context=context_factory is not None)
+        manifest = manifest_factory(f"autotune-{mode}-w{node_workers}-p{max_parallel}-{plan.sha256()[:10]}", config)
+        runtime = runtime_factory(plan, directory, node_workers)
+        started = time.monotonic()
+        with runtime:
+            runtime.set_phase("scored")
+            run = run_plan_mode(suite, manifest, run_dir=directory, service_factory=service_factory,
+                                subtask_client_factory=subtask_client_factory, context_factory=context_factory,
+                                runtime=runtime, secrets=secrets, max_tokens=max_tokens)
+            wall = time.monotonic() - started
+            busy = (runtime.stats().get("node_pool") or {}).get("peak")
+        replay = replay_run(directory, suite, raise_on_mismatch=False) if context_factory is None else None
+    except Exception as exc:  # a crashed candidate is ineligible, never dropped
+        return ExecutionMeasurement(index, mode, node_workers, max_parallel,
+                                    problems=(f"crashed: {type(exc).__name__}: {str(exc)[:500]}",))
+    correct = sum(1 for result in run.results if result.task_success is True)
+    infrastructure = sum(1 for result in run.results if result.outcome in (Outcome.INFRASTRUCTURE.value,
+                                                                           Outcome.INFRASTRUCTURE_RETRIES_EXHAUSTED.value))
+    replay_ok = replay.ok if replay is not None else all(result.replay_verified for result in run.results)
+    minutes = wall / 60 if wall > 0 else None
+    return ExecutionMeasurement(index, mode, node_workers, max_parallel, units=len(run.results), correct=correct,
+                                infrastructure=infrastructure, replay_clean=replay_ok, wall_s=round(wall, 3),
+                                correct_per_minute=correct / minutes if minutes else None, max_nodes_running=busy,
+                                problems=() if replay_ok else ("replay mismatch",))
+
+
+@dataclass(frozen=True)
+class ExecutionFrozen:
+    """One scored mode's frozen graph controls on a frozen shape and planner record."""
+
+    base_sha256: str
+    planner_sha256: str
+    mode: str
+    node_workers: int
+    max_parallel: int
+    selection: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.mode not in ("plan_solve", "rewoo", "dag"):
+            raise ValueError("an execution record freezes one plan mode")
+        if self.node_workers < 1 or self.max_parallel < 1 or (self.mode == "plan_solve" and self.max_parallel != 1):
+            raise ValueError("node_workers and max_parallel are positive (plan_solve runs one at a time)")
+
+    @property
+    def sha256(self) -> str:
+        return canonical_hash({"base_sha256": self.base_sha256, "planner_sha256": self.planner_sha256, "mode": self.mode,
+                               "node_workers": self.node_workers, "max_parallel": self.max_parallel})
+
+    def as_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "sha256": self.sha256}
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> ExecutionFrozen:
+        frozen = cls(**{key: item for key, item in value.items() if key != "sha256"})
+        if "sha256" in value and value["sha256"] != frozen.sha256:
+            raise FrozenShapeViolation("the frozen execution record does not match its hash")
+        return frozen
+
+
+def freeze_execution(frozen: FrozenShape, planner: PlannerFrozen, mode: str, selection: Mapping[str, Any]) -> ExecutionFrozen:
+    node_workers, max_parallel = (int(item) for item in selection["selected"])
+    return ExecutionFrozen(frozen.sha256, planner.sha256, mode, node_workers, max_parallel, dict(selection))
+
+
 def join_policy_records(*records: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     """Return the records if they share one policy and one segment; refuse pinned/work-conserving or segment mixes."""
     policies = {record.get("policy") for record in records}
@@ -537,6 +695,15 @@ def join_policy_records(*records: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 
 __all__ = [
+    "EXECUTION_DIMENSION",
+    "EXECUTION_SELECTION_METRIC",
+    "ExecutionFrozen",
+    "ExecutionMeasurement",
+    "evaluate_execution_candidate",
+    "execution_dimension",
+    "execution_task_ids",
+    "freeze_execution",
+    "tune_execution",
     "PLANNER_CONCURRENCY",
     "PLANNER_SELECTION_METRIC",
     "PlannerFrozen",

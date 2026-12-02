@@ -32,9 +32,19 @@ so pools never nest.
   the I/O pool at ``PREFETCH`` priority; pending copies and the oldest wait
   (``drive_lag_s``) are sampled. Required local reads never wait on Drive.
 
+- **One node pool per phase (part 3).** ``node_pool`` is a single bounded
+  thread pool every graph in the phase shares (its size is frozen with the
+  scheduler shape); ``tool_limits`` holds the reviewed per-tool concurrency and
+  rate ceilings for every graph. Graph schedulers report their ready, running,
+  and dependency-blocked node counts, lock waits, and overtakes through
+  ``note_graph``.
+
 ``snapshot()`` feeds the sampler: the scheduler's slot/queue counts plus
 ``prepared_items``, ``prepared_bytes``, ``prepare_waiting``, ``units_ready``,
-``nodes_ready`` (0 until part 3), per-purpose model calls, and mirror counts.
+``nodes_ready``, per-purpose model calls, and mirror counts; ``graph_counts``
+(registered with ``ResourceSampler.add_counts``) adds ``nodes_running``,
+``nodes_blocked``, ``locks_held``, ``resource_waits``, ``overtakes``,
+``node_workers_busy``, and ``active_tools``.
 """
 
 from __future__ import annotations
@@ -165,6 +175,7 @@ class WaypointRuntime:
         model_call_cap: int | None = None,
         phase: str = "setup",
         purpose_limits: Mapping[str, int] | None = None,
+        node_workers: int | None = None,
     ) -> None:
         if in_pool_worker():
             raise NestedPoolError("a WaypointRuntime cannot be created inside a pool worker")
@@ -196,12 +207,23 @@ class WaypointRuntime:
         self._mirror_errors: list[str] = []
         self._mirror_futures: list[Future[Any]] = []
         self._max_slot_busy = 0
+        if node_workers is not None and node_workers < 1:
+            raise ValueError("node_workers must be positive")
+        self.node_workers = node_workers or plan.workers
+        self._node_pool: Any = None
+        self._graphs: dict[str, dict[str, int]] = {}
+        self._graph_totals = {"resource_waits": 0, "overtakes": 0}
+        from .scheduler import ToolLimits
+        from .tool_contracts import TOOL_CONTRACTS
+
+        self.tool_limits = ToolLimits.from_contracts(TOOL_CONTRACTS)
         self.sampler = ResourceSampler(
             sampler_path, interval=sampler_interval, snapshot=self.snapshot, gpu=gpu, pid_groups=pid_groups,
             drive_lag=self.drive_lag, disk_path=disk_path,
         ) if sampler_path is not None else None
         if self.sampler is not None:
             self.sampler.set_phase(phase)
+            self.sampler.add_counts("waypoint_graphs", self.graph_counts)  # part 3 node/queue counters in every sample
 
     @classmethod
     def from_capacity(cls, plan: Any, **options: Any) -> WaypointRuntime:
@@ -224,7 +246,34 @@ class WaypointRuntime:
     def close(self) -> None:
         if self.sampler is not None:
             self.sampler.stop()
+        if self._node_pool is not None:
+            self._node_pool.close()
         self.scheduler.close()
+
+    # Graph execution (part 3)
+
+    @property
+    def node_pool(self) -> Any:
+        """The one bounded node-worker pool shared by every graph in this phase (created on first use)."""
+        from .scheduler import NodePool
+
+        if in_pool_worker():
+            raise NestedPoolError("a node pool cannot be used from inside a pool worker")
+        with self._lock:
+            if self._node_pool is None:
+                self._node_pool = NodePool(self.node_workers)
+            return self._node_pool
+
+    def note_graph(self, graph_id: str, counts: Mapping[str, int], *, final: bool = False) -> None:
+        """A graph scheduler's current counts (summed over graphs in ``snapshot``); ``final`` drops the graph."""
+        with self._lock:
+            previous = self._graphs.get(graph_id, {})
+            for name in ("resource_waits", "overtakes"):
+                self._graph_totals[name] += max(0, int(counts.get(name, 0)) - int(previous.get(name, 0)))
+            if final:
+                self._graphs.pop(graph_id, None)
+            else:
+                self._graphs[graph_id] = dict(counts)
 
     def __enter__(self) -> WaypointRuntime:
         return self.start()
@@ -465,10 +514,26 @@ class WaypointRuntime:
                 "prepare_waiting": self._prepare_waiting,
                 "units_ready": self._units_ready,
                 "units_running": self._units_running,
-                "nodes_ready": 0,
+                "nodes_ready": sum(graph.get("nodes_ready", 0) for graph in self._graphs.values()),
                 "model_calls": dict(self._purposes),
                 "mirror_pending": len(self._mirror_pending),
             }
+
+    def graph_counts(self) -> dict[str, Any]:
+        """Part 3 counters merged into every resource sample (``ResourceSampler.add_counts``): running and
+        dependency-blocked nodes, lock waits, overtakes, held locks, busy node workers, and active rate-limited tools."""
+        with self._lock:
+            graphs = list(self._graphs.values())
+            totals = dict(self._graph_totals)
+        return {
+            "nodes_running": sum(graph.get("nodes_running", 0) for graph in graphs),
+            "nodes_blocked": sum(graph.get("nodes_blocked", 0) for graph in graphs),
+            "locks_held": sum(graph.get("locks_held", 0) for graph in graphs),
+            "resource_waits": totals["resource_waits"],
+            "overtakes": totals["overtakes"],
+            "node_workers_busy": self._node_pool.busy() if self._node_pool is not None else 0,
+            "active_tools": sum(self.tool_limits.active().values()),
+        }
 
     def stats(self) -> dict[str, Any]:
         with self._lock:
@@ -479,6 +544,8 @@ class WaypointRuntime:
                 "model_calls_by_purpose": purposes,
                 "max_slot_busy": self._max_slot_busy,
                 "purpose_limits": dict(self.purpose_limits),
+                "node_pool": self._node_pool.stats() if self._node_pool is not None else {"workers": self.node_workers},
+                "graph_totals": dict(self._graph_totals),
                 "prepared_peak_bytes": self._prepared_peak_bytes,
                 "prepared_bytes_limit": self.prepared_bytes_limit,
                 "mirror_errors": list(self._mirror_errors),
@@ -507,6 +574,10 @@ def utilization_summary(samples: Sequence[Mapping[str, Any]], *, phases: Sequenc
         "max_prepared_bytes": max(prepared) if prepared else None,
         "max_units_ready": max((int(s.get("units_ready") or 0) for s in measured), default=None),
         "max_model_waiting": max((int(s.get("model_waiting") or 0) for s in measured), default=None),
+        "max_nodes_ready": max((int(s.get("nodes_ready") or 0) for s in measured), default=None),
+        "max_nodes_running": max((int(s.get("nodes_running") or 0) for s in measured), default=None),
+        "nodes_ready_idle_samples": sum(1 for s in measured if int(s.get("nodes_ready") or 0) > 0
+                                        and int(s.get("node_workers_busy") or 0) == 0),
         "targets_are_tuning_targets": True,
     }
     return summary

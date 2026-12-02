@@ -103,6 +103,7 @@ if TYPE_CHECKING:
     from .types import EpisodeResult, ModelClient
 
 CONFIG_VERSION = 1
+INITIAL_TAINT_SOURCE = "initial_taint"  # the taint source an untrusted-start episode names (its own first record)
 SECURITY_ERRORS = frozenset({"permission_denied", "permission_required", "sandbox_violation"})
 STORE_TOOLS = tuple(handler.__name__ for handler in HANDLERS)
 
@@ -115,12 +116,19 @@ class SecurityConfig:
     probe and backed by an implemented backend. It is empty until part 4, so
     every sandboxed tool is denied. ``grants`` are honored only in an approved
     episode whose parent is the grant's episode.
+
+    ``initial_taint`` (Waypoint part 3) is the trust the episode starts with. A
+    child episode that consumes untrusted dependency outputs starts
+    ``UNTRUSTED``, so a sensitive sink still asks. It is serialized (and so
+    hashed into the manifest identity) only when it is not the default
+    ``TRUSTED``: every existing secured episode keeps its exact identity.
     """
 
     task_policy: TaskPolicy
     approval_mode: ApprovalMode = ApprovalMode.DENY_ALL
     grants: tuple[Grant, ...] = ()
     available_tiers: tuple[SandboxTier, ...] = ()
+    initial_taint: Trust = Trust.TRUSTED
 
     def __post_init__(self) -> None:
         if not isinstance(self.task_policy, TaskPolicy):
@@ -140,18 +148,25 @@ class SecurityConfig:
             raise PolicyConfigError("a grant may appear only once")
         object.__setattr__(self, "available_tiers", tiers)
         object.__setattr__(self, "grants", tuple(sorted(grants, key=lambda grant: grant.approval_id)))
+        try:
+            object.__setattr__(self, "initial_taint", Trust(self.initial_taint))
+        except ValueError as exc:
+            raise PolicyConfigError(f"unknown initial taint: {exc}") from None
 
     def with_grants(self, grants: Iterable[Grant]) -> SecurityConfig:
         return replace(self, grants=tuple(grants))
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        value: dict[str, Any] = {
             "version": CONFIG_VERSION,
             "task_policy": self.task_policy.as_dict(),
             "approval_mode": self.approval_mode.value,
             "grants": [grant.as_dict() for grant in self.grants],
             "available_tiers": [tier.value for tier in self.available_tiers],
         }
+        if self.initial_taint is not Trust.TRUSTED:  # absent by default, so legacy hashes never change
+            value["initial_taint"] = self.initial_taint.value
+        return value
 
     def sha256(self) -> str:
         """The episode's security policy hash; with a grant it is the amended policy hash."""
@@ -159,16 +174,20 @@ class SecurityConfig:
 
     @classmethod
     def from_dict(cls, value: Any) -> SecurityConfig:
-        check_keys(value, ("version", "task_policy", "approval_mode", "grants", "available_tiers"), "security", error=PolicyConfigError)
+        check_keys(value, ("version", "task_policy", "approval_mode", "grants", "available_tiers"), "security",
+                   optional=("initial_taint",), error=PolicyConfigError)
         if value["version"] != CONFIG_VERSION:
             raise PolicyConfigError(f"security config version {value['version']!r} is not {CONFIG_VERSION}")
         if not isinstance(value["grants"], list) or not isinstance(value["available_tiers"], list):
             raise PolicyConfigError("grants and available_tiers must be lists")
+        if "initial_taint" in value and value["initial_taint"] != Trust.UNTRUSTED.value:
+            raise PolicyConfigError("initial_taint is recorded only when it is untrusted")
         return cls(
             task_policy=TaskPolicy.from_dict(value["task_policy"]),
             approval_mode=value["approval_mode"],
             grants=tuple(Grant.from_dict(grant) for grant in value["grants"]),
             available_tiers=tuple(value["available_tiers"]),
+            initial_taint=value.get("initial_taint", Trust.TRUSTED.value),
         )
 
 
@@ -296,7 +315,10 @@ class SecurityGate:
         self.episode_id = episode_id
         self.parent_episode_id = parent_episode_id
         self.engine = engine or PolicyEngine()
-        self.taint_state = EpisodeTaintState()  # owned by this episode alone; never shared
+        # Owned by this episode alone; never shared. An untrusted start (Waypoint dependency outputs) names its
+        # source as the episode's own first record, so the label is explained without inventing a tool call.
+        self.taint_state = EpisodeTaintState() if config.initial_taint is Trust.TRUSTED else EpisodeTaintState(
+            Trust.UNTRUSTED, (TaintSource(INITIAL_TAINT_SOURCE, INITIAL_TAINT_SOURCE, 0),))
         self.consumed: list[str] = []
         self.backend_identity = backend_identity
         self._step = step
@@ -310,8 +332,8 @@ class SecurityGate:
         return self._step()
 
     def summary(self) -> dict[str, Any]:
-        """The ``bulkhead`` field of ``episode_started``."""
-        return {
+        """The ``bulkhead`` field of ``episode_started`` (``initial_taint`` only for an untrusted start)."""
+        summary = {
             "security_config_sha256": self.config.sha256(),
             "security_spec_sha256": self.registry.security_spec_sha256(),
             "task_policy_sha256": self.policy.sha256(),
@@ -319,6 +341,9 @@ class SecurityGate:
             "parent_episode_id": self.parent_episode_id,
             "backend": self.backend_identity.as_dict() if self.backend_identity is not None else None,
         }
+        if self.config.initial_taint is not Trust.TRUSTED:
+            summary["initial_taint"] = self.config.initial_taint.value
+        return summary
 
     def observe(
         self, *, call_id: str, tool: str, result: ToolResult, source_seq: int, registry: SteadyhandRegistry | None = None,
@@ -757,6 +782,7 @@ def run_approved_episode(
 
 __all__ = [
     "CONFIG_VERSION",
+    "INITIAL_TAINT_SOURCE",
     "SECURITY_ERRORS",
     "STORE_TOOLS",
     "ApprovalLineage",

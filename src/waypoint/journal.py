@@ -36,6 +36,44 @@ the version stays 1). A planning belongs to an open unit or, with
 canonical plan must rebuild its own hash. Raw prompts and reasoning never
 appear (only their hashes); rejected candidates are referenced by hash.
 
+Part 3 adds execution events (still version 1, additive)::
+
+    node_parsed        planning_id, unit_id, round, index, node_id, node_sha256, bytes, provisional (always true)
+    execution_started  execution_id, unit_id, mode, planning_id, plan_sha256, plan_version, approval, plan,
+                       configuration, configuration_sha256, resumed_from
+    node_ready         execution_id, node_id, ready_seq, instances, trust, taint_sources
+    ref_resolved       execution_id, node_id, argument, source_node, source_result_sha256, pointer, many,
+                       value_sha256, bytes, items
+    runtime_policy_decision  execution_id, node_id, instance_id, tool, arguments_sha256, verdict, rule_id,
+                       reason_code, taint_before, taint_sources, policy_sha256, grant_id,
+                       requested_grant_sha256, preflight_status, changed
+    dependency_materialized  execution_id, node_id, instance_id, argument, value_sha256, bytes, handle, mode
+    resource_acquired / resource_released  execution_id, node_id, instance_id, resource, mode
+    node_started       execution_id, node_id, instance_id, attempt, kind, tool, arguments_sha256,
+                       dependency_results, trust, run_label, snapshot, snapshot_sha256  (+ volatile timings)
+    node_finished      execution_id, node_id, outcome, reason_code, completion_rule, instances, result_sha256,
+                       output, output_sha256, trust, trust_sources, episodes, model_calls, tool_calls, usage,
+                       result  (+ volatile timings)
+    node_reused        execution_id, node_id, from_execution_id, result_sha256
+    solver_attempt     execution_id, status, request_sha256, response_sha256, prompt_sha256, schema_sha256,
+                       model_sha256, citations, answer_sha256, usage, reason_code  (+ volatile timings, lease)
+    execution_finished execution_id, unit_id, outcome, reason_code, node_states, solver_status,
+                       model_calls, tool_calls  (+ volatile wall_s and timings: node seconds, the measured
+                       critical path, overtakes, lock waits)
+
+``node_parsed`` is provisional evidence inside an open planning: it never
+proves a node ran. An execution starts only after its planning finished with a
+committed plan, or with ``permission_required`` (only ``policy_ask``
+diagnostics) and a recorded plan-level ``approval`` naming the same plan hash;
+an approved execution carries its canonical ``plan`` (which must rebuild the
+hash), a committed one has ``plan: null`` because ``plan_committed`` holds it.
+``node_started`` needs the node's ``node_ready`` and every dependency's
+``node_finished`` (or ``node_reused``) DONE; it is not proof of a side effect:
+the child journal (``episodes``) proves handler execution. Exclusive resources
+are never held by two instances at once, every lock is released before its
+node finishes, and an execution finishes with no lock held and every node
+ended. A unit cannot finish with an execution still open.
+
 plus ``event``, ``seq`` (0, 1, 2, ... with no gap or duplicate), and
 ``recorded_at`` on every record; ``unit_finished`` may carry ``wall_s``.
 ``recorded_at``, ``wall_s``, ``timings``, and ``lease`` are volatile evidence and
@@ -95,7 +133,42 @@ EVENT_FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "planning_finished": (frozenset({"planning_id", "unit_id", "task_id", "outcome", "rounds", "model_calls",
                                      "first_plan_valid", "first_candidate_repaired", "plan_sha256", "requested_grants"}),
                           frozenset()),
+    # Part 3: provisional streaming intake and execution
+    "node_parsed": (frozenset({"planning_id", "unit_id", "round", "index", "node_id", "node_sha256", "bytes",
+                               "provisional"}), frozenset()),
+    "execution_started": (frozenset({"execution_id", "unit_id", "mode", "planning_id", "plan_sha256", "plan_version",
+                                     "approval", "plan", "configuration", "configuration_sha256", "resumed_from"}),
+                          frozenset()),
+    "node_ready": (frozenset({"execution_id", "node_id", "ready_seq", "instances", "trust", "taint_sources"}), frozenset()),
+    "ref_resolved": (frozenset({"execution_id", "node_id", "argument", "source_node", "source_result_sha256", "pointer",
+                                "many", "value_sha256", "bytes", "items"}), frozenset()),
+    "runtime_policy_decision": (frozenset({"execution_id", "node_id", "instance_id", "tool", "arguments_sha256", "verdict",
+                                           "rule_id", "reason_code", "taint_before", "taint_sources", "policy_sha256",
+                                           "grant_id", "requested_grant_sha256", "preflight_status", "changed"}),
+                                frozenset()),
+    "dependency_materialized": (frozenset({"execution_id", "node_id", "instance_id", "argument", "value_sha256", "bytes",
+                                           "handle", "mode"}), frozenset()),
+    "resource_acquired": (frozenset({"execution_id", "node_id", "instance_id", "resource", "mode"}), frozenset()),
+    "resource_released": (frozenset({"execution_id", "node_id", "instance_id", "resource", "mode"}), frozenset()),
+    "node_started": (frozenset({"execution_id", "node_id", "instance_id", "attempt", "kind", "tool", "arguments_sha256",
+                                "dependency_results", "trust", "run_label", "snapshot", "snapshot_sha256"}),
+                     frozenset({"timings"})),
+    "node_finished": (frozenset({"execution_id", "node_id", "outcome", "reason_code", "completion_rule", "instances",
+                                 "result_sha256", "output", "output_sha256", "trust", "trust_sources", "episodes",
+                                 "model_calls", "tool_calls", "usage", "result"}), frozenset({"timings"})),
+    "node_reused": (frozenset({"execution_id", "node_id", "from_execution_id", "result_sha256"}), frozenset()),
+    "solver_attempt": (frozenset({"execution_id", "status", "request_sha256", "response_sha256", "prompt_sha256",
+                                  "schema_sha256", "model_sha256", "citations", "answer_sha256", "usage", "reason_code"}),
+                       frozenset({"timings", "lease"})),
+    "execution_finished": (frozenset({"execution_id", "unit_id", "outcome", "reason_code", "node_states",
+                                      "solver_status", "model_calls", "tool_calls"}), frozenset({"wall_s", "timings"})),
 }
+NODE_OUTCOMES = ("done", "failed", "did_not_fit", "infrastructure", "escalated", "skipped")
+EXECUTION_OUTCOMES = ("completed", "failed", "did_not_fit", "infrastructure", "escalated", "budget_exhausted",
+                      "ineligible")
+_EXECUTION_ID = re.compile(r"ex_[0-9a-f]{24}")
+_NODE_ID = re.compile(r"[a-z][a-z0-9_]{0,31}")
+_INSTANCE_ID = re.compile(r"[a-z][a-z0-9_]{0,31}(\.[0-9]{1,4})?")
 MAX_RECORDED_DIAGNOSTICS = 128
 PLANNING_STAGES = ("notes", "plan")
 PREFLIGHT_STATUSES = ("allow", "deny", "ask", "deferred", "subtask", "skipped")
@@ -149,6 +222,11 @@ class RunState:
         self.segments = 0
         self.plannings: dict[str, dict[str, Any]] = {}  # open plannings: unit, accepted plan hashes, committed hash
         self.planning_ids: set[str] = set()
+        self.finished_plannings: dict[str, dict[str, Any]] = {}  # planning id -> outcome, committed and asked plan hashes
+        self.executions: dict[str, dict[str, Any]] = {}  # open executions (part 3)
+        self.execution_ids: set[str] = set()
+        self._plans: dict[str, dict[str, tuple[str, ...]]] = {}  # plan hash -> node deps (committed or approved plans)
+        self.node_results: dict[str, dict[str, dict[str, Any]]] = {}  # execution id -> node id -> finished summary
 
     def check(self, record: Mapping[str, Any]) -> None:
         if not isinstance(record, Mapping):
@@ -223,6 +301,7 @@ class RunState:
             raise RunJournalError("segments count up from 1 with pending/done counts", seq=seq, field="segment")
         self.open_units.clear()  # units interrupted by the crash are abandoned, not finished
         self.plannings.clear()
+        self.executions.clear()  # an interrupted execution's DONE nodes may be reused (node_reused), never resumed in place
 
     def _unit_started(self, record: Mapping[str, Any], seq: int) -> None:
         if seq == 0:
@@ -281,6 +360,8 @@ class RunState:
             raise RunJournalError("wall_s is a non-negative number", seq=seq, field="wall_s")
         if any(state["unit_id"] == unit_id for state in self.plannings.values()):
             raise RunJournalError("unit_finished while one of its plannings is still open", seq=seq, field="unit_id")
+        if any(state["unit_id"] == unit_id for state in self.executions.values()):
+            raise RunJournalError("unit_finished while one of its executions is still open", seq=seq, field="unit_id")
         del self.open_units[unit_id]
 
     def _run_finished(self, record: Mapping[str, Any], seq: int) -> None:
@@ -289,6 +370,8 @@ class RunState:
             raise RunJournalError(f"run_finished with units still running: {sorted(self.open_units)}", seq=seq, field="event")
         if self.plannings:
             raise RunJournalError(f"run_finished with plannings still open: {sorted(self.plannings)}", seq=seq, field="event")
+        if self.executions:
+            raise RunJournalError(f"run_finished with executions still open: {sorted(self.executions)}", seq=seq, field="event")
         if not _is_count(record["units"]) or not _is_count(record["finished"]) or not isinstance(record["outcomes"], Mapping):
             raise RunJournalError("units/finished are counts and outcomes a mapping", seq=seq, field="outcomes")
         self.finished = True
@@ -386,6 +469,10 @@ class RunState:
             if record["plan_sha256"] is None:
                 raise RunJournalError("an accepted check names its plan", seq=seq, field="plan_sha256")
             state["accepted"].add(record["plan_sha256"])
+        # A check whose only findings are policy ASKs can execute after an explicit plan-level approval (part 3).
+        asks_only = (record["plan_sha256"] is not None and record["diagnostic_count"] == len(diagnostics) and diagnostics
+                     and all(item["code"] == "policy_ask" for item in diagnostics))
+        state["asked"] = record["plan_sha256"] if asks_only else None
 
     def _policy_preflight(self, record: Mapping[str, Any], seq: int) -> None:
         self._planning(record, seq)
@@ -422,6 +509,7 @@ class RunState:
         if plan.sha256 != record["plan_sha256"] or plan.plan_version != record["plan_version"]:
             raise RunJournalError("the committed plan does not rebuild its hash or version", seq=seq, field="plan")
         state["committed"] = record["plan_sha256"]
+        self._plans[record["plan_sha256"]] = {node.id: tuple(node.deps) for node in plan.nodes}
 
     def _planning_finished(self, record: Mapping[str, Any], seq: int) -> None:
         from .planner import PlannerOutcome
@@ -443,7 +531,306 @@ class RunState:
         grants = record["requested_grants"]
         if not isinstance(grants, list) or not all(isinstance(item, str) and _HASH.fullmatch(item) for item in grants):
             raise RunJournalError("requested_grants lists grant hashes", seq=seq, field="requested_grants")
+        self.finished_plannings[record["planning_id"]] = {
+            "unit_id": state["unit_id"], "outcome": outcome.value, "committed": state["committed"],
+            "asked": state.get("asked") if outcome is PlannerOutcome.PERMISSION_REQUIRED else None,
+        }
         del self.plannings[record["planning_id"]]
+
+    # Execution events (part 3)
+
+    def _node_parsed(self, record: Mapping[str, Any], seq: int) -> None:
+        self._planning(record, seq)
+        self._counts(record, seq, "round", "index", "bytes")
+        self._hash(record, "node_sha256", seq)
+        if record["provisional"] is not True:
+            raise RunJournalError("a parsed node is provisional evidence only", seq=seq, field="provisional")
+        if not isinstance(record["node_id"], str) or len(record["node_id"]) > 64:
+            raise RunJournalError("node_id is short text", seq=seq, field="node_id")
+
+    def _execution(self, record: Mapping[str, Any], seq: int) -> dict[str, Any]:
+        if seq == 0:
+            raise RunJournalError("the first record must be run_started", seq=seq, field="event")
+        execution_id = record["execution_id"]
+        state = self.executions.get(execution_id) if isinstance(execution_id, str) else None
+        if state is None:
+            raise RunJournalError(f"{record['event']} for an execution that is not open", seq=seq, field="execution_id")
+        return state
+
+    def _node_id(self, record: Mapping[str, Any], seq: int, state: Mapping[str, Any]) -> str:
+        node_id = record["node_id"]
+        if not isinstance(node_id, str) or not _NODE_ID.fullmatch(node_id) or node_id not in state["deps"]:
+            raise RunJournalError("node_id names no node of the executing plan", seq=seq, field="node_id")
+        return node_id
+
+    def _instance(self, record: Mapping[str, Any], seq: int, node_id: str) -> str:
+        instance = record["instance_id"]
+        if not isinstance(instance, str) or not _INSTANCE_ID.fullmatch(instance) or instance.split(".")[0] != node_id:
+            raise RunJournalError("instance_id is the node id or <node>.<index>", seq=seq, field="instance_id")
+        return instance
+
+    def _execution_started(self, record: Mapping[str, Any], seq: int) -> None:
+        from .plan_schema import PLAN_IR_SCHEMA_VERSION  # noqa: F401  (the committed plan's schema is checked at commit)
+
+        if seq == 0:
+            raise RunJournalError("the first record must be run_started", seq=seq, field="event")
+        execution_id = record["execution_id"]
+        if not isinstance(execution_id, str) or not _EXECUTION_ID.fullmatch(execution_id):
+            raise RunJournalError("execution_id must be ex_ and 24 hex digits", seq=seq, field="execution_id")
+        if execution_id in self.execution_ids:
+            raise RunJournalError("an execution id is used twice", seq=seq, field="execution_id")
+        unit_id = self._unit(record, seq)
+        self._hash(record, "plan_sha256", seq)
+        self._hash(record, "configuration_sha256", seq)
+        planning = self.finished_plannings.get(record["planning_id"])
+        if planning is None:
+            raise RunJournalError("an execution needs a finished planning", seq=seq, field="planning_id")
+        if planning["unit_id"] != unit_id:
+            raise RunJournalError("the planning belongs to another unit", seq=seq, field="planning_id")
+        approval = record["approval"]
+        if approval is None:
+            if planning["committed"] != record["plan_sha256"]:
+                raise RunJournalError("an execution runs only its planning's committed plan", seq=seq, field="plan_sha256")
+        else:
+            if planning["asked"] != record["plan_sha256"]:
+                raise RunJournalError("an approved execution needs a permission_required planning of the same plan "
+                                      "whose only findings are policy asks", seq=seq, field="approval")
+            if not isinstance(approval, list) or not approval or any(
+                    not isinstance(item, Mapping) or item.get("status") not in ("approved", "deferred_to_runtime")
+                    for item in approval):
+                raise RunJournalError("a plan-level approval lists approved or deferred asks only", seq=seq, field="approval")
+        if not isinstance(record["configuration"], Mapping):
+            raise RunJournalError("configuration is an object", seq=seq, field="configuration")
+        from toolsmith.evaluation.models import canonical_hash
+
+        if canonical_hash(dict(record["configuration"])) != record["configuration_sha256"]:
+            raise RunJournalError("configuration does not match configuration_sha256", seq=seq, field="configuration_sha256")
+        if approval is None:
+            if record["plan"] is not None:
+                raise RunJournalError("a committed execution's plan is the plan_committed record's", seq=seq, field="plan")
+            plan = self._plans.get(record["plan_sha256"])
+        else:
+            from .planir import Plan, PlanIRError
+
+            try:
+                approved = Plan.from_dict(record["plan"])
+            except (PlanIRError, TypeError):
+                raise RunJournalError("an approved execution carries its canonical plan", seq=seq, field="plan") from None
+            if approved.sha256 != record["plan_sha256"] or approved.plan_version != record["plan_version"]:
+                raise RunJournalError("the approved plan does not rebuild its hash or version", seq=seq, field="plan")
+            plan = {node.id: tuple(node.deps) for node in approved.nodes}
+            self._plans[record["plan_sha256"]] = plan
+        if plan is None:
+            raise RunJournalError("the executing plan was never recorded by a planning", seq=seq, field="plan_sha256")
+        resumed = record["resumed_from"]
+        if resumed is not None and (resumed not in self.execution_ids or resumed not in self.node_results):
+            raise RunJournalError("resumed_from names no earlier execution", seq=seq, field="resumed_from")
+        self.execution_ids.add(execution_id)
+        self.node_results[execution_id] = {}
+        self.executions[execution_id] = {
+            "unit_id": unit_id, "plan_sha256": record["plan_sha256"], "deps": plan, "ready": set(), "started": set(),
+            "finished": {}, "exclusive": {}, "shared": {}, "held": {}, "resumed_from": resumed,
+        }
+
+    def _node_done(self, state: Mapping[str, Any], node_id: str) -> bool:
+        return state["finished"].get(node_id) == "done"
+
+    def _node_ready(self, record: Mapping[str, Any], seq: int) -> None:
+        state = self._execution(record, seq)
+        node_id = self._node_id(record, seq, state)
+        if node_id in state["ready"] or node_id in state["finished"]:
+            raise RunJournalError("a node becomes ready once", seq=seq, field="node_id")
+        if not all(self._node_done(state, dep) for dep in state["deps"][node_id]):
+            raise RunJournalError("a node is ready only when every dependency is DONE", seq=seq, field="node_id")
+        self._counts(record, seq, "ready_seq", "instances")
+        if record["trust"] not in ("trusted", "untrusted") or not isinstance(record["taint_sources"], list):
+            raise RunJournalError("trust is trusted or untrusted with a list of sources", seq=seq, field="trust")
+        state["ready"].add(node_id)
+
+    def _ref_resolved(self, record: Mapping[str, Any], seq: int) -> None:
+        state = self._execution(record, seq)
+        node_id = self._node_id(record, seq, state)
+        if record["source_node"] not in state["deps"][node_id] or not self._node_done(state, record["source_node"]):
+            raise RunJournalError("a ref resolves only from a DONE dependency", seq=seq, field="source_node")
+        self._hash(record, "source_result_sha256", seq)
+        self._hash(record, "value_sha256", seq)
+        self._counts(record, seq, "bytes")
+        if record["items"] is not None and not _is_count(record["items"]):
+            raise RunJournalError("items is a count or null", seq=seq, field="items")
+
+    def _runtime_policy_decision(self, record: Mapping[str, Any], seq: int) -> None:
+        state = self._execution(record, seq)
+        node_id = self._node_id(record, seq, state)
+        self._instance(record, seq, node_id)
+        self._hash(record, "arguments_sha256", seq)
+        self._hash(record, "policy_sha256", seq)
+        self._hash(record, "requested_grant_sha256", seq, nullable=True)
+        if record["verdict"] not in ("allow", "deny", "ask"):
+            raise RunJournalError("verdict is allow, deny, or ask", seq=seq, field="verdict")
+        if (record["verdict"] == "ask") != (record["requested_grant_sha256"] is not None):
+            raise RunJournalError("an ask names its requested grant (and only an ask)", seq=seq, field="requested_grant_sha256")
+        if record["taint_before"] not in ("trusted", "untrusted") or not isinstance(record["changed"], bool):
+            raise RunJournalError("taint_before is a trust label and changed a boolean", seq=seq, field="taint_before")
+
+    def _dependency_materialized(self, record: Mapping[str, Any], seq: int) -> None:
+        state = self._execution(record, seq)
+        node_id = self._node_id(record, seq, state)
+        self._instance(record, seq, node_id)
+        self._hash(record, "value_sha256", seq)
+        self._counts(record, seq, "bytes")
+        if record["mode"] not in ("inline", "handle"):
+            raise RunJournalError("mode is inline or handle", seq=seq, field="mode")
+
+    def _resource_acquired(self, record: Mapping[str, Any], seq: int) -> None:
+        state = self._execution(record, seq)
+        node_id = self._node_id(record, seq, state)
+        instance = self._instance(record, seq, node_id)
+        resource, mode = record["resource"], record["mode"]
+        if not isinstance(resource, str) or not resource or len(resource) > 256 or mode not in ("shared", "exclusive"):
+            raise RunJournalError("resource is a key and mode shared or exclusive", seq=seq, field="resource")
+        if node_id not in state["ready"]:
+            raise RunJournalError("locks are taken only for a ready node", seq=seq, field="node_id")
+        holder = state["exclusive"].get(resource)
+        if holder is not None:
+            raise RunJournalError(f"{resource} is already held exclusively by {holder}", seq=seq, field="resource")
+        if mode == "exclusive":
+            if state["shared"].get(resource):
+                raise RunJournalError(f"{resource} is shared by running instances", seq=seq, field="resource")
+            state["exclusive"][resource] = instance
+        else:
+            state["shared"].setdefault(resource, set()).add(instance)
+        state["held"].setdefault(instance, set()).add((resource, mode))
+
+    def _resource_released(self, record: Mapping[str, Any], seq: int) -> None:
+        state = self._execution(record, seq)
+        node_id = self._node_id(record, seq, state)
+        instance = self._instance(record, seq, node_id)
+        key = (record["resource"], record["mode"])
+        if key not in state["held"].get(instance, set()):
+            raise RunJournalError("an instance releases only a lock it holds", seq=seq, field="resource")
+        state["held"][instance].discard(key)
+        if not state["held"][instance]:
+            del state["held"][instance]
+        if record["mode"] == "exclusive":
+            del state["exclusive"][record["resource"]]
+        else:
+            holders = state["shared"][record["resource"]]
+            holders.discard(instance)
+            if not holders:
+                del state["shared"][record["resource"]]
+
+    def _node_started(self, record: Mapping[str, Any], seq: int) -> None:
+        state = self._execution(record, seq)
+        node_id = self._node_id(record, seq, state)
+        instance = self._instance(record, seq, node_id)
+        if node_id not in state["ready"] or node_id in state["finished"]:
+            raise RunJournalError("a node starts only after node_ready and before it finishes", seq=seq, field="node_id")
+        if instance in state["started"]:
+            raise RunJournalError("an instance starts once", seq=seq, field="instance_id")
+        if not all(self._node_done(state, dep) for dep in state["deps"][node_id]):
+            raise RunJournalError("a node starts only after every dependency is DONE", seq=seq, field="node_id")
+        if record["kind"] not in ("tool", "subtask") or not _is_count(record["attempt"]) or record["attempt"] < 1:
+            raise RunJournalError("kind is tool or subtask and attempt counts from 1", seq=seq, field="kind")
+        self._hash(record, "arguments_sha256", seq)
+        self._hash(record, "snapshot_sha256", seq, nullable=True)
+        if (record["snapshot"] is None) != (record["snapshot_sha256"] is None):
+            raise RunJournalError("a snapshot and its hash go together", seq=seq, field="snapshot")
+        deps = record["dependency_results"]
+        if not isinstance(deps, Mapping) or any(not _HASH.fullmatch(str(value)) for value in deps.values()):
+            raise RunJournalError("dependency_results maps nodes to result hashes", seq=seq, field="dependency_results")
+        for dep, digest in deps.items():
+            known = self.node_results[record["execution_id"]].get(dep)
+            if known is None or known["result_sha256"] != digest:
+                raise RunJournalError("a dependency result hash differs from its node_finished", seq=seq,
+                                      field="dependency_results")
+        state["started"].add(instance)
+
+    def _node_finished(self, record: Mapping[str, Any], seq: int) -> None:
+        state = self._execution(record, seq)
+        node_id = self._node_id(record, seq, state)
+        if node_id in state["finished"]:
+            raise RunJournalError("a node finishes once per execution", seq=seq, field="node_id")
+        outcome = record["outcome"]
+        if outcome not in NODE_OUTCOMES:
+            raise RunJournalError(f"outcome must be one of {NODE_OUTCOMES}", seq=seq, field="outcome")
+        self._hash(record, "result_sha256", seq)
+        self._hash(record, "output_sha256", seq, nullable=True)
+        self._counts(record, seq, "instances", "model_calls", "tool_calls")
+        if (outcome == "done") != (record["output"] is not None) or (record["output"] is None) != (record["output_sha256"] is None):
+            raise RunJournalError("only a DONE node names its output artifact and hash", seq=seq, field="output")
+        if outcome == "done" and record["completion_rule"] not in ("execution_completion", "zero_instances"):
+            raise RunJournalError("a DONE node names its completion rule", seq=seq, field="completion_rule")
+        if outcome != "done" and record["completion_rule"] is not None:
+            raise RunJournalError("only a DONE node has a completion rule", seq=seq, field="completion_rule")
+        if any(instance.split(".")[0] == node_id for instance in state["held"]):
+            raise RunJournalError("a node finishes only after its instances released their locks", seq=seq, field="node_id")
+        started = sum(1 for instance in state["started"] if instance.split(".")[0] == node_id)
+        if record["instances"] != started:
+            raise RunJournalError("instances counts the started instances", seq=seq, field="instances")
+        if started == 0 and outcome == "done" and record["completion_rule"] != "zero_instances":
+            raise RunJournalError("a node that never ran is DONE only as an empty fan-out", seq=seq, field="completion_rule")
+        from toolsmith.evaluation.models import canonical_hash
+
+        result = record["result"]
+        if not isinstance(result, Mapping) or canonical_hash(dict(result)) != record["result_sha256"]:
+            raise RunJournalError("result does not rebuild result_sha256", seq=seq, field="result")
+        if result.get("node_id") != node_id or result.get("outcome") != outcome or \
+                result.get("execution_id") != record["execution_id"]:
+            raise RunJournalError("the embedded result names another node or outcome", seq=seq, field="result")
+        for episode in record["episodes"]:
+            if not isinstance(episode, Mapping) or not _JOURNAL_PATH.fullmatch(str(episode.get("journal"))):
+                raise RunJournalError("episodes lists child journals by path and hash", seq=seq, field="episodes")
+        state["finished"][node_id] = outcome
+        self.node_results[record["execution_id"]][node_id] = {"outcome": outcome, "result_sha256": record["result_sha256"]}
+
+    def _node_reused(self, record: Mapping[str, Any], seq: int) -> None:
+        state = self._execution(record, seq)
+        node_id = self._node_id(record, seq, state)
+        source = self.node_results.get(record["from_execution_id"], {}).get(node_id)
+        if record["from_execution_id"] != state["resumed_from"] or source is None:
+            raise RunJournalError("a reused node comes from the execution this one resumed", seq=seq, field="from_execution_id")
+        if source["outcome"] != "done" or source["result_sha256"] != record["result_sha256"]:
+            raise RunJournalError("only a DONE result is reused, by its exact hash", seq=seq, field="result_sha256")
+        if node_id in state["finished"] or state["started"]:
+            raise RunJournalError("reused nodes are recorded before any node starts", seq=seq, field="node_id")
+        state["finished"][node_id] = "done"
+        self.node_results[record["execution_id"]][node_id] = dict(source)
+
+    def _solver_attempt(self, record: Mapping[str, Any], seq: int) -> None:
+        from .execution import SOLVER_STATUSES
+
+        state = self._execution(record, seq)
+        if record["status"] not in SOLVER_STATUSES:
+            raise RunJournalError(f"unknown solver status {record['status']!r}", seq=seq, field="status")
+        for name in ("request_sha256", "response_sha256", "schema_sha256", "answer_sha256"):
+            self._hash(record, name, seq, nullable=True)
+        self._hash(record, "prompt_sha256", seq)
+        self._hash(record, "model_sha256", seq)
+        if record["status"] != "solver_evidence_missing" and record["request_sha256"] is None:
+            raise RunJournalError("a solver call names its request", seq=seq, field="request_sha256")
+        citations = record["citations"]
+        if not isinstance(citations, list) or any(citation not in state["deps"] for citation in citations):
+            raise RunJournalError("citations name nodes of the executing plan", seq=seq, field="citations")
+        if record["status"] == "answered" and any(state["finished"].get(c) != "done" for c in citations):
+            raise RunJournalError("an answer cites only DONE nodes", seq=seq, field="citations")
+        state["solver"] = record["status"]
+
+    def _execution_finished(self, record: Mapping[str, Any], seq: int) -> None:
+        state = self._execution(record, seq)
+        if record["unit_id"] != state["unit_id"]:
+            raise RunJournalError("execution_finished names another unit", seq=seq, field="unit_id")
+        if record["outcome"] not in EXECUTION_OUTCOMES:
+            raise RunJournalError(f"outcome must be one of {EXECUTION_OUTCOMES}", seq=seq, field="outcome")
+        if state["held"]:
+            raise RunJournalError("an execution finishes with no lock held", seq=seq, field="event")
+        if set(state["finished"]) != set(state["deps"]):
+            raise RunJournalError("an execution finishes only when every node has ended", seq=seq, field="node_states")
+        if record["outcome"] == "completed" and (any(outcome != "done" for outcome in state["finished"].values())
+                                                 or state.get("solver") != "answered"):
+            raise RunJournalError("a completed execution has every node DONE and an answer", seq=seq, field="outcome")
+        if not isinstance(record["node_states"], Mapping):
+            raise RunJournalError("node_states is a mapping", seq=seq, field="node_states")
+        del self.executions[record["execution_id"]]
 
 
 def read_run_journal(path: str | Path) -> list[dict[str, Any]]:
@@ -533,6 +920,8 @@ class WaypointRunJournal:
 __all__ = [
     "COMMON_FIELDS",
     "EVENT_FIELDS",
+    "EXECUTION_OUTCOMES",
+    "NODE_OUTCOMES",
     "FORBIDDEN_KEYS",
     "RunJournalError",
     "RunState",

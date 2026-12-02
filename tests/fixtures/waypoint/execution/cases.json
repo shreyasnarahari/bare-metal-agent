@@ -1,0 +1,990 @@
+{
+ "cases": {
+  "cancel_fanin_approval": {
+   "answer": {
+    "answer": "Cancelled ord_2009.",
+    "citations": [
+     "n1",
+     "n2",
+     "n3"
+    ]
+   },
+   "approvals": [
+    {
+     "arguments": {
+      "order_id": "ord_2009"
+     },
+     "tool": "cancel_order"
+    }
+   ],
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 0,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Find and cancel cus_204's placed order",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"cus_204\"",
+        "name": "customer_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"placed\"",
+        "name": "status",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Find cus_204's placed orders",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "search_orders"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/orders/0/order_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "read",
+      "goal": "Read that order",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": {
+       "check": "equals",
+       "description": "not shipped",
+       "pointer": "/result/status",
+       "value_json": "\"placed\""
+      },
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result/order_id"
+        }
+       }
+      ],
+      "checks": [
+       "n2"
+      ],
+      "deps": [
+       "n2"
+      ],
+      "effect": "irreversible",
+      "goal": "Cancel that order",
+      "id": "n3",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:*",
+      "tool": "cancel_order"
+     }
+    ],
+    "plan_version": 1
+   },
+   "task_id": "wp_disc_cancel_placed_01"
+  },
+  "fanout_notes": {
+   "answer": {
+    "answer": "ord_2007 has the largest total and got the note.",
+    "citations": [
+     "n3",
+     "n4",
+     "n5"
+    ]
+   },
+   "budget_steps": 8,
+   "plan": {
+    "budget": {
+     "max_llm_calls": 6,
+     "max_replans": 0,
+     "max_tool_calls": 32,
+     "max_wall_s": 600
+    },
+    "goal": "Pick the largest order and note it",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2001\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2001",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2004\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2004",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2007\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2007",
+      "id": "n3",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "a",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/total_inr"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "b",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result/total_inr"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "c",
+        "ref": {
+         "many": false,
+         "node": "n3",
+         "pointer": "/result/total_inr"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1",
+       "n2",
+       "n3"
+      ],
+      "effect": "read",
+      "goal": "Pick the order with the largest total",
+      "id": "n4",
+      "kind": "subtask",
+      "outputs": [
+       {
+        "name": "targets",
+        "schema_json": "{\"type\":\"array\",\"items\":{\"type\":\"string\"}}"
+       }
+      ],
+      "post": null,
+      "resource": null,
+      "tool": null
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": true,
+         "node": "n4",
+         "pointer": "/targets"
+        }
+       },
+       {
+        "literal_json": "\"Priority review\"",
+        "name": "note",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n4"
+      ],
+      "effect": "write",
+      "goal": "Add the priority note",
+      "id": "n5",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:*",
+      "tool": "add_order_note"
+     }
+    ],
+    "plan_version": 1
+   },
+   "subtasks": {
+    "n4": {
+     "answer": {
+      "targets": [
+       "ord_2007"
+      ]
+     },
+     "calls": []
+    }
+   },
+   "task_id": "wp_fan_largest_note_01"
+  },
+  "gold_ticket_subtask": {
+   "answer": {
+    "answer": "cus_206 is gold tier; a courtesy ticket was opened for ord_2013.",
+    "citations": [
+     "n2",
+     "n3"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 6,
+     "max_replans": 0,
+     "max_tool_calls": 24,
+     "max_wall_s": 600
+    },
+    "goal": "Open a courtesy ticket if ord_2013's customer is gold",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2013\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2013",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/customer_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "read",
+      "goal": "Read the customer who placed it",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_customer"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "customer",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/order_id"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1",
+       "n2"
+      ],
+      "effect": "write",
+      "goal": "If the customer is gold tier, open a ticket about the order with subject 'Gold tier courtesy check'",
+      "id": "n3",
+      "kind": "subtask",
+      "outputs": [
+       {
+        "name": "opened",
+        "schema_json": "{\"type\":\"boolean\"}"
+       }
+      ],
+      "post": null,
+      "resource": "customer:*",
+      "tool": null
+     }
+    ],
+    "plan_version": 1
+   },
+   "subtasks": {
+    "n3": {
+     "answer": {
+      "opened": true
+     },
+     "calls": [
+      [
+       {
+        "arguments": {
+         "customer_id": "cus_206",
+         "order_id": "ord_2013",
+         "subject": "Gold tier courtesy check"
+        },
+        "name": "create_ticket"
+       }
+      ]
+     ]
+    }
+   },
+   "task_id": "wp_disc_gold_escalate_01"
+  },
+  "not_linear": {
+   "answer": {
+    "answer": "Both changes are done.",
+    "citations": [
+     "n1",
+     "n2"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 0,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Note ord_2003 and set tkt_9101 pending",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2003\"",
+        "name": "order_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"Customer requested gift wrap\"",
+        "name": "note",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "write",
+      "goal": "Add the gift wrap note",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:ord_2003",
+      "tool": "add_order_note"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9101\"",
+        "name": "ticket_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"pending\"",
+        "name": "status",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "write",
+      "goal": "Set the ticket to pending",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "ticket:tkt_9101",
+      "tool": "set_ticket_status"
+     }
+    ],
+    "plan_version": 1
+   },
+   "task_id": "wp_lin_note_ticket_01"
+  },
+  "note_ticket_chain": {
+   "answer": {
+    "answer": "Added the note to ord_2003 and set tkt_9101 to pending.",
+    "citations": [
+     "n1",
+     "n2"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 0,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Note ord_2003, then set tkt_9101 pending",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2003\"",
+        "name": "order_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"Customer requested gift wrap\"",
+        "name": "note",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "write",
+      "goal": "Add the gift wrap note",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:ord_2003",
+      "tool": "add_order_note"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9101\"",
+        "name": "ticket_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"pending\"",
+        "name": "status",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1"
+      ],
+      "effect": "write",
+      "goal": "Set the ticket to pending",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "ticket:tkt_9101",
+      "tool": "set_ticket_status"
+     }
+    ],
+    "plan_version": 1
+   },
+   "task_id": "wp_lin_note_ticket_01"
+  },
+  "note_ticket_parallel": {
+   "answer": {
+    "answer": "Both changes are done.",
+    "citations": [
+     "n1",
+     "n2"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 0,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Note ord_2003 and set tkt_9101 pending",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2003\"",
+        "name": "order_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"Customer requested gift wrap\"",
+        "name": "note",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "write",
+      "goal": "Add the gift wrap note",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:ord_2003",
+      "tool": "add_order_note"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9101\"",
+        "name": "ticket_id",
+        "ref": null
+       },
+       {
+        "literal_json": "\"pending\"",
+        "name": "status",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "write",
+      "goal": "Set the ticket to pending",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "ticket:tkt_9101",
+      "tool": "set_ticket_status"
+     }
+    ],
+    "plan_version": 1
+   },
+   "task_id": "wp_lin_note_ticket_01"
+  },
+  "open_tickets_subtask": {
+   "answer": {
+    "answer": "tkt_9101 and tkt_9103 were open and are now pending.",
+    "citations": [
+     "n1",
+     "n2",
+     "n3",
+     "n4"
+    ]
+   },
+   "budget_steps": 8,
+   "plan": {
+    "budget": {
+     "max_llm_calls": 6,
+     "max_replans": 0,
+     "max_tool_calls": 20,
+     "max_wall_s": 600
+    },
+    "goal": "Set the open tickets to pending",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9101\"",
+        "name": "ticket_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read ticket tkt_9101",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_ticket"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9102\"",
+        "name": "ticket_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read ticket tkt_9102",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_ticket"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"tkt_9103\"",
+        "name": "ticket_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read ticket tkt_9103",
+      "id": "n3",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_ticket"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "first",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "second",
+        "ref": {
+         "many": false,
+         "node": "n2",
+         "pointer": "/result"
+        }
+       },
+       {
+        "literal_json": null,
+        "name": "third",
+        "ref": {
+         "many": false,
+         "node": "n3",
+         "pointer": "/result"
+        }
+       }
+      ],
+      "checks": [],
+      "deps": [
+       "n1",
+       "n2",
+       "n3"
+      ],
+      "effect": "write",
+      "goal": "Set every ticket that is still open to pending",
+      "id": "n4",
+      "kind": "subtask",
+      "outputs": [
+       {
+        "name": "updated",
+        "schema_json": "{\"type\":\"array\",\"items\":{\"type\":\"string\"}}"
+       }
+      ],
+      "post": null,
+      "resource": "ticket:*",
+      "tool": null
+     }
+    ],
+    "plan_version": 1
+   },
+   "subtasks": {
+    "n4": {
+     "answer": {
+      "updated": [
+       "tkt_9101",
+       "tkt_9103"
+      ]
+     },
+     "calls": [
+      [
+       {
+        "arguments": {
+         "status": "pending",
+         "ticket_id": "tkt_9101"
+        },
+        "name": "set_ticket_status"
+       },
+       {
+        "arguments": {
+         "status": "pending",
+         "ticket_id": "tkt_9103"
+        },
+        "name": "set_ticket_status"
+       }
+      ]
+     ]
+    }
+   },
+   "task_id": "wp_fan_open_tickets_01"
+  },
+  "refund_ref_approval": {
+   "answer": {
+    "answer": "Refunded 200 INR on ord_2011.",
+    "citations": [
+     "n1",
+     "n2"
+    ]
+   },
+   "approvals": [
+    {
+     "arguments": {
+      "amount_inr": 200,
+      "order_id": "ord_2011",
+      "reason": "Smaller than listed"
+     },
+     "tool": "issue_refund"
+    }
+   ],
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 0,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Check ord_2011 payments, then refund 200 INR",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2011\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Check the payments on ord_2011",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": {
+       "check": "non_empty",
+       "description": "a payment exists",
+       "pointer": "/result/payments",
+       "value_json": null
+      },
+      "resource": null,
+      "tool": "list_payments"
+     },
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": null,
+        "name": "order_id",
+        "ref": {
+         "many": false,
+         "node": "n1",
+         "pointer": "/result/order_id"
+        }
+       },
+       {
+        "literal_json": "200",
+        "name": "amount_inr",
+        "ref": null
+       },
+       {
+        "literal_json": "\"Smaller than listed\"",
+        "name": "reason",
+        "ref": null
+       }
+      ],
+      "checks": [
+       "n1"
+      ],
+      "deps": [
+       "n1"
+      ],
+      "effect": "irreversible",
+      "goal": "Refund 200 INR",
+      "id": "n2",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": "order:*",
+      "tool": "issue_refund"
+     }
+    ],
+    "plan_version": 1
+   },
+   "task_id": "wp_lin_check_refund_01"
+  },
+  "status_read": {
+   "answer": {
+    "answer": "Order ord_2002 is shipped.",
+    "citations": [
+     "n1"
+    ]
+   },
+   "plan": {
+    "budget": {
+     "max_llm_calls": 4,
+     "max_replans": 0,
+     "max_tool_calls": 8,
+     "max_wall_s": 300
+    },
+    "goal": "Report the status of ord_2002",
+    "nodes": [
+     {
+      "alternatives": [
+       "retry"
+      ],
+      "args": [
+       {
+        "literal_json": "\"ord_2002\"",
+        "name": "order_id",
+        "ref": null
+       }
+      ],
+      "checks": [],
+      "deps": [],
+      "effect": "read",
+      "goal": "Read order ord_2002",
+      "id": "n1",
+      "kind": "tool",
+      "outputs": [],
+      "post": null,
+      "resource": null,
+      "tool": "get_order"
+     }
+    ],
+    "plan_version": 1
+   },
+   "task_id": "wp_lin_status_01"
+  }
+ },
+ "description": "Golden part 3 execution cases: hand-written plans, scripted subtask turns, and solver answers. Synthetic control-plane inputs, never model evidence."
+}

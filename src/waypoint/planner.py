@@ -157,10 +157,35 @@ FEEDBACK_PROMPT = """PlanCheck rejected that plan (feedback round {round} of {ro
 
 NOTES_HEADER = "Visible planning notes from the previous step (they may be wrong; the rules still apply):"
 
+# Part 3: execution-mode plan styles. ``dag`` is the part 2 prompt, unchanged; the other two append one hashed
+# instruction so plan_solve asks for a sequential chain and rewoo for tool-only workers. A style never changes
+# PlanCheck: the mode driver enforces its own eligibility on the accepted plan.
+PLAN_STYLES = ("dag", "linear", "tool_only")
+STYLE_ADDENDA = {
+    "linear": ("Plan style: Plan-and-Solve. Write the steps as one sequential chain: every node after the first lists "
+               "the node right before it in deps, and the steps run one at a time in the order you list them."),
+    "tool_only": ("Plan style: ReWOO. Use only \"tool\" nodes (no subtasks): pass every value a later tool needs by ref, "
+                  "and let independent tool calls stay independent. No model runs between the tools; one final answer "
+                  "is written from their outputs."),
+}
 
-def prompt_sha256() -> str:
-    return canonical_hash({"version": PLANNER_PROMPT_VERSION, "system": SYSTEM_PROMPT, "notes": NOTES_PROMPT,
-                           "feedback": FEEDBACK_PROMPT, "notes_header": NOTES_HEADER})
+
+def system_prompt_for(style: str = "dag") -> str:
+    """The planner's system prompt for a plan style (``dag`` is exactly ``SYSTEM_PROMPT``)."""
+    if style not in PLAN_STYLES:
+        raise ValueError(f"style must be one of {PLAN_STYLES}")
+    return SYSTEM_PROMPT if style == "dag" else f"{SYSTEM_PROMPT}\n\n{STYLE_ADDENDA[style]}"
+
+
+def prompt_sha256(style: str = "dag") -> str:
+    """The planner prompt identity; a non-default style adds its addendum (the ``dag`` hash is part 2's)."""
+    identity = {"version": PLANNER_PROMPT_VERSION, "system": SYSTEM_PROMPT, "notes": NOTES_PROMPT,
+                "feedback": FEEDBACK_PROMPT, "notes_header": NOTES_HEADER}
+    if style != "dag":
+        if style not in PLAN_STYLES:
+            raise ValueError(f"style must be one of {PLAN_STYLES}")
+        identity["style"] = {"name": style, "addendum": STYLE_ADDENDA[style]}
+    return canonical_hash(identity)
 
 
 @dataclass(frozen=True)
@@ -178,9 +203,12 @@ class PlannerConfig:
     seed: int = 0
     temperature: float = 0.0
     streaming: bool = False
+    style: str = "dag"  # part 3; serialized only when it is not the default
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "profile", PlannerProfile(self.profile))
+        if self.style not in PLAN_STYLES:
+            raise ValueError(f"style must be one of {PLAN_STYLES}")
         if self.prompt_version != PLANNER_PROMPT_VERSION:
             raise ValueError(f"prompt_version {self.prompt_version!r} is not this code's {PLANNER_PROMPT_VERSION!r}")
         if not 0 <= self.feedback_rounds <= MAX_FEEDBACK_ROUNDS:
@@ -200,9 +228,15 @@ class PlannerConfig:
     def as_dict(self) -> dict[str, Any]:
         value = asdict(self)
         value["profile"] = self.profile.value
+        if self.style == "dag":
+            value.pop("style")  # part 2 configurations keep their exact hash
         value["schema_sha256"] = plan_schema_sha256()
-        value["prompt_sha256"] = prompt_sha256()
+        value["prompt_sha256"] = prompt_sha256(self.style)
         return value
+
+    @property
+    def prompt_sha256(self) -> str:
+        return prompt_sha256(self.style)
 
     @property
     def sha256(self) -> str:
@@ -213,7 +247,7 @@ class PlannerConfig:
         data = dict(value)
         schema, prompt = data.pop("schema_sha256", None), data.pop("prompt_sha256", None)
         config = cls(**data)
-        if schema != plan_schema_sha256() or prompt != prompt_sha256():
+        if schema != plan_schema_sha256() or prompt != prompt_sha256(config.style):
             raise ValueError("the recorded planner schema or prompt differs from this code")
         return config
 
@@ -327,7 +361,8 @@ def notes_request(config: PlannerConfig, message: str) -> ChatCompletionRequest:
 def plan_request(config: PlannerConfig, message: str, notes: str | None,
                  previous: tuple[str, Sequence[Diagnostic], int] | None) -> ChatCompletionRequest:
     user = message if notes is None else f"{message}\n\n{NOTES_HEADER}\n{notes}"
-    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt_for(config.style)},
+                                      {"role": "user", "content": user}]
     if previous is not None:
         candidate, diagnostics, round = previous
         messages.append({"role": "assistant", "content": candidate[: config.max_plan_bytes]})
@@ -603,7 +638,7 @@ class Planner:
         def call(stage: str, round_index: int, request: ChatCompletionRequest
                  ) -> tuple[ModelReply, str, dict[str, Any], dict[str, Any] | None]:
             digest = request_sha256(stage, round_index, config.profile, request)
-            key = CallKey(planning_id, stage, round_index, config.profile.value, digest, prompt_sha256(),
+            key = CallKey(planning_id, stage, round_index, config.profile.value, digest, config.prompt_sha256,
                           plan_schema_sha256() if stage == "plan" else None)
             lease_info: dict[str, Any] | None = None
             started = time.perf_counter()
@@ -641,7 +676,7 @@ class Planner:
                  profile=config.profile.value, request_sha256=digest,
                  response_sha256=reply.sha256 if reply.status != "cap_reached" else None, candidate_sha256=None,
                  status=reply.status, model_sha256=self.model_sha256, grammar_sha256=reply.grammar_sha256,
-                 prompt_sha256=prompt_sha256(), schema_sha256=None, repair_attempts=reply.repair_attempts,
+                 prompt_sha256=config.prompt_sha256, schema_sha256=None, repair_attempts=reply.repair_attempts,
                  usage=dict(reply.usage), notes_sha256=notes_sha, reasoning_sha256=reply.reasoning_sha256,
                  diagnostic=_diagnostic(reply), timings=timings, lease=lease_info)
             if reply.status != "ok":
@@ -662,7 +697,7 @@ class Planner:
                  profile=config.profile.value, request_sha256=digest,
                  response_sha256=reply.sha256 if reply.status != "cap_reached" else None, candidate_sha256=candidate_hash,
                  status=reply.status, model_sha256=self.model_sha256, grammar_sha256=reply.grammar_sha256,
-                 prompt_sha256=prompt_sha256(), schema_sha256=plan_schema_sha256(), repair_attempts=reply.repair_attempts,
+                 prompt_sha256=config.prompt_sha256, schema_sha256=plan_schema_sha256(), repair_attempts=reply.repair_attempts,
                  usage=dict(reply.usage), notes_sha256=notes_sha, reasoning_sha256=reply.reasoning_sha256,
                  diagnostic=_diagnostic(reply), timings=timings, lease=lease_info)
             if round_index == 0:
@@ -740,7 +775,7 @@ def build_planning_manifest(run_id: str, suite: Any, *, task_ids: Sequence[str],
     return RunManifest(
         run_id=run_id, suite=suite.identity(), task_ids=ids, mode=PLANNING_ONLY_MODE, variants=("clean",), repeats=1,
         code=code_versions(), plan_ir=plan_ir_identity(config), prompt={"planner_prompt_version": config.prompt_version,
-                                                                         "planner_prompt_sha256": prompt_sha256()},
+                                                                         "planner_prompt_sha256": config.prompt_sha256},
         model=dict(model), llama_cpp=dict(llama_cpp) if llama_cpp is not None else None, generation=dict(generation),
         registry=registry_identity(), task_policy={name: context.sha256 for name, context in sorted(contexts.items())},
         approval_mode="deny_all", recovery_policy="none",
@@ -908,6 +943,8 @@ __all__ = [
     "NullLeaser",
     "PLANNER_PROMPT_VERSION",
     "PLANNING_ONLY_MODE",
+    "PLAN_STYLES",
+    "STYLE_ADDENDA",
     "Planner",
     "PlannerConfig",
     "PlannerModel",
@@ -930,6 +967,7 @@ __all__ = [
     "planning_summary",
     "prompt_sha256",
     "request_sha256",
+    "system_prompt_for",
     "task_message",
     "tool_catalog",
 ]

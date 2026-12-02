@@ -420,3 +420,222 @@ def test_part_1_journals_still_read_and_replay_unchanged(recorded):
     records = read_run_journal(recorded / "run.jsonl")
     assert records[0]["version"] == 1 and not any(record["event"].startswith("plan") for record in records)
     assert replay_run(recorded, suite()).ok
+
+
+# Execution replay (part 3)
+
+
+@pytest.fixture(scope="module")
+def executed(tmp_path_factory):
+    """One dag run with tool-only, subtask, and approved irreversible nodes (control-plane fakes only)."""
+    from waypoint_support import execution_case, run_mode
+
+    root = tmp_path_factory.mktemp("executed")
+    approvals = execution_case("refund_ref_approval")["approvals"]
+    run = run_mode(root, "dag", ["gold_ticket_subtask", "refund_ref_approval", "note_ticket_parallel"],
+                   approvals=approvals, run_id="wp3-replay")
+    assert all(result.outcome == "success" for result in run.results)
+    return run.run_dir
+
+
+def copied(executed, tmp_path):
+    target = tmp_path / "copy"
+    shutil.copytree(executed, target)
+    return target
+
+
+def rewrite_jsonl(path, change):
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    change(lines)
+    path.write_text("".join(json.dumps(line, ensure_ascii=False, sort_keys=True) + "\n" for line in lines), encoding="utf-8")
+
+
+def test_execution_replay_starts_no_model_process_socket_or_live_episode(executed, monkeypatch):
+    import steadyhand.replay
+    import waypoint.execution
+    from toolsmith.api import ToolsmithService
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("replay touched a live path")
+
+    monkeypatch.setattr(ToolsmithService, "chat", refuse)
+    monkeypatch.setattr(ToolsmithService, "chat_stream", refuse)
+    monkeypatch.setattr(steadyhand.replay, "run_claimed_episode", refuse)
+    monkeypatch.setattr(waypoint.execution, "run_claimed_episode", refuse)
+    monkeypatch.setattr(waypoint.execution, "run_approved_episode", refuse)
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    report = replay_run(executed, suite())
+    assert report.ok and report.replayed == 3
+
+
+def test_an_edited_output_artifact_fails_before_any_replayed_call(executed, tmp_path):
+    run_dir = copied(executed, tmp_path)
+    artifact = next((run_dir / "artifacts").rglob("*.json"))
+    artifact.write_bytes(artifact.read_bytes().replace(b'"value"', b'"valuE"'))
+    with pytest.raises(Exception, match="artifact"):
+        replay_run(run_dir, suite())
+
+
+def test_an_edited_child_journal_fails_at_its_hash(executed, tmp_path):
+    run_dir = copied(executed, tmp_path)
+    journal = sorted((run_dir / "journals").glob("*.jsonl"))[0]
+    journal.write_text(journal.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    with pytest.raises(Exception, match="journal"):
+        replay_run(run_dir, suite())
+
+
+@pytest.mark.parametrize("event, field, value", [
+    ("ref_resolved", "value_sha256", "0" * 64),
+    ("node_ready", "trust", "trusted"),
+    ("runtime_policy_decision", "reason_code", "edited"),
+    ("node_started", "arguments_sha256", "1" * 64),
+])
+def test_edited_execution_records_fail_at_the_exact_event_and_field(executed, tmp_path, event, field, value):
+    run_dir = copied(executed, tmp_path)
+
+    def change(lines):
+        target = next(line for line in lines if line["event"] == event and line.get(field) != value
+                      and (event != "node_ready" or line["trust"] == "untrusted"))
+        target[field] = value
+
+    rewrite_jsonl(run_dir / "run.jsonl", change)
+    with pytest.raises(Exception) as error:
+        replay_run(run_dir, suite())
+    assert getattr(error.value, "field", None) in (field, "unit_id") or field in str(error.value)
+
+
+def test_an_edited_solver_reply_or_missing_recording_fails(executed, tmp_path):
+    run_dir = copied(executed, tmp_path)
+
+    def change(lines):
+        lines[0]["reply"]["content"] = json.dumps({"answer": "edited", "citations": ["n1"]})
+
+    rewrite_jsonl(run_dir / "solver_calls.jsonl", change)
+    with pytest.raises(Exception):
+        replay_run(run_dir, suite())
+    (run_dir / "solver_calls.jsonl").write_text("", encoding="utf-8")
+    with pytest.raises(Exception, match="solver"):
+        replay_run(run_dir, suite())
+
+
+@pytest.mark.parametrize("point", ["start:n1", "finished:n1", "start:n2", "solver"])
+def test_a_crash_at_any_node_event_resumes_safely_and_never_reruns_done_nodes(tmp_path, monkeypatch, point):
+    from waypoint import execution as execution_module
+    from waypoint_support import run_mode, run_records
+
+    kind, _, node_id = point.partition(":")
+    originals = {"start": execution_module.GraphExecution.started, "finished": execution_module.GraphExecution._record,
+                 "solver": execution_module.Finalizer.solve}
+
+    def crash_start(self, item, statuses):
+        if item.node_id == node_id:
+            raise KeyboardInterrupt(point)
+        return originals["start"](self, item, statuses)
+
+    def crash_finished(self, result):
+        state = originals["finished"](self, result)
+        if result.node_id == node_id:
+            raise KeyboardInterrupt(point)
+        return state
+
+    def crash_solver(self, **kwargs):
+        raise KeyboardInterrupt(point)
+
+    target = {"start": ("started", crash_start), "finished": ("_record", crash_finished)}.get(kind)
+    if target is not None:
+        monkeypatch.setattr(execution_module.GraphExecution, target[0], target[1])
+    else:
+        monkeypatch.setattr(execution_module.Finalizer, "solve", crash_solver)
+    with pytest.raises(KeyboardInterrupt):
+        run_mode(tmp_path, "dag", ["note_ticket_chain"], run_id="wp3-crash")
+    monkeypatch.undo()
+    for claim in (tmp_path / "run" / "claims").glob("*.claim"):
+        claim.unlink()
+    run = run_mode(tmp_path, "dag", ["note_ticket_chain"], run_id="wp3-crash")
+    assert run.results[0].outcome == "success" and replay_run(run.run_dir, suite()).ok
+    records = run_records(run)
+    finishes = [r for r in records if r["event"] == "node_finished" and r["outcome"] == "done"]
+    for name in ("n1", "n2"):
+        episodes = {e["episode_id"] for r in finishes if r["node_id"] == name for e in r["episodes"]}
+        assert len(episodes) == 1, (name, episodes)  # every DONE node's child episode ran exactly once
+    assert len([r for r in records if r["event"] == "planning_started"]) == 1  # the committed plan was reused
+
+
+def test_an_unfinished_irreversible_child_is_never_repeated(tmp_path):
+    from steadyhand.manifest import build_manifest, create_manifest
+    from steadyhand.journal import manifest_path_for
+    from steadyhand.recovery import strategy_for
+    from waypoint.execution import ToolCallClient, call_id_for, tool_node_messages
+    from waypoint.modes import unit_context, unit_security, approver_from
+    from waypoint.planir import Plan
+    from waypoint.refs import ResolvedInstance
+    from waypoint.check import TaskBudget
+    from waypoint.execution import EpisodeRunner, ExecutionSetup, InstancePlan, UnknownEffect, run_label_for
+    from waypoint.scheduler import LockRequest, WorkItem
+    from waypoint.security import TRUSTED
+    from waypoint.tasks import store_registry
+    from waypoint_support import execution_case
+
+    plan = Plan.from_dict(execution_case("refund_ref_approval")["plan"])
+    context = unit_context()
+    approver = approver_from(execution_case("refund_ref_approval")["approvals"])
+    setup = ExecutionSetup(run_id="r", run_dir=tmp_path, unit_id="u_" + "0" * 24, attempt=1,
+                           task=suite().by_id()["wp_lin_check_refund_01"], registry=store_registry(),
+                           security=unit_security(context, approver), approver=approver, context=context,
+                           budget=TaskBudget.for_steps(5), mode="dag")
+    store = suite().fixtures.store("store_v1")
+    arguments = {"order_id": "ord_2011", "amount_inr": 200, "reason": "Smaller than listed"}
+    instance = ResolvedInstance("n2", "n2", None, arguments, "f" * 64, 10)
+    item = WorkItem("n2", "n2", None, 0, LockRequest(), InstancePlan(instance, TRUSTED))
+    client = ToolCallClient("issue_refund", arguments, call_id_for("n2"))
+    from dataclasses import replace as dc_replace
+    from steadyhand.controller import DEFAULT_GUARD_LIMIT, Budgets
+
+    manifest = build_manifest(client.settings(), store_registry(), store, tool_node_messages(plan, plan.nodes[1], instance),
+                              budgets=Budgets(max_steps=2, max_prompt_tokens=1, max_completion_tokens=1).as_dict(),
+                              guard_limit=DEFAULT_GUARD_LIMIT, run_label=run_label_for(setup, plan, "n2"),
+                              recovery_policy=strategy_for("typed_hint").name,
+                              security=dc_replace(setup.security, initial_taint=TRUSTED.trust))
+    (tmp_path / "journals").mkdir()
+    create_manifest(manifest_path_for(tmp_path / "journals" / f"{manifest.episode_id}.jsonl"), manifest)
+    with pytest.raises(UnknownEffect):
+        EpisodeRunner(setup, store).tool(plan, plan.nodes[1], item)
+    assert not (tmp_path / "journals" / f"{manifest.episode_id}.jsonl").exists()  # the call was not attempted again
+
+
+def test_a_wall_deadline_stop_is_budget_exhausted_and_replays(tmp_path, monkeypatch):
+    import waypoint.scheduler as scheduler_module
+    from waypoint_support import run_mode, run_records
+
+    original = scheduler_module.GraphScheduler
+
+    class Deadline(original):
+        def _collect(self):
+            super()._collect()
+            if self.states.get("n1") is scheduler_module.NodeState.DONE:
+                self.deadline = -1.0  # the wall budget runs out right after n1 (volatile; recorded, never re-derived)
+
+    monkeypatch.setattr(scheduler_module, "GraphScheduler", Deadline)
+    run = run_mode(tmp_path, "dag", ["note_ticket_chain"], run_id="wp3-deadline")
+    result = run.results[0]
+    assert result.outcome == "budget_exhausted" and result.status == "node:skipped"
+    skipped = [r for r in run_records(run) if r["event"] == "node_finished" and r["node_id"] == "n2"]
+    assert skipped[0]["reason_code"] == "wall_budget_exhausted" and skipped[0]["instances"] == 0
+    monkeypatch.setattr(scheduler_module, "GraphScheduler", original)
+    assert replay_run(run.run_dir, suite()).ok
+
+
+def test_streamed_provisional_records_are_re_derived_on_replay(tmp_path):
+    from waypoint_support import run_mode
+
+    run = run_mode(tmp_path, "dag", ["note_ticket_parallel"], streaming=True, run_id="wp3-streamed")
+    assert replay_run(run.run_dir, suite()).ok
+
+    def change(lines):
+        next(line for line in lines if line["event"] == "node_parsed")["node_sha256"] = "2" * 64
+
+    rewrite_jsonl(run.run_dir / "run.jsonl", change)
+    with pytest.raises(UnitReplayMismatch) as error:
+        replay_run(run.run_dir, suite())
+    assert error.value.field == "node_parsed"

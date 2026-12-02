@@ -27,7 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
@@ -306,6 +306,12 @@ class PrefixStableSession(MemorySupport, ShapingSupport):
     ``observations`` (part 3) shapes each large tool result once, at arrival, so the recent segment
     holds the shaped message from the start and is never rewritten later; the recitation tail lists
     the newest open blob handles.
+
+    ``recitation_hook`` (optional; Waypoint part 3) transforms the typed ``RecitationState`` at render
+    time, before it is bounded: Waypoint supplies a node's immutable plan snapshot, next action, and
+    unresolved approval. It must be a pure function of the state it receives (no clock, random value,
+    or environment read) so replay re-renders the same tail. With no hook the tail, hashes, and
+    PrefixLint results are exactly the earlier ones.
     """
 
     strategy = "prefix_stable"
@@ -323,6 +329,7 @@ class PrefixStableSession(MemorySupport, ShapingSupport):
         compaction: CompactionEngine | None = None,
         memory: MemorySession | None = None,
         checkpointer: Any = None,
+        recitation_hook: Callable[[RecitationState], RecitationState] | None = None,
     ) -> None:
         if config.strategy != self.strategy:
             raise ValueError(f"PrefixStableSession needs strategy {self.strategy!r}, not {config.strategy!r}")
@@ -339,6 +346,7 @@ class PrefixStableSession(MemorySupport, ShapingSupport):
         self.assembler = ContextAssembler(renderer)
         self.renderer = renderer
         self.plan = tuple(plan)
+        self.recitation_hook = recitation_hook
         self.store = fingerprint_store
         self.checkpoint_key = checkpoint_key
         self.state: ContextState | None = None
@@ -399,13 +407,19 @@ class PrefixStableSession(MemorySupport, ShapingSupport):
         remaining = None
         if budget_state is not None and budget_state.get("max_steps") is not None:
             remaining = max(0, int(budget_state["max_steps"]) - int(budget_state.get("steps", step)))
-        return RecitationState(
+        recitation = RecitationState(
             current_plan_items=self.plan,
             completed_step_count=int(budget_state.get("steps", step)) if budget_state else step,
             prompt_tokens_used=len(previous.token_ids) if previous is not None else None,
             remaining_step_budget=remaining,
             open_blob_handles=self.open_blob_handles,
         )
+        if self.recitation_hook is None:
+            return recitation
+        transformed = self.recitation_hook(recitation)
+        if not isinstance(transformed, RecitationState):
+            raise TypeError("a recitation hook returns a RecitationState")
+        return transformed
 
     def _exhausted(self, detail: str, transitions: tuple[dict[str, Any], ...] = ()) -> RenderedContext:
         return RenderedContext(messages=(), tools=(), strategy=self.strategy, status=CONTEXT_BUDGET_EXHAUSTED,

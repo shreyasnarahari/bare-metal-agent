@@ -650,3 +650,23 @@ def test_security_config_round_trips_and_refuses_t0_backends():
         SecurityConfig(store_task_policy(), available_tiers=(SandboxTier.T0,))
     with pytest.raises(Exception):
         SecurityConfig.from_dict({**full.as_dict(), "auto_approve": True})
+
+
+# Waypoint part 3: optional initial trust
+
+
+def test_the_default_initial_trust_keeps_every_legacy_identity():
+    from bulkhead.taint import Trust
+    from steadyhand.security import INITIAL_TAINT_SOURCE, SecurityConfig, SecurityGate
+    from toolsmith.evaluation.models import canonical_hash
+
+    config = SecurityConfig(store_task_policy())
+    assert config.initial_taint is Trust.TRUSTED and "initial_taint" not in config.as_dict()
+    assert config.sha256() == canonical_hash({"version": 1, "task_policy": store_task_policy().as_dict(),
+                                              "approval_mode": "deny_all", "grants": [], "available_tiers": []})
+    gate = SecurityGate(config, build_registry(), journal=None, episode_id="ep_x")
+    assert gate.taint is Trust.TRUSTED and "initial_taint" not in gate.summary()
+    untrusted = SecurityGate(SecurityConfig(store_task_policy(), initial_taint=Trust.UNTRUSTED), build_registry(),
+                             journal=None, episode_id="ep_y")
+    assert untrusted.taint is Trust.UNTRUSTED and untrusted.summary()["initial_taint"] == "untrusted"
+    assert untrusted.taint_state.sources[0].tool == INITIAL_TAINT_SOURCE

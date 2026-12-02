@@ -200,3 +200,86 @@ def planning_run(root: Path, run_id: str, task_ids, *, profile="constrained"):
         local_artifact_root=root, contexts={"store": PreflightContext(planning_task_policy())},
     )
     return PlanningRun(root, manifest)
+
+
+# Part 3: execution helpers (synthetic plans, scripted subtask turns, and solver answers; never model evidence)
+
+EXECUTION_CASES = ROOT / "tests" / "fixtures" / "waypoint" / "execution" / "cases.json"
+
+
+@functools.lru_cache(maxsize=1)
+def _execution_cases() -> dict[str, Any]:
+    return json.loads(EXECUTION_CASES.read_text(encoding="utf-8"))["cases"]
+
+
+def execution_case(name: str) -> dict[str, Any]:
+    import copy
+
+    return copy.deepcopy(_execution_cases()[name])
+
+
+def scripted_services(names, *, answers=None, plan_turns=None, streaming_chunks: int | None = None, calls=None):
+    """A ``service_factory`` for plan modes: each unit's planner gets its case's plan, its finalizer the case's answer.
+
+    ``answers`` overrides a case's answer turn; ``plan_turns`` overrides a case's planner turns; ``calls`` collects
+    every scripted llama call (grammar presence and id_slot) when given.
+    """
+    from toolsmith.api import ToolsmithService
+    from toolsmith.repair import RepairPolicy
+    from waypoint.planner import ScriptedLlamaClient
+
+    cases = {name: execution_case(name) for name in names}
+    by_task = {case["task_id"]: name for name, case in cases.items()}
+    plans = {name: case["plan"] for name, case in cases.items()}
+
+    def factory(unit, owner):
+        name = by_task[unit.task.task_id]
+        if owner.endswith("/solver"):
+            answer = (answers or {}).get(name, cases[name]["answer"])
+            turns = [{"content": answer if isinstance(answer, str) else json.dumps(answer)}]
+        else:
+            turns = list((plan_turns or {}).get(name, [{"plan": name}]))
+        llama = ScriptedLlamaClient(turns, plans)
+        if calls is not None:
+            calls.append((unit.task.task_id, owner, llama.calls))
+        return ToolsmithService(llama, JsonRenderer(), repair_policy=RepairPolicy(max_repairs=1))
+
+    return factory
+
+
+def run_mode(root: Path, mode: str, names, *, approvals=(), streaming=False, run_id=None, runtime=None,
+             subtask_factory=None, answers=None, plan_turns=None, calls=None, max_parallel=4, context_factory=None,
+             node_context=False):
+    """Run ``names`` (golden cases, one per task) through ``run_plan_mode`` on CPU fakes. Returns the run."""
+    from waypoint.execution import scripted_subtask_factory
+    from waypoint.modes import build_plan_run_manifest, mode_config, run_plan_mode
+
+    cases = {name: execution_case(name) for name in names}
+    config = mode_config(mode, streaming=streaming, max_parallel=max_parallel, node_context=node_context)
+    manifest = build_plan_run_manifest(
+        run_id or f"wp3-{mode}", suite(), config=config, task_ids=[case["task_id"] for case in cases.values()],
+        model={"profile": "scripted", "model": "synthetic/execution-cases"}, generation={"temperature": 0.0},
+        serving={}, scheduler=runtime.plan.as_dict() if runtime is not None else {}, evidence="cpu_scripted_control_plane",
+        local_artifact_root=root, approvals=approvals,
+    )
+    scripts = {case["task_id"]: case.get("subtasks", {}) for case in cases.values()}
+    return run_plan_mode(suite(), manifest, run_dir=root / "run", runtime=runtime,
+                         service_factory=scripted_services(names, answers=answers, plan_turns=plan_turns, calls=calls),
+                         subtask_client_factory=subtask_factory or scripted_subtask_factory(scripts),
+                         context_factory=context_factory)
+
+
+def run_records(run) -> list[dict[str, Any]]:
+    from waypoint.journal import read_run_journal
+
+    return read_run_journal(run.run_dir / "run.jsonl")
+
+
+def thread_runtime(slots: int = 2, *, workers: int = 4, node_workers: int | None = None):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from tidemark.scheduler import SchedulerPlan
+    from waypoint.runtime import WaypointRuntime
+
+    return WaypointRuntime(SchedulerPlan(agent_slots=slots, cpu_workers=1, io_threads=1, episode_workers=workers),
+                           cpu_executor=lambda: ThreadPoolExecutor(1), node_workers=node_workers)

@@ -34,7 +34,8 @@ CLEAN = "clean"
 
 
 class Mode(str, Enum):
-    """The six execution modes. Part 1 implements only ``react`` (the existing Steadyhand loop)."""
+    """The six execution modes: ``react`` (part 1, the existing Steadyhand loop), ``plan_solve``, ``rewoo``, and
+    ``dag`` (part 3, ``waypoint.modes``); ``adapt`` and ``waypoint`` arrive with part 4."""
 
     REACT = "react"
     PLAN_SOLVE = "plan_solve"
@@ -44,7 +45,7 @@ class Mode(str, Enum):
     WAYPOINT = "waypoint"
 
 
-IMPLEMENTED_MODES = frozenset({Mode.REACT})
+IMPLEMENTED_MODES = frozenset({Mode.REACT, Mode.PLAN_SOLVE, Mode.REWOO, Mode.DAG})
 
 
 class Shape(str, Enum):

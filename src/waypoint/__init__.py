@@ -8,8 +8,15 @@ existing-loop ReAct baseline with autotune and record-only reports
 ``waypoint.plan_schema``), PlanCheck (``waypoint.check``, ``waypoint.types_check``),
 reviewed tool contracts (``waypoint.tool_contracts``), whole-plan Bulkhead
 preflight (``waypoint.preflight``), the two explicit planner profiles
-(``waypoint.planner``), and recorded-planner replay. Later parts add the DAG
-scheduler, monitors, and repair.
+(``waypoint.planner``), and recorded-planner replay. Part 3 adds execution:
+output artifacts (``waypoint.artifacts``), typed ref substitution
+(``waypoint.refs``), runtime re-authorization and dependency trust
+(``waypoint.security``), safe streaming intake (``waypoint.streaming``),
+node-scoped contexts (``waypoint.context``), the effect-aware ready-set
+scheduler (``waypoint.scheduler``), tool-only and subtask node execution with
+the citing finalizer (``waypoint.execution``), the explicit ``plan_solve``,
+``rewoo``, and ``dag`` drivers (``waypoint.modes``), and side-effect-free
+execution replay. Later parts add monitors, repair, and adaptive decomposition.
 
 Importing this package has no side effects: it starts no thread, pool, server,
 or sandbox, and reads no file. Submodules are imported explicitly.

@@ -336,3 +336,39 @@ def test_upcoming_episodes_are_prepared_ahead_into_the_shared_cache(tmp_path):
                               session_factory=lambda task, client: session(cache=shared))
     assert prepared == [t.task_id for t in tasks] and all(score.outcome == "success" for score in scores)
     assert shared.stats()["hits"] > 0
+
+
+# Waypoint part 3: the optional recitation hook
+
+
+def test_without_a_hook_rendering_hashes_and_lint_are_exactly_the_earlier_ones(tmp_path):
+    from tidemark.recitation import RecitationState
+
+    legacy = session()
+    hookless = PrefixStableSession(config(), span_renderer(), recitation_hook=None)
+    identity = PrefixStableSession(config(), span_renderer(), recitation_hook=lambda state: state)
+    messages = initial_messages(GOAL)
+    renders = [s.render(messages, step=0, tools=build_registry().schemas(), initial_count=len(messages),
+                        budget_state={"steps": 0, "max_steps": 4}) for s in (legacy, hookless, identity)]
+    first = renders[0]
+    for other in renders[1:]:
+        assert (other.messages, other.prompt_sha256, other.prompt_token_ids_sha256, other.recitation_sha256, other.prefix) == (
+            first.messages, first.prompt_sha256, first.prompt_token_ids_sha256, first.recitation_sha256, first.prefix)
+    assert legacy.identity() == hookless.identity() == identity.identity()  # the hook is never configuration identity
+
+
+def test_a_hook_changes_only_the_typed_tail_and_must_return_a_state():
+    from dataclasses import replace as dc_replace
+
+    from tidemark.recitation import PlanItem
+
+    hooked = PrefixStableSession(config(), span_renderer(), recitation_hook=lambda state: dc_replace(
+        state, current_plan_items=(PlanItem("n1 (done): read", done=True),), next_action="finish n2"))
+    messages = initial_messages(GOAL)
+    rendered = hooked.render(messages, step=0, tools=build_registry().schemas(), initial_count=len(messages))
+    plain = session().render(messages, step=0, tools=build_registry().schemas(), initial_count=len(messages))
+    assert rendered.messages[:-1] == plain.messages[:-1] and "[x] n1 (done): read" in rendered.messages[-1]["content"]
+    assert "Next: finish n2." in rendered.messages[-1]["content"]
+    broken = PrefixStableSession(config(), span_renderer(), recitation_hook=lambda state: "not a state")
+    with pytest.raises(TypeError):
+        broken.render(messages, step=0, tools=build_registry().schemas(), initial_count=len(messages))

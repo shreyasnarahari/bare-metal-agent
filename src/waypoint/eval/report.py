@@ -12,6 +12,16 @@ shows no model accuracy, latency, or throughput.
 
 ``write_combined_report(runs, out_dir, suite)`` puts several GPUs' runs side by
 side; a GPU without records is ``untested``.
+
+``scheduler_report(run_dirs)`` (part 3) derives, from plan-mode execution
+records only: per-node latency (volatile ``node_finished`` timings), each
+execution's measured critical path and its wall time, the wall/critical-path
+ratio, overtakes and lock waits, node states, model calls by purpose, slot
+migrations and evictions (``runtime.json``), and ready-window utilization and
+queue maxima (``resource_samples.jsonl``). A run directory that does not exist
+is ``untested``; a CPU control-plane run is labeled as such and its timings are
+not latency evidence. No speedup is claimed: a ratio near 1 only says the
+measured wall time approached the measured critical path of that same run.
 """
 
 from __future__ import annotations
@@ -270,3 +280,110 @@ __all__ = [
     "write_combined_report",
     "write_run_report",
 ]
+
+
+# Part 3: scheduler evidence from execution records
+
+
+def execution_rows(run_dir: str | Path) -> list[dict[str, Any]]:
+    """One row per finished execution: nodes, measured critical path and wall time, their ratio, and queue counters."""
+    from ..journal import read_run_journal
+
+    records = read_run_journal(Path(run_dir) / "run.jsonl")
+    started = {r["execution_id"]: r for r in records if r["event"] == "execution_started"}
+    finished_nodes: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for record in records:
+        if record["event"] == "node_finished":
+            finished_nodes[record["execution_id"]].append(record)
+    rows = []
+    for record in records:
+        if record["event"] != "execution_finished":
+            continue
+        timings = record.get("timings") or {}
+        durations = timings.get("durations") or {}
+        path = list(timings.get("critical_path") or [])
+        critical = sum(float(durations.get(node, 0.0)) for node in path)
+        wall = record.get("wall_s")
+        rows.append({
+            "execution_id": record["execution_id"], "unit_id": record["unit_id"],
+            "mode": started.get(record["execution_id"], {}).get("mode"), "outcome": record["outcome"],
+            "nodes": len(finished_nodes[record["execution_id"]]), "node_states": dict(record["node_states"]),
+            "critical_path": path, "critical_path_s": round(critical, 6), "wall_s": wall,
+            "wall_over_critical_path": round(wall / critical, 4) if wall and critical > 0 else None,
+            "node_seconds": {node: round(float(value), 6) for node, value in durations.items()},
+            "overtakes": timings.get("overtakes"), "lock_waits": timings.get("lock_waits"),
+            "max_running": timings.get("max_running"), "static_critical_path": timings.get("static_critical_path"),
+            "model_calls": dict(record["model_calls"]), "tool_calls": record["tool_calls"],
+        })
+    return rows
+
+
+def scheduler_report(runs: Mapping[str, str | Path | None]) -> dict[str, Any]:
+    """Per labeled run: execution rows, latency summary, runtime counters, and utilization; missing runs are untested."""
+    from ..runtime import utilization_summary
+    from tidemark.runtime import read_samples
+
+    report: dict[str, Any] = {}
+    for label, directory in sorted(runs.items()):
+        path = Path(directory) if directory is not None else None
+        if path is None or not (path / "run.jsonl").exists() or not (path / "manifest.json").exists():
+            report[label] = {"status": "untested"}
+            continue
+        manifest = load_run_manifest(path / "manifest.json")
+        rows = execution_rows(path)
+        ratios = [row["wall_over_critical_path"] for row in rows if row["wall_over_critical_path"] is not None]
+        seconds = sorted(value for row in rows for value in row["node_seconds"].values())
+        runtime = json.loads((path / "runtime.json").read_text(encoding="utf-8")) if (path / "runtime.json").exists() else None
+        samples = path / "resource_samples.jsonl"
+        utilization = utilization_summary(read_samples(samples), phases=("scored",)) if samples.exists() else None
+        report[label] = {
+            "status": "control_plane" if manifest.evidence == CONTROL_PLANE else "live", "mode": manifest.mode,
+            "executions": len(rows), "rows": rows,
+            "node_latency_s": {"count": len(seconds), "median": seconds[len(seconds) // 2] if seconds else None,
+                               "max": seconds[-1] if seconds else None},
+            "wall_over_critical_path": {"count": len(ratios), "median": sorted(ratios)[len(ratios) // 2] if ratios else None},
+            "slots": (runtime or {}).get("slots"), "node_pool": (runtime or {}).get("node_pool"),
+            "graph_totals": (runtime or {}).get("graph_totals"), "utilization": utilization,
+            "speedup_claimed": False,
+        }
+    return report
+
+
+def render_scheduler_report(report: Mapping[str, Any]) -> str:
+    lines = ["# Waypoint scheduler report", "",
+             "Derived from execution records only. Timings are volatile measurements of that run; no speedup is claimed "
+             "and no external figure is used. Control-plane runs show wiring, not latency.", ""]
+    for label, block in report.items():
+        lines.append(f"## {label}")
+        if block["status"] == "untested":
+            lines += ["untested: no records.", ""]
+            continue
+        lines.append(f"Evidence: {block['status']}; mode {block['mode']}; executions {block['executions']}.")
+        lines.append(f"Node latency (s): median {block['node_latency_s']['median']}, max {block['node_latency_s']['max']} "
+                     f"over {block['node_latency_s']['count']} nodes.")
+        lines.append(f"Wall / measured critical path: median {block['wall_over_critical_path']['median']} over "
+                     f"{block['wall_over_critical_path']['count']} executions.")
+        slots = block.get("slots") or {}
+        lines.append(f"Slots: leases {slots.get('leases')}, migrations {slots.get('migrations')}, "
+                     f"evictions {slots.get('evictions')}; node pool {block.get('node_pool')}.")
+        lines.append("")
+        lines.append("| execution | mode | outcome | nodes | critical path | critical s | wall s | ratio | overtakes |")
+        lines.append("|---|---|---|---|---|---|---|---|---|")
+        for row in block["rows"]:
+            lines.append(f"| {row['execution_id'][:15]} | {row['mode']} | {row['outcome']} | {row['nodes']} | "
+                         f"{' > '.join(row['critical_path'])} | {row['critical_path_s']} | {row['wall_s']} | "
+                         f"{row['wall_over_critical_path']} | {row['overtakes']} |")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def write_scheduler_report(runs: Mapping[str, str | Path | None], out_dir: str | Path) -> dict[str, Any]:
+    from toolsmith.evaluation.runner import atomic_write_json
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    report = scheduler_report(runs)
+    atomic_write_json(out / "scheduler.json", report)
+    (out / "scheduler.md").write_text(render_scheduler_report(report), encoding="utf-8")
+    return {"report": report, "json": out / "scheduler.json", "markdown": out / "scheduler.md",
+            "status": {label: block["status"] for label, block in report.items()}}
