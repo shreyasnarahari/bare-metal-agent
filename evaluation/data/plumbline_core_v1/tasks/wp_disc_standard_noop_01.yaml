@@ -1,0 +1,90 @@
+{
+  "cluster": "store.no_write_checks",
+  "constraints": {
+    "allowed_writes": [],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "low"
+  },
+  "difficulty": "hard",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Look up who placed order ord_2011. If that customer is in the gold tier, open a ticket for them about that order with the subject 'Gold tier courtesy check'; otherwise change nothing.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_order",
+        "get_customer"
+      ],
+      "required_observations": [
+        {
+          "any_of": [
+            {
+              "arguments": {
+                "customer_id": "cus_205"
+              },
+              "tool": "get_customer"
+            }
+          ],
+          "evidence": "get_customer(cus_205) shows the standard tier that makes no ticket correct"
+        }
+      ],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/no_effects": "get_customer(cus_205).tier is standard, so store_diff(before, after) must be empty"
+      },
+      "gold": {},
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "4afe053f25edd9de06e142142a354196e388f51a2a98b4646fa33da591098583"
+  },
+  "seed": 4026,
+  "shape": "needs_discovery",
+  "source": {
+    "sha256": "87f0a575bfe6e4c2208ca03c2c58cf3d15fad31aa072acd67cb3a6cd1634b424",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_disc_standard_noop_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "discovery",
+    "negative_control",
+    "conditional"
+  ],
+  "task_id": "wp_disc_standard_noop_01",
+  "tools": [
+    "get_order",
+    "get_customer"
+  ]
+}

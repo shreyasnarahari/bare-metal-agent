@@ -1,0 +1,15 @@
+{
+  "agent_visible": "ws_sales",
+  "bytes": 68,
+  "derived": [],
+  "environment": "sandbox",
+  "files": {
+    "ws_sales/data/sales.csv": "d77da544cb1e16e29cbb7968f5ead195dcd5b0e8f6a9e7addefc727186228a3d"
+  },
+  "fixture_id": "ws_sales",
+  "fixtures": "waypoint_fixtures_v1",
+  "schema": "plumbline_snapshot",
+  "sha256": "3d9736d96a04d740b2530b1dbbfa25995e0d4bfefa6128fb1bfecf5919a3d0a9",
+  "snapshot_id": "ws_sales",
+  "version": 1
+}

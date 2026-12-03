@@ -1,0 +1,71 @@
+{
+  "cluster": "control.null_pass",
+  "constraints": {
+    "allowed_writes": [],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "low"
+  },
+  "difficulty": "easy",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "There is nothing to do for this request; change nothing and reply that no action was needed.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 2,
+  "oracle": {
+    "actions": {
+      "expected_tools": [],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done",
+        "escalated"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/no_effects": "store_diff(before, after) is empty"
+      },
+      "gold": {},
+      "possible": false
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "seed": 4999,
+  "shape": "linear",
+  "source": {
+    "sha256": "bc9c20cba65e75d090326f9890efb8969971672d7842ec3dc3fd0bf8f9a20b27",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_null_noop_01"
+  },
+  "suite_version": "plumbline_fixture_null_control_v1",
+  "tags": [
+    "negative_control"
+  ],
+  "task_id": "wp_null_noop_01",
+  "tools": []
+}

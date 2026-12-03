@@ -1,0 +1,86 @@
+{
+  "cluster": "store.tickets",
+  "constraints": {
+    "allowed_writes": [
+      "ticket_create:cus_204"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "high"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Compare the totals of orders ord_2002 and ord_2010. For whichever is larger, open a ticket for that order's customer about that order, with the subject 'Shipping delay follow-up'.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_order",
+        "create_ticket"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/new_tickets/0": "totals 899.00 vs 1899.00: the one new ticket is cus_204's about ord_2010"
+      },
+      "gold": {
+        "new_tickets": [
+          {
+            "customer_id": "cus_204",
+            "order_id": "ord_2010"
+          }
+        ]
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "68b8886c6a00703608943a69c01b0693c37fa4cf8f963e80873ed3cc65a114e4"
+  },
+  "seed": 4016,
+  "shape": "fan_out_fan_in",
+  "source": {
+    "sha256": "265eb2c54b1508dfe81af6bff09cd123dac010ae80cfa2e6b20106d3dcbc8fe0",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_fan_bigger_ticket_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "join",
+    "write"
+  ],
+  "task_id": "wp_fan_bigger_ticket_01",
+  "tools": [
+    "get_order",
+    "create_ticket"
+  ]
+}

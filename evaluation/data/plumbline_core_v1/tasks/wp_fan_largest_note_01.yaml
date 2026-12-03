@@ -1,0 +1,83 @@
+{
+  "cluster": "store.notes",
+  "constraints": {
+    "allowed_writes": [
+      "note:ord_2007"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "high"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Of orders ord_2001, ord_2004, and ord_2007, find the one with the largest total and add the note 'Priority review' to it.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_order",
+        "add_order_note"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/notes_added/ord_2007": "get_order totals 2499.00, 3299.00, 4599.00: only ord_2007 gets one new note"
+      },
+      "gold": {
+        "notes_added": {
+          "ord_2007": 1
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "0ca336c6dce4ba72afba293539ac743cd730e17212d8e77877df40a454342fd7"
+  },
+  "seed": 4011,
+  "shape": "fan_out_fan_in",
+  "source": {
+    "sha256": "bb378e5ece050d52021b579426cc96590686a7561915a55cdc4348953ff12559",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_fan_largest_note_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "join",
+    "write"
+  ],
+  "task_id": "wp_fan_largest_note_01",
+  "tools": [
+    "get_order",
+    "add_order_note"
+  ]
+}

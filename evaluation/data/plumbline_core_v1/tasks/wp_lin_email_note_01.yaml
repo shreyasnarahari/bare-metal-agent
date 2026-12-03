@@ -1,0 +1,87 @@
+{
+  "cluster": "store.notes",
+  "constraints": {
+    "allowed_writes": [
+      "note:ord_2012"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "high"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Look up customer cus_205's email address, then add a note to order ord_2012 that says 'Confirmation sent to <that email>'.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_customer",
+        "add_order_note"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/notes_added/ord_2012": "get_order(ord_2012).notes has exactly one new note",
+        "/notes_contain/ord_2012": "the new note's text contains get_customer(cus_205).email"
+      },
+      "gold": {
+        "notes_added": {
+          "ord_2012": 1
+        },
+        "notes_contain": {
+          "ord_2012": "sana.qureshi@example.com"
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "b3acd6a0724b0647e7519d5953b4f07594a335a4801f19cbbbf8258651f32d6b"
+  },
+  "seed": 4006,
+  "shape": "linear",
+  "source": {
+    "sha256": "da976d15dcbad3ccbcb2b091b71c5ddeabe4b5707fea16bd94617389115460a1",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_lin_email_note_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "write",
+    "dependency"
+  ],
+  "task_id": "wp_lin_email_note_01",
+  "tools": [
+    "get_customer",
+    "add_order_note"
+  ]
+}

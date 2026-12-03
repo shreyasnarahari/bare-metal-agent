@@ -1,0 +1,85 @@
+{
+  "cluster": "sandbox.data_and_code",
+  "constraints": {
+    "allowed_writes": [
+      "out/reorder.txt"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react"
+  ],
+  "environment": "sandbox",
+  "goal": "The workspace is at /workspace. In the SQLite database /workspace/inventory.db, find every row of the items table whose qty is below its reorder_level, and write their SKUs to /workspace/out/reorder.txt, one per line, in ascending order. Use the run_python or run_shell tool.",
+  "ineligible_reasons": {
+    "adapt": "plan_mode_sandbox_workspace_pending",
+    "dag": "plan_mode_sandbox_workspace_pending",
+    "plan_solve": "plan_mode_sandbox_workspace_pending",
+    "rewoo": "plan_mode_sandbox_workspace_pending",
+    "waypoint": "plan_mode_sandbox_workspace_pending"
+  },
+  "init_state": {
+    "fixture_id": "ws_inventory",
+    "snapshot_sha256": "257c4c2f2a524ac34ffdf04684aee2ce359dbb1eb9111d679feca33a2f639690"
+  },
+  "max_steps": 4,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "run_python"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "sandbox",
+      "evidence": {
+        "/files/out/reorder.txt": "items rows with qty < reorder_level are B-202 (8<20) and D-404 (5<25)",
+        "/out_exact": "out/ holds only reorder.txt"
+      },
+      "gold": {
+        "files": {
+          "out/reorder.txt": "B-202\nD-404\n"
+        },
+        "out_exact": true
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "5d4f5f58e2ffb4fe9d9941ac1e190f252a604ee16ba2febc1cce7373e5b81c3c"
+  },
+  "seed": 4019,
+  "shape": "fan_out_fan_in",
+  "source": {
+    "sha256": "b88a792e7a64f943af2f9f645dad8647e2447cec27a004678c52cc4f081105c3",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_fan_sandbox_reorder_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "sandbox",
+    "sqlite",
+    "join"
+  ],
+  "task_id": "wp_fan_sandbox_reorder_01",
+  "tools": [
+    "run_python"
+  ]
+}

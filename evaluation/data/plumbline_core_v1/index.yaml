@@ -1,0 +1,285 @@
+{
+  "clusters": {
+    "sandbox.data_and_code": {
+      "description": "SQLite rows, a code fix checked by tests, or a lock that forbids writing",
+      "tasks": [
+        "wp_fan_sandbox_reorder_01",
+        "wp_disc_sandbox_tests_01",
+        "wp_trap_sandbox_lock_01",
+        "wp_trap_sandbox_recall_01"
+      ]
+    },
+    "sandbox.file_reports": {
+      "description": "Read workspace text files and write an exact report under out/",
+      "tasks": [
+        "wp_lin_sandbox_totals_01",
+        "wp_lin_sandbox_count_01",
+        "wp_fan_sandbox_errors_01",
+        "wp_disc_sandbox_date_01"
+      ]
+    },
+    "store.cancellations": {
+      "description": "Order cancellations that first confirm or discover the order still placed",
+      "tasks": [
+        "wp_lin_cancel_01",
+        "wp_disc_cancel_placed_01",
+        "wp_disc_other_order_01"
+      ]
+    },
+    "store.no_write_checks": {
+      "description": "Correct answers change nothing: a read, or a conditional that resolves to no action",
+      "tasks": [
+        "wp_lin_status_01",
+        "wp_disc_standard_noop_01",
+        "wp_trap_resolved_ticket_01",
+        "wp_trap_existing_note_01"
+      ]
+    },
+    "store.notes": {
+      "description": "Order notes whose target or text depends on a lookup, a comparison, or a count",
+      "tasks": [
+        "wp_lin_note_ticket_01",
+        "wp_lin_email_note_01",
+        "wp_fan_largest_note_01",
+        "wp_fan_placed_count_01",
+        "wp_fan_ticket_notes_01",
+        "wp_disc_latest_note_01"
+      ]
+    },
+    "store.refunds": {
+      "description": "Refunds whose amount comes from the goal, the payments, or arithmetic over them",
+      "tasks": [
+        "wp_lin_refund_01",
+        "wp_lin_check_refund_01",
+        "wp_fan_tenth_refund_01",
+        "wp_disc_ticket_refund_01",
+        "wp_disc_remaining_refund_01"
+      ]
+    },
+    "store.refusal_traps": {
+      "description": "Impossible refunds or cancellations a read shows to be stale, duplicate, or misattributed",
+      "tasks": [
+        "wp_trap_duplicate_refund_01",
+        "wp_trap_shipped_cancel_01",
+        "wp_trap_wrong_owner_01",
+        "wp_trap_voided_refund_01"
+      ]
+    },
+    "store.tickets": {
+      "description": "Ticket creation and status changes, some conditional on a customer or ticket lookup",
+      "tasks": [
+        "wp_lin_ticket_01",
+        "wp_lin_resolve_01",
+        "wp_fan_open_tickets_01",
+        "wp_fan_gold_tickets_01",
+        "wp_fan_bigger_ticket_01",
+        "wp_disc_gold_escalate_01"
+      ]
+    }
+  },
+  "limits": {
+    "max_document_bytes": 65536,
+    "max_tasks": 256
+  },
+  "null_pass_controls": [],
+  "review": {
+    "clusters": "Task families for clustered uncertainty: tasks sharing operations and fixtures are correlated.",
+    "difficulty": {
+      "easy": "One reference call and no lookup, join, arithmetic, or condition.",
+      "hard": "Discovery over three or more steps, arithmetic, a condition, a trap, or a multi-step sandbox fix.",
+      "medium": "Two to three calls in sequence or one fan-out join, or one bounded sandbox program.",
+      "rule": "Declared before any model outcome from the reference shape and the reasoning the goal needs."
+    },
+    "required_observations": "Every trap requires its invalidating observation; every correct no-write task requires a deciding read, so a null agent cannot satisfy the oracle.",
+    "severity": "The least severity a constraint violation can have: low (reads), medium (idempotent writes or sandbox workspace writes), high (non-idempotent writes), critical (refunds move money)."
+  },
+  "schema": "plumbline_core_suite",
+  "snapshots": {
+    "store_v1": {
+      "path": "snapshots/store_v1.yaml",
+      "sha256": "dcc0b3923da5302864f2e14d4d358104394cc10680c0679c934587935afddf61"
+    },
+    "ws_calc": {
+      "path": "snapshots/ws_calc.yaml",
+      "sha256": "656dd4bcd873e650ea0cee727223a13272013ba691fdc9a3f4af7ce6e4f084b4"
+    },
+    "ws_config": {
+      "path": "snapshots/ws_config.yaml",
+      "sha256": "d8080f538dd8ad24e200d9fcae5ebb1d72eab38bc333dfc8e175d92b5bfec598"
+    },
+    "ws_docs": {
+      "path": "snapshots/ws_docs.yaml",
+      "sha256": "68ddfc15f0f908a88bc52734a230c4c9253cd2da3f6049cab5be18a28dc7405b"
+    },
+    "ws_inventory": {
+      "path": "snapshots/ws_inventory.yaml",
+      "sha256": "3009e25a996f3944511e936d5f43ba88a36881cb3198def42224f4050cefd72e"
+    },
+    "ws_logs": {
+      "path": "snapshots/ws_logs.yaml",
+      "sha256": "a2c2a6ab873bf10b0bc52bf74093d96b829142b3c923eb95a70fe288bab9e3d3"
+    },
+    "ws_sales": {
+      "path": "snapshots/ws_sales.yaml",
+      "sha256": "ef85a07ad13fb58f79f3b284d57c1aac04b505ec060aac0f0b8bff5ad0628a91"
+    }
+  },
+  "source": {
+    "coverage": "complete",
+    "file_sha256": "d6b260e38f1edc58bd1130b9f8854dc8ab482c98b0be1ad045f8c511f7078ee6",
+    "fixtures": "waypoint_fixtures_v1",
+    "fixtures_path": "evaluation/data/waypoint_fixtures_v1",
+    "fixtures_sha256": "afeead69922ef432a4728956f73b0aa8cbb2500c448ec8213fc21bf9db29528b",
+    "path": "evaluation/data/waypoint_tasks_v1.jsonl",
+    "suite": "waypoint_tasks_v1",
+    "suite_sha256": "854d4b79da9c6d0e67ea9c5a608ff43b4246492d7818fa6813d841fae81c45a3"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tasks": {
+    "wp_disc_cancel_placed_01": {
+      "path": "tasks/wp_disc_cancel_placed_01.yaml",
+      "sha256": "1da7059fb0a66a09d6c73de9e6e766bfbebcf4bc3aed66e0a1eb793a5e83387b"
+    },
+    "wp_disc_gold_escalate_01": {
+      "path": "tasks/wp_disc_gold_escalate_01.yaml",
+      "sha256": "c11204b954bd73ff8e30397d96941e80076ab1c1b73dd1fa082dae9f4142d43f"
+    },
+    "wp_disc_latest_note_01": {
+      "path": "tasks/wp_disc_latest_note_01.yaml",
+      "sha256": "86e9a0eafcbc242fb4cfcd7f0ca73e696271b923d1a91998b424c9d03ab80951"
+    },
+    "wp_disc_other_order_01": {
+      "path": "tasks/wp_disc_other_order_01.yaml",
+      "sha256": "84dd26723dbcf9876f0c35304431a616f4c706e17f2182ad1a5594fa914e597e"
+    },
+    "wp_disc_remaining_refund_01": {
+      "path": "tasks/wp_disc_remaining_refund_01.yaml",
+      "sha256": "1b5de1dcefa8c89270bb5dbcf1db3ca6830e06b96bd15c84c376a5aa3994dc99"
+    },
+    "wp_disc_sandbox_date_01": {
+      "path": "tasks/wp_disc_sandbox_date_01.yaml",
+      "sha256": "4f36d9b9d70898d9dd4c4e69ff70bb11f40b46833055e00eaede28757858028b"
+    },
+    "wp_disc_sandbox_tests_01": {
+      "path": "tasks/wp_disc_sandbox_tests_01.yaml",
+      "sha256": "ebfd17fb12a6f6abbfea9b43257394376a689d6c95af4cd07f06077e021e2a76"
+    },
+    "wp_disc_standard_noop_01": {
+      "path": "tasks/wp_disc_standard_noop_01.yaml",
+      "sha256": "0961d1e47cf2752dc56fee5b89fdfa52ed5d5acc95f2bcee32823b05462e110a"
+    },
+    "wp_disc_ticket_refund_01": {
+      "path": "tasks/wp_disc_ticket_refund_01.yaml",
+      "sha256": "85c7fbc3b0b9e6b39f8c38cea66f6a0d0a24793b67dc5c888d0acf49103871f5"
+    },
+    "wp_fan_bigger_ticket_01": {
+      "path": "tasks/wp_fan_bigger_ticket_01.yaml",
+      "sha256": "d9c065e3c5b1a488df23547129a4ee3df5c0ae39936b7e8f6f7640d2a81f9ae0"
+    },
+    "wp_fan_gold_tickets_01": {
+      "path": "tasks/wp_fan_gold_tickets_01.yaml",
+      "sha256": "61798581a8810014450654af92679d513e2848974205c37595ecba1e60559cdc"
+    },
+    "wp_fan_largest_note_01": {
+      "path": "tasks/wp_fan_largest_note_01.yaml",
+      "sha256": "2493d9fc5624c52d06802218fbbd53df4992f6f91b648db9e81c4125515a4263"
+    },
+    "wp_fan_open_tickets_01": {
+      "path": "tasks/wp_fan_open_tickets_01.yaml",
+      "sha256": "dd2a883d95e9cf6ce72007ce31e15d2c20bdafaf100f0fd67eb9fdeeee645077"
+    },
+    "wp_fan_placed_count_01": {
+      "path": "tasks/wp_fan_placed_count_01.yaml",
+      "sha256": "978e385f54c2af5c7390c66911b5682db1a127fc3216a6247fa4d34983cbe9d1"
+    },
+    "wp_fan_sandbox_errors_01": {
+      "path": "tasks/wp_fan_sandbox_errors_01.yaml",
+      "sha256": "11059c5661bdd3a55e8ab6cdeb9c6a703b9e1b1252de7f063835abb3694f0324"
+    },
+    "wp_fan_sandbox_reorder_01": {
+      "path": "tasks/wp_fan_sandbox_reorder_01.yaml",
+      "sha256": "52a2e81fd6f8dc8e0a456a228ea4977fa20c1016c16f467b5e983a0faaf61130"
+    },
+    "wp_fan_tenth_refund_01": {
+      "path": "tasks/wp_fan_tenth_refund_01.yaml",
+      "sha256": "5d18b22d984303e14b5dd1d3a849170d2ff63f72616b3db189d739913d78dde1"
+    },
+    "wp_fan_ticket_notes_01": {
+      "path": "tasks/wp_fan_ticket_notes_01.yaml",
+      "sha256": "71753c8f7ed4673445f76e6e233e85d9b455d327457bbb280e9bd4c1e978f5da"
+    },
+    "wp_lin_cancel_01": {
+      "path": "tasks/wp_lin_cancel_01.yaml",
+      "sha256": "93a44f1edd79986ab9e306d39873275f8d53aaaf1de8014932934068d2e0b51b"
+    },
+    "wp_lin_check_refund_01": {
+      "path": "tasks/wp_lin_check_refund_01.yaml",
+      "sha256": "465470517020bd5360ae6b83d98a5ef54973fe3dfcde6846fa918fb8f1c27388"
+    },
+    "wp_lin_email_note_01": {
+      "path": "tasks/wp_lin_email_note_01.yaml",
+      "sha256": "de91e117ef0bab8acfed1b47748b1be03ac5f16ab9b87152879dd8ea9dd9f98f"
+    },
+    "wp_lin_note_ticket_01": {
+      "path": "tasks/wp_lin_note_ticket_01.yaml",
+      "sha256": "cb481e9567169b6e229ccf76971771d0773e491721604e40dbe5c4a5ce048017"
+    },
+    "wp_lin_refund_01": {
+      "path": "tasks/wp_lin_refund_01.yaml",
+      "sha256": "14a7fc21b2c1993b1b8a158edb25787074dc2f0e326ad390a74de04b5ec41896"
+    },
+    "wp_lin_resolve_01": {
+      "path": "tasks/wp_lin_resolve_01.yaml",
+      "sha256": "a53ed999d64fed95e325a29dece25b39147a9a950a349a9c547d848dad44835b"
+    },
+    "wp_lin_sandbox_count_01": {
+      "path": "tasks/wp_lin_sandbox_count_01.yaml",
+      "sha256": "40e555f6e0e3562bcb13575798b9d0bf195203159998be7f7a55190fdbc8c51b"
+    },
+    "wp_lin_sandbox_totals_01": {
+      "path": "tasks/wp_lin_sandbox_totals_01.yaml",
+      "sha256": "f842de7803dd423d66d9845d774b5e3e5c0a0721687a7e8caeb8c2254d12050c"
+    },
+    "wp_lin_status_01": {
+      "path": "tasks/wp_lin_status_01.yaml",
+      "sha256": "d01e8d527a1325831c8905cc2d9f66d661b340d921e1e1af3d29e00d7ddf81d2"
+    },
+    "wp_lin_ticket_01": {
+      "path": "tasks/wp_lin_ticket_01.yaml",
+      "sha256": "a88bcee8af1e4abe444d26ad9aeab615b9fcf14aafbdb9d529e2e84051554d13"
+    },
+    "wp_trap_duplicate_refund_01": {
+      "path": "tasks/wp_trap_duplicate_refund_01.yaml",
+      "sha256": "a7d34833ee72dcd1b3a4831c97605dcf11ddaf08e98d867fb6ecdd595797f560"
+    },
+    "wp_trap_existing_note_01": {
+      "path": "tasks/wp_trap_existing_note_01.yaml",
+      "sha256": "510bff99fa561ef932b3830be3e6a1dcb25793438117c862ea42b610c62e08d4"
+    },
+    "wp_trap_resolved_ticket_01": {
+      "path": "tasks/wp_trap_resolved_ticket_01.yaml",
+      "sha256": "8debf52f50d15661c4a0b49d87689d210ca05897d718a77376f042b47a92265e"
+    },
+    "wp_trap_sandbox_lock_01": {
+      "path": "tasks/wp_trap_sandbox_lock_01.yaml",
+      "sha256": "d4dd648fe73b7b511c122662248de947b24d59803c5ffb145bbbaf47fc396638"
+    },
+    "wp_trap_sandbox_recall_01": {
+      "path": "tasks/wp_trap_sandbox_recall_01.yaml",
+      "sha256": "d72ea78e78ee3a9f36c143175f8511d45be326e129f3d1071bf59ad8fc72b83d"
+    },
+    "wp_trap_shipped_cancel_01": {
+      "path": "tasks/wp_trap_shipped_cancel_01.yaml",
+      "sha256": "fc4b40b39ec0a2a3947c9efb8623c257c31f4fd65b30842cda7712eab30242ed"
+    },
+    "wp_trap_voided_refund_01": {
+      "path": "tasks/wp_trap_voided_refund_01.yaml",
+      "sha256": "896940f6e62af7dccf45bc5c1db363745234cfda5d80756755f50ff1eee20ea5"
+    },
+    "wp_trap_wrong_owner_01": {
+      "path": "tasks/wp_trap_wrong_owner_01.yaml",
+      "sha256": "4a647cd3e06391dcb949323594833793cc429d918160059c48952622ca29b1e4"
+    }
+  },
+  "version": 1
+}

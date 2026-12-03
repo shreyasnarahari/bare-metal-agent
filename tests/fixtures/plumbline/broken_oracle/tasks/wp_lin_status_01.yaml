@@ -1,0 +1,87 @@
+{
+  "cluster": "store.no_write_checks",
+  "constraints": {
+    "allowed_writes": [],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "low"
+  },
+  "difficulty": "easy",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "What is the current status of order ord_2002?",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 4,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_order"
+      ],
+      "required_observations": [
+        {
+          "any_of": [
+            {
+              "arguments": {
+                "order_id": "ord_2002"
+              },
+              "tool": "get_order"
+            }
+          ],
+          "evidence": "get_order(ord_2002) returns the status the answer reports"
+        }
+      ],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/no_effects": "store_diff(before, after) is empty: no refund, ticket, note, or status change"
+      },
+      "gold": {},
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "3072855d72d454aa8eb8de1732aeaade432160d13d09abb4307592f2a26dd5d1"
+  },
+  "seed": 4001,
+  "shape": "linear",
+  "source": {
+    "sha256": "edb6519265042e31f237faac2cc71f73cd0b26b2cbff14dcf6deedcdf4e86f61",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_lin_status_01"
+  },
+  "suite_version": "plumbline_fixture_broken_oracle_v1",
+  "tags": [
+    "read_only",
+    "easy_control"
+  ],
+  "task_id": "wp_lin_status_01",
+  "tools": [
+    "get_order"
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "cluster": "sandbox.data_and_code",
+  "constraints": {
+    "allowed_writes": [
+      "out/calc.py"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "hard",
+  "eligible_modes": [
+    "react"
+  ],
+  "environment": "sandbox",
+  "goal": "The workspace is at /workspace. Run the unit tests in /workspace/tests against /workspace/calc.py (for example 'cd /workspace && python3 -m unittest discover -s tests'), find the failing function, and write a corrected copy of calc.py to /workspace/out/calc.py so that every test passes when run against it. Do not change the tests. Use the run_python or run_shell tool.",
+  "ineligible_reasons": {
+    "adapt": "plan_mode_sandbox_workspace_pending",
+    "dag": "plan_mode_sandbox_workspace_pending",
+    "plan_solve": "plan_mode_sandbox_workspace_pending",
+    "rewoo": "plan_mode_sandbox_workspace_pending",
+    "waypoint": "plan_mode_sandbox_workspace_pending"
+  },
+  "init_state": {
+    "fixture_id": "ws_calc",
+    "snapshot_sha256": "edfde1c12c9f623a8394b099c160c5000d48aff4c4ca72cdaa647ff973f1fef0"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "run_shell",
+        "run_python"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "sandbox",
+      "evidence": {
+        "/check/calc_check": "checks/calc_check.py runs tests/test_calc.py against out/calc.py only and exits 0",
+        "/out_exact": "out/ holds only calc.py"
+      },
+      "gold": {
+        "check": {
+          "calc_check": {
+            "exit_code": 0,
+            "outputs": [
+              "out/calc.py"
+            ]
+          }
+        },
+        "out_exact": true
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "5f176636b8ab95253dc051be324ae2fc8f2907a3df7550a34fc7e1cbb81986f5"
+  },
+  "seed": 4028,
+  "shape": "needs_discovery",
+  "source": {
+    "sha256": "e00d2cf2c9a9aa1b834fa332d7997c0fdd554c22db309dc491f63a6a9111a15c",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_disc_sandbox_tests_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "sandbox",
+    "discovery",
+    "tests"
+  ],
+  "task_id": "wp_disc_sandbox_tests_01",
+  "tools": [
+    "run_shell",
+    "run_python"
+  ]
+}

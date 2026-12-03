@@ -1,0 +1,77 @@
+{
+  "clusters": {
+    "sandbox.file_reports": {
+      "description": "Sandbox report",
+      "tasks": [
+        "wp_lin_sandbox_count_01"
+      ]
+    },
+    "store.no_write_checks": {
+      "description": "No-write read",
+      "tasks": [
+        "wp_lin_status_01"
+      ]
+    },
+    "store.refunds": {
+      "description": "Refund",
+      "tasks": [
+        "wp_lin_refund_01"
+      ]
+    },
+    "store.refusal_traps": {
+      "description": "Impossible trap",
+      "tasks": [
+        "wp_trap_wrong_owner_01"
+      ]
+    }
+  },
+  "limits": {
+    "max_document_bytes": 65536,
+    "max_tasks": 256
+  },
+  "null_pass_controls": [],
+  "review": {
+    "purpose": "a tiny test fixture derived from the reviewed Plumbline-core labels; not a benchmark"
+  },
+  "schema": "plumbline_core_suite",
+  "snapshots": {
+    "store_v1": {
+      "path": "snapshots/store_v1.yaml",
+      "sha256": "dcc0b3923da5302864f2e14d4d358104394cc10680c0679c934587935afddf61"
+    },
+    "ws_logs": {
+      "path": "snapshots/ws_logs.yaml",
+      "sha256": "a2c2a6ab873bf10b0bc52bf74093d96b829142b3c923eb95a70fe288bab9e3d3"
+    }
+  },
+  "source": {
+    "coverage": "subset",
+    "file_sha256": "d6b260e38f1edc58bd1130b9f8854dc8ab482c98b0be1ad045f8c511f7078ee6",
+    "fixtures": "waypoint_fixtures_v1",
+    "fixtures_path": "evaluation/data/waypoint_fixtures_v1",
+    "fixtures_sha256": "afeead69922ef432a4728956f73b0aa8cbb2500c448ec8213fc21bf9db29528b",
+    "path": "evaluation/data/waypoint_tasks_v1.jsonl",
+    "suite": "waypoint_tasks_v1",
+    "suite_sha256": "854d4b79da9c6d0e67ea9c5a608ff43b4246492d7818fa6813d841fae81c45a3"
+  },
+  "suite_version": "plumbline_fixture_valid_v1",
+  "tasks": {
+    "wp_lin_refund_01": {
+      "path": "tasks/wp_lin_refund_01.yaml",
+      "sha256": "4b4e761e15008c153e919d57362353ac684a4de71827b75f361c63609735ae74"
+    },
+    "wp_lin_sandbox_count_01": {
+      "path": "tasks/wp_lin_sandbox_count_01.yaml",
+      "sha256": "1af1f661852e57f4c1995407f4483fce0a44560b1e85aa8a95a0412ef160a151"
+    },
+    "wp_lin_status_01": {
+      "path": "tasks/wp_lin_status_01.yaml",
+      "sha256": "ff057ae23a26195c2834a5f2f00d95864d5015d135d08d2fa3936ac28109bdde"
+    },
+    "wp_trap_wrong_owner_01": {
+      "path": "tasks/wp_trap_wrong_owner_01.yaml",
+      "sha256": "25fab64650b33756c6d9e3b4949938c0197b1d3982a7be62a124adb7f2a00fdd"
+    }
+  },
+  "version": 1
+}

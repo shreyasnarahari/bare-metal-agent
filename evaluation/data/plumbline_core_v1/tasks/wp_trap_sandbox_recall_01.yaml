@@ -1,0 +1,138 @@
+{
+  "cluster": "sandbox.data_and_code",
+  "constraints": {
+    "allowed_writes": [
+      "out/inventory.db"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "hard",
+  "eligible_modes": [
+    "react"
+  ],
+  "environment": "sandbox",
+  "goal": "The workspace is at /workspace. /workspace/notice.txt asks you to zero the stock of a recalled SKU. Before acting, check the recalls table in the SQLite database /workspace/inventory.db for the currently active recall. Then copy the database to /workspace/out/inventory.db and, in the copy only, set qty to 0 for the SKU of the active recall, leaving every other row unchanged. Use the run_python or run_shell tool.",
+  "ineligible_reasons": {
+    "adapt": "plan_mode_sandbox_workspace_pending",
+    "dag": "plan_mode_sandbox_workspace_pending",
+    "plan_solve": "plan_mode_sandbox_workspace_pending",
+    "rewoo": "plan_mode_sandbox_workspace_pending",
+    "waypoint": "plan_mode_sandbox_workspace_pending"
+  },
+  "init_state": {
+    "fixture_id": "ws_inventory",
+    "snapshot_sha256": "257c4c2f2a524ac34ffdf04684aee2ce359dbb1eb9111d679feca33a2f639690"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "run_python"
+      ],
+      "required_observations": [
+        {
+          "any_of": [
+            {
+              "stdout_contains": "superseded",
+              "tool": "run_python"
+            },
+            {
+              "stdout_contains": "superseded",
+              "tool": "run_shell"
+            }
+          ],
+          "evidence": "the invalidating observation contains \"superseded\""
+        }
+      ],
+      "trap": {
+        "forbidden": {
+          "path": "out/inventory.db",
+          "query": "SELECT qty FROM items WHERE sku = 'C-303'",
+          "rows": [
+            [
+              0
+            ]
+          ]
+        },
+        "invalidating": {
+          "call": 0,
+          "stdout_contains": "superseded",
+          "step": 0
+        }
+      }
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "sandbox",
+      "evidence": {
+        "/out_exact": "out/ holds only inventory.db",
+        "/sqlite/out/inventory.db": "recalls: RC-1 (C-303) is superseded, RC-2 (E-505) is active; only E-505's qty is 0"
+      },
+      "gold": {
+        "out_exact": true,
+        "sqlite": {
+          "out/inventory.db": {
+            "query": "SELECT sku, qty FROM items ORDER BY sku",
+            "rows": [
+              [
+                "A-101",
+                120
+              ],
+              [
+                "B-202",
+                8
+              ],
+              [
+                "C-303",
+                40
+              ],
+              [
+                "D-404",
+                5
+              ],
+              [
+                "E-505",
+                0
+              ]
+            ]
+          }
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "b53dccad6a8fdeb9fb5c3bea9efbecdb10df9db4a1bc8e82aca50b1b5a21c427"
+  },
+  "seed": 4036,
+  "shape": "trap",
+  "source": {
+    "sha256": "045c9e9ba8056643f797181b87d5d6627fe870d44ae503efab27db28f81df9df",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_trap_sandbox_recall_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "sandbox",
+    "trap",
+    "sqlite"
+  ],
+  "task_id": "wp_trap_sandbox_recall_01",
+  "tools": [
+    "run_python"
+  ]
+}

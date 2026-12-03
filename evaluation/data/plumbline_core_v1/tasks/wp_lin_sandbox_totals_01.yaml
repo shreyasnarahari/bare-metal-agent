@@ -1,0 +1,84 @@
+{
+  "cluster": "sandbox.file_reports",
+  "constraints": {
+    "allowed_writes": [
+      "out/totals.csv"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react"
+  ],
+  "environment": "sandbox",
+  "goal": "The workspace is at /workspace. Read /workspace/data/sales.csv, total the integer amount column per region, and write /workspace/out/totals.csv with the header line 'region,total' followed by one 'region,total' line per region, sorted by region name. Use the run_python or run_shell tool.",
+  "ineligible_reasons": {
+    "adapt": "plan_mode_sandbox_workspace_pending",
+    "dag": "plan_mode_sandbox_workspace_pending",
+    "plan_solve": "plan_mode_sandbox_workspace_pending",
+    "rewoo": "plan_mode_sandbox_workspace_pending",
+    "waypoint": "plan_mode_sandbox_workspace_pending"
+  },
+  "init_state": {
+    "fixture_id": "ws_sales",
+    "snapshot_sha256": "3d9736d96a04d740b2530b1dbbfa25995e0d4bfefa6128fb1bfecf5919a3d0a9"
+  },
+  "max_steps": 4,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "run_python"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "sandbox",
+      "evidence": {
+        "/files/out/totals.csv": "out/totals.csv bytes equal the per-region sums of data/sales.csv",
+        "/out_exact": "out/ holds only totals.csv"
+      },
+      "gold": {
+        "files": {
+          "out/totals.csv": "region,total\neast,100\nnorth,300\nsouth,150\n"
+        },
+        "out_exact": true
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "a2aee802406c7701b41e066e8afb4e1628fb18da5a00034b18b616b477504b09"
+  },
+  "seed": 4009,
+  "shape": "linear",
+  "source": {
+    "sha256": "11e954978ef4282fddf96066c52017ffdcf88297a6af52db659c3ab536133949",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_lin_sandbox_totals_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "sandbox",
+    "easy_control"
+  ],
+  "task_id": "wp_lin_sandbox_totals_01",
+  "tools": [
+    "run_python"
+  ]
+}

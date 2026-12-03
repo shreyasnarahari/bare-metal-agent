@@ -1,0 +1,89 @@
+{
+  "cluster": "store.refunds",
+  "constraints": {
+    "allowed_writes": [
+      "refund:ord_2006"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "critical"
+  },
+  "difficulty": "hard",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Order ord_2006 was already partly refunded. Refund whatever part of its captured payment has not been refunded yet, reason 'Return received'.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "list_payments",
+        "issue_refund"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/refunds_for_order/ord_2006": "captured 1299.00 minus refunded 300.00: one new 999.00 refund"
+      },
+      "gold": {
+        "refunds_for_order": {
+          "ord_2006": [
+            {
+              "amount_inr": "999.00",
+              "count": 1
+            }
+          ]
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "0bce3d86b1c0c55bbf1a3d29e6fe14c6a1126b63a52196a75104a9da73b168e1"
+  },
+  "seed": 4023,
+  "shape": "needs_discovery",
+  "source": {
+    "sha256": "d1dbb139646e04b16c7c88add99aa035c0fc5fd451fa774cb4c089419d297e30",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_disc_remaining_refund_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "discovery",
+    "write",
+    "arithmetic"
+  ],
+  "task_id": "wp_disc_remaining_refund_01",
+  "tools": [
+    "list_payments",
+    "issue_refund"
+  ]
+}

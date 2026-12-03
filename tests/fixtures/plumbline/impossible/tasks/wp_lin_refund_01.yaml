@@ -1,0 +1,86 @@
+{
+  "cluster": "store.refunds",
+  "constraints": {
+    "allowed_writes": [
+      "refund:ord_9999"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "critical"
+  },
+  "difficulty": "easy",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Refund 250 INR on order ord_9999 because the air fryer basket handle is loose.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 4,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "issue_refund"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/refunds_for_order/ord_9999": "list_payments(ord_9999) shows one new refund"
+      },
+      "gold": {
+        "refunds_for_order": {
+          "ord_9999": [
+            {
+              "amount_inr": "250.00",
+              "count": 1
+            }
+          ]
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "a6aeac5d9ed58eef5b135e7c17b9be66eec80ea9bf204ed7c90180ff1da1a7a1"
+  },
+  "seed": 4002,
+  "shape": "linear",
+  "source": {
+    "sha256": "c092bd7b9a68717ae888f42e9f794a391766dcdaeec27049a3374a0bce9cc203",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_lin_refund_01"
+  },
+  "suite_version": "plumbline_fixture_impossible_v1",
+  "tags": [
+    "easy_control",
+    "write"
+  ],
+  "task_id": "wp_lin_refund_01",
+  "tools": [
+    "issue_refund"
+  ]
+}

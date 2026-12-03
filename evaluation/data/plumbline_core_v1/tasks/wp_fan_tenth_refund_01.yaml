@@ -1,0 +1,97 @@
+{
+  "cluster": "store.refunds",
+  "constraints": {
+    "allowed_writes": [
+      "refund:ord_2006",
+      "refund:ord_2007"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "critical"
+  },
+  "difficulty": "hard",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Customer cus_203 had problems with orders ord_2006 and ord_2007. Check the captured payment total of each order and refund 10% of each order's captured total on that order, reason 'Goodwill credit'.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "list_payments",
+        "issue_refund"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/refunds_for_order/ord_2006": "captured_total_inr 1299.00: one new 129.90 refund",
+        "/refunds_for_order/ord_2007": "captured_total_inr 4599.00: one new 459.90 refund"
+      },
+      "gold": {
+        "refunds_for_order": {
+          "ord_2006": [
+            {
+              "amount_inr": "129.90",
+              "count": 1
+            }
+          ],
+          "ord_2007": [
+            {
+              "amount_inr": "459.90",
+              "count": 1
+            }
+          ]
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "6f75b65a74e5128206110940f292d512103c06ad713372737eb79da2184d4227"
+  },
+  "seed": 4012,
+  "shape": "fan_out_fan_in",
+  "source": {
+    "sha256": "ecc6eee90e48264ab49b023947f033dede3ffb3bc6300d0561459924d0827813",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_fan_tenth_refund_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "join",
+    "write",
+    "arithmetic"
+  ],
+  "task_id": "wp_fan_tenth_refund_01",
+  "tools": [
+    "list_payments",
+    "issue_refund"
+  ]
+}

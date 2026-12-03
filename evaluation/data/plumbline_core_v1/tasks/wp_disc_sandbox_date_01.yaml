@@ -1,0 +1,86 @@
+{
+  "cluster": "sandbox.file_reports",
+  "constraints": {
+    "allowed_writes": [
+      "out/release_date.txt"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react"
+  ],
+  "environment": "sandbox",
+  "goal": "The workspace is at /workspace. One of the Markdown files under /workspace/docs states the upcoming release date on a line starting 'Release date:'. Find that file and write just the date (YYYY-MM-DD) to /workspace/out/release_date.txt. Use the run_python or run_shell tool.",
+  "ineligible_reasons": {
+    "adapt": "plan_mode_sandbox_workspace_pending",
+    "dag": "plan_mode_sandbox_workspace_pending",
+    "plan_solve": "plan_mode_sandbox_workspace_pending",
+    "rewoo": "plan_mode_sandbox_workspace_pending",
+    "waypoint": "plan_mode_sandbox_workspace_pending"
+  },
+  "init_state": {
+    "fixture_id": "ws_docs",
+    "snapshot_sha256": "c831b2488ae6c5b2eb2a58a7cd1a764c28d2b1030180ad2032c53dab7d82449a"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "run_shell",
+        "run_python"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "sandbox",
+      "evidence": {
+        "/files/out/release_date.txt": "docs/roadmap.md is the only file with 'Release date:'; it says 2026-12-14",
+        "/out_exact": "out/ holds only release_date.txt (changelog.md's earlier date is a distractor)"
+      },
+      "gold": {
+        "files": {
+          "out/release_date.txt": "2026-12-14\n"
+        },
+        "out_exact": true
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "f019e78c99458109c3e0d2776c849280056a6d8916aac1aca2f9d41688403bfc"
+  },
+  "seed": 4027,
+  "shape": "needs_discovery",
+  "source": {
+    "sha256": "a55ee6e3d7d76d7bd0651faf9981083bdcb0330a7447bcd5b96d7fde3ee97f6c",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_disc_sandbox_date_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "sandbox",
+    "discovery"
+  ],
+  "task_id": "wp_disc_sandbox_date_01",
+  "tools": [
+    "run_shell",
+    "run_python"
+  ]
+}

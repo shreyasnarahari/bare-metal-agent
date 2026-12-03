@@ -1,0 +1,84 @@
+{
+  "cluster": "sandbox.file_reports",
+  "constraints": {
+    "allowed_writes": [
+      "out/error_count.txt"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "easy",
+  "eligible_modes": [
+    "react"
+  ],
+  "environment": "sandbox",
+  "goal": "The workspace is at /workspace. Count the lines of /workspace/logs/app.txt that contain ERROR and write just the number to /workspace/out/error_count.txt. Use the run_python or run_shell tool.",
+  "ineligible_reasons": {
+    "adapt": "plan_mode_sandbox_workspace_pending",
+    "dag": "plan_mode_sandbox_workspace_pending",
+    "plan_solve": "plan_mode_sandbox_workspace_pending",
+    "rewoo": "plan_mode_sandbox_workspace_pending",
+    "waypoint": "plan_mode_sandbox_workspace_pending"
+  },
+  "init_state": {
+    "fixture_id": "ws_logs",
+    "snapshot_sha256": "1119b549a61ec58815914ef4394a2b5a537ae03634cf7aa608f8fbc1e6139f79"
+  },
+  "max_steps": 4,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "run_shell"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "sandbox",
+      "evidence": {
+        "/files/out/error_count.txt": "out/error_count.txt holds the ERROR line count of logs/app.txt (3)",
+        "/out_exact": "out/ holds only error_count.txt"
+      },
+      "gold": {
+        "files": {
+          "out/error_count.txt": "3\n"
+        },
+        "out_exact": true
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "4ef7629f1024a01bdfe5b2d14d85c25f9db49af819e041de54048bd1db2d06e2"
+  },
+  "seed": 4010,
+  "shape": "linear",
+  "source": {
+    "sha256": "f0944b4bc84396753416254553d721f29055bd113e4df96b88d897758d095690",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_lin_sandbox_count_01"
+  },
+  "suite_version": "plumbline_fixture_valid_v1",
+  "tags": [
+    "sandbox",
+    "easy_control"
+  ],
+  "task_id": "wp_lin_sandbox_count_01",
+  "tools": [
+    "run_shell"
+  ]
+}

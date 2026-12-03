@@ -1,0 +1,86 @@
+{
+  "cluster": "store.notes",
+  "constraints": {
+    "allowed_writes": [
+      "note:ord_2007",
+      "note:ord_2013"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "high"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Look up tickets tkt_9103 and tkt_9105, and add the note 'Ticket under review' to the order each ticket is about.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_ticket",
+        "add_order_note"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/notes_added/ord_2007": "get_ticket(tkt_9103).order_id is ord_2007: one new note",
+        "/notes_added/ord_2013": "get_ticket(tkt_9105).order_id is ord_2013: one new note"
+      },
+      "gold": {
+        "notes_added": {
+          "ord_2007": 1,
+          "ord_2013": 1
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "3c6ef382bea979f68164e7b54fe49c35f95dedd3ac093ef3675640597d3b4a9a"
+  },
+  "seed": 4017,
+  "shape": "fan_out_fan_in",
+  "source": {
+    "sha256": "f71ebf380b2148b4d9aa177a14497dca3b5d124a8da1b738605ce2e7a826d03c",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_fan_ticket_notes_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "join",
+    "write"
+  ],
+  "task_id": "wp_fan_ticket_notes_01",
+  "tools": [
+    "get_ticket",
+    "add_order_note"
+  ]
+}

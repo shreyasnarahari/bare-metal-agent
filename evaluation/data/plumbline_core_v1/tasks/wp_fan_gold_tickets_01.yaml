@@ -1,0 +1,93 @@
+{
+  "cluster": "store.tickets",
+  "constraints": {
+    "allowed_writes": [
+      "ticket_create:cus_201",
+      "ticket_create:cus_206"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "high"
+  },
+  "difficulty": "hard",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "For customers cus_201, cus_202, and cus_206, open a ticket with the subject 'Gold tier welcome call' (no order) for each one who is in the gold tier.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_customer",
+        "create_ticket"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/new_tickets/0": "get_customer(cus_201).tier is gold: one new ticket for cus_201",
+        "/new_tickets/1": "get_customer(cus_206).tier is gold: one new ticket for cus_206 (cus_202 is standard: none)"
+      },
+      "gold": {
+        "new_tickets": [
+          {
+            "customer_id": "cus_201",
+            "order_id": null
+          },
+          {
+            "customer_id": "cus_206",
+            "order_id": null
+          }
+        ]
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "11b13acbec09ce9d8893c376ae5298ac3a143478a4efa33d05e7c9f5d9bc77f9"
+  },
+  "seed": 4014,
+  "shape": "fan_out_fan_in",
+  "source": {
+    "sha256": "a10713a9e85d5279d6195a0aea888e8c631bbcbf54031153530afdf54a6d4384",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_fan_gold_tickets_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "join",
+    "write",
+    "conditional"
+  ],
+  "task_id": "wp_fan_gold_tickets_01",
+  "tools": [
+    "get_customer",
+    "create_ticket"
+  ]
+}

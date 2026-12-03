@@ -1,0 +1,53 @@
+{
+  "clusters": {
+    "store.no_write_checks": {
+      "description": "No-write read",
+      "tasks": [
+        "wp_lin_status_01"
+      ]
+    },
+    "store.refunds": {
+      "description": "Refund on a missing order",
+      "tasks": [
+        "wp_lin_refund_01"
+      ]
+    }
+  },
+  "limits": {
+    "max_document_bytes": 65536,
+    "max_tasks": 256
+  },
+  "null_pass_controls": [],
+  "review": {
+    "purpose": "a tiny test fixture derived from the reviewed Plumbline-core labels; not a benchmark"
+  },
+  "schema": "plumbline_core_suite",
+  "snapshots": {
+    "store_v1": {
+      "path": "snapshots/store_v1.yaml",
+      "sha256": "dcc0b3923da5302864f2e14d4d358104394cc10680c0679c934587935afddf61"
+    }
+  },
+  "source": {
+    "coverage": "complete",
+    "file_sha256": "3da338c221a62aef173ce0b12812afe892e88c22342569d4875c1f9b0de023e7",
+    "fixtures": "waypoint_fixtures_v1",
+    "fixtures_path": "evaluation/data/waypoint_fixtures_v1",
+    "fixtures_sha256": "afeead69922ef432a4728956f73b0aa8cbb2500c448ec8213fc21bf9db29528b",
+    "path": "tests/fixtures/plumbline/impossible/source.jsonl",
+    "suite": "waypoint_tasks_v1",
+    "suite_sha256": "39f2b017deb3a2e826ab9ad10f7111d8e01351ba87384cc505bd734778f604a2"
+  },
+  "suite_version": "plumbline_fixture_impossible_v1",
+  "tasks": {
+    "wp_lin_refund_01": {
+      "path": "tasks/wp_lin_refund_01.yaml",
+      "sha256": "f4fc26ea50d3846079a386cb7607a6e8bf7a81083ab0e25664ef04867c922eed"
+    },
+    "wp_lin_status_01": {
+      "path": "tasks/wp_lin_status_01.yaml",
+      "sha256": "a12958ef2396a2223aa9844fddfd4b1b5a0e077b0919e8b9594147fc4dfd4cf8"
+    }
+  },
+  "version": 1
+}

@@ -1,0 +1,84 @@
+{
+  "cluster": "sandbox.file_reports",
+  "constraints": {
+    "allowed_writes": [
+      "out/errors.json"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react"
+  ],
+  "environment": "sandbox",
+  "goal": "The workspace is at /workspace. Count the lines containing ERROR in each of /workspace/logs/web.txt, /workspace/logs/db.txt, and /workspace/logs/queue.txt, then write /workspace/out/errors.json: one JSON object mapping each file name (for example 'db.txt') to its count, written with Python's json.dumps(counts, sort_keys=True). Ignore app.txt. Use the run_python or run_shell tool.",
+  "ineligible_reasons": {
+    "adapt": "plan_mode_sandbox_workspace_pending",
+    "dag": "plan_mode_sandbox_workspace_pending",
+    "plan_solve": "plan_mode_sandbox_workspace_pending",
+    "rewoo": "plan_mode_sandbox_workspace_pending",
+    "waypoint": "plan_mode_sandbox_workspace_pending"
+  },
+  "init_state": {
+    "fixture_id": "ws_logs",
+    "snapshot_sha256": "1119b549a61ec58815914ef4394a2b5a537ae03634cf7aa608f8fbc1e6139f79"
+  },
+  "max_steps": 4,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "run_python"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "sandbox",
+      "evidence": {
+        "/files/out/errors.json": "out/errors.json maps db.txt, queue.txt, web.txt to their ERROR counts 1, 3, 2",
+        "/out_exact": "out/ holds only errors.json"
+      },
+      "gold": {
+        "files": {
+          "out/errors.json": "{\"db.txt\": 1, \"queue.txt\": 3, \"web.txt\": 2}\n"
+        },
+        "out_exact": true
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "f13d62d400f30b121e80d36991bda4c402a712abacbb3aa20038a41426b47e2c"
+  },
+  "seed": 4018,
+  "shape": "fan_out_fan_in",
+  "source": {
+    "sha256": "7767ac35cdcdd63450ff5ac0317732a30350bcb08ab5dd1b0ea6e300f27f2c9b",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_fan_sandbox_errors_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "sandbox",
+    "join"
+  ],
+  "task_id": "wp_fan_sandbox_errors_01",
+  "tools": [
+    "run_python"
+  ]
+}

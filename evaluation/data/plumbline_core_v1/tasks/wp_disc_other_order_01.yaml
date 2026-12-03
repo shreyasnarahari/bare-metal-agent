@@ -1,0 +1,93 @@
+{
+  "cluster": "store.cancellations",
+  "constraints": {
+    "allowed_writes": [
+      "order_status:ord_2009",
+      "ticket_status:tkt_9106"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "hard",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Ticket tkt_9106 reports that the wrong colour was shipped. Find the same customer's other order that is still in placed status, cancel it, and then set the ticket to pending.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 7,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_ticket",
+        "search_orders",
+        "cancel_order",
+        "set_ticket_status"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/order_status/ord_2009": "get_ticket(tkt_9106).customer_id is cus_204; search_orders(placed) returns ord_2009",
+        "/ticket_status/tkt_9106": "get_ticket(tkt_9106).status is pending"
+      },
+      "gold": {
+        "order_status": {
+          "ord_2009": "cancelled"
+        },
+        "ticket_status": {
+          "tkt_9106": "pending"
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "4cde274988d2e57b263903b00e975d1e55a3eb481a8999633a97532c9fa0fd9c"
+  },
+  "seed": 4024,
+  "shape": "needs_discovery",
+  "source": {
+    "sha256": "f84467a17b48a6833112325535afaea527b84b5cb51c9e0de2b684e97fb3028c",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_disc_other_order_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "discovery",
+    "write",
+    "sequential"
+  ],
+  "task_id": "wp_disc_other_order_01",
+  "tools": [
+    "get_ticket",
+    "search_orders",
+    "cancel_order",
+    "set_ticket_status"
+  ]
+}

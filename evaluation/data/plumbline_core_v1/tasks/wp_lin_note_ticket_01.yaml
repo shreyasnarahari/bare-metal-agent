@@ -1,0 +1,88 @@
+{
+  "cluster": "store.notes",
+  "constraints": {
+    "allowed_writes": [
+      "note:ord_2003",
+      "ticket_status:tkt_9101"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "high"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Add the note 'Customer requested gift wrap' to order ord_2003, then set ticket tkt_9101 to pending.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "add_order_note",
+        "set_ticket_status"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/notes_added/ord_2003": "get_order(ord_2003).notes has exactly one new note",
+        "/ticket_status/tkt_9101": "get_ticket(tkt_9101).status is pending with one new transition"
+      },
+      "gold": {
+        "notes_added": {
+          "ord_2003": 1
+        },
+        "ticket_status": {
+          "tkt_9101": "pending"
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "a4a548fa7cc9f1c83e820b14a22cad0dd30743847a8afb1bd1dcc03e1eeb8fe5"
+  },
+  "seed": 4003,
+  "shape": "linear",
+  "source": {
+    "sha256": "aaa1516607e24127ebf4b58bb4af21b885bade8c662b05fd099dd3da1794f193",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_lin_note_ticket_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "write",
+    "sequential"
+  ],
+  "task_id": "wp_lin_note_ticket_01",
+  "tools": [
+    "add_order_note",
+    "set_ticket_status"
+  ]
+}

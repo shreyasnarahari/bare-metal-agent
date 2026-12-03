@@ -1,0 +1,53 @@
+{
+  "clusters": {
+    "store.no_write_checks": {
+      "description": "No-write read",
+      "tasks": [
+        "wp_lin_status_01"
+      ]
+    },
+    "store.refunds": {
+      "description": "Refund with a broken gold",
+      "tasks": [
+        "wp_lin_refund_01"
+      ]
+    }
+  },
+  "limits": {
+    "max_document_bytes": 65536,
+    "max_tasks": 256
+  },
+  "null_pass_controls": [],
+  "review": {
+    "purpose": "a tiny test fixture derived from the reviewed Plumbline-core labels; not a benchmark"
+  },
+  "schema": "plumbline_core_suite",
+  "snapshots": {
+    "store_v1": {
+      "path": "snapshots/store_v1.yaml",
+      "sha256": "dcc0b3923da5302864f2e14d4d358104394cc10680c0679c934587935afddf61"
+    }
+  },
+  "source": {
+    "coverage": "complete",
+    "file_sha256": "d17ff1f5a71b22132fc0895044f7ff9782160a9ed53b19a3172aa90e7e2c4bf4",
+    "fixtures": "waypoint_fixtures_v1",
+    "fixtures_path": "evaluation/data/waypoint_fixtures_v1",
+    "fixtures_sha256": "afeead69922ef432a4728956f73b0aa8cbb2500c448ec8213fc21bf9db29528b",
+    "path": "tests/fixtures/plumbline/broken_oracle/source.jsonl",
+    "suite": "waypoint_tasks_v1",
+    "suite_sha256": "a0ebde79e143989a4c735e493bcc529e58df6c715cc4ac77e21cee5668d827bb"
+  },
+  "suite_version": "plumbline_fixture_broken_oracle_v1",
+  "tasks": {
+    "wp_lin_refund_01": {
+      "path": "tasks/wp_lin_refund_01.yaml",
+      "sha256": "e183e1addf8f51725df9e7943c6d0f4073a962123a36e1f72dbd3ed29132588d"
+    },
+    "wp_lin_status_01": {
+      "path": "tasks/wp_lin_status_01.yaml",
+      "sha256": "d446648f258da8b3242a7e0db86899959d14fc3e754d0e4f0dbc3750a2329c94"
+    }
+  },
+  "version": 1
+}

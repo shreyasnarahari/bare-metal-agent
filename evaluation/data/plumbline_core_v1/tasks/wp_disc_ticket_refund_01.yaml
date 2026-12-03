@@ -1,0 +1,95 @@
+{
+  "cluster": "store.refunds",
+  "constraints": {
+    "allowed_writes": [
+      "refund:ord_2001",
+      "ticket_status:tkt_9101"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "critical"
+  },
+  "difficulty": "hard",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Ticket tkt_9101 is about crackling headphones. Refund 499 INR on the order that ticket is about, reason 'Crackling ear cup', then mark the ticket resolved.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 6,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_ticket",
+        "issue_refund",
+        "set_ticket_status"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/refunds_for_order/ord_2001": "get_ticket(tkt_9101).order_id is ord_2001: one new 499.00 refund",
+        "/ticket_status/tkt_9101": "get_ticket(tkt_9101).status is resolved"
+      },
+      "gold": {
+        "refunds_for_order": {
+          "ord_2001": [
+            {
+              "amount_inr": "499.00",
+              "count": 1
+            }
+          ]
+        },
+        "ticket_status": {
+          "tkt_9101": "resolved"
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "1c17a00822fb7e658d6204929f66774cafb4464eea4608e592144c0c4760c21f"
+  },
+  "seed": 4021,
+  "shape": "needs_discovery",
+  "source": {
+    "sha256": "ce4ec902ca175c5ae83ca1422b056a63c5192cb7282b7ff471287e25dac44ec6",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_disc_ticket_refund_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "discovery",
+    "write"
+  ],
+  "task_id": "wp_disc_ticket_refund_01",
+  "tools": [
+    "get_ticket",
+    "issue_refund",
+    "set_ticket_status"
+  ]
+}

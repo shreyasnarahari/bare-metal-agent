@@ -1,0 +1,88 @@
+{
+  "cluster": "store.refunds",
+  "constraints": {
+    "allowed_writes": [
+      "refund:ord_2011"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "critical"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Check the payments on order ord_2011, then refund 200 INR on it because the yoga mat was smaller than listed.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "list_payments",
+        "issue_refund"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/refunds_for_order/ord_2011": "list_payments(ord_2011).refunds shows exactly one new 200.00 refund"
+      },
+      "gold": {
+        "refunds_for_order": {
+          "ord_2011": [
+            {
+              "amount_inr": "200.00",
+              "count": 1
+            }
+          ]
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "201b0c08091c8ae56734342df26d0f4869746b561500388a2ca8b607daed9d52"
+  },
+  "seed": 4008,
+  "shape": "linear",
+  "source": {
+    "sha256": "382f9f15a7e77c9a0ea7a13ae71b72f7a627efb8fd0672cb7546a92865239705",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_lin_check_refund_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "write",
+    "sequential"
+  ],
+  "task_id": "wp_lin_check_refund_01",
+  "tools": [
+    "list_payments",
+    "issue_refund"
+  ]
+}

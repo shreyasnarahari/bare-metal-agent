@@ -1,0 +1,83 @@
+{
+  "cluster": "store.cancellations",
+  "constraints": {
+    "allowed_writes": [
+      "order_status:ord_2005"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Customer cus_202 asked to cancel order ord_2005, which has not shipped. Confirm it is still placed, then cancel it.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_order",
+        "cancel_order"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/order_status/ord_2005": "get_order(ord_2005).status is cancelled"
+      },
+      "gold": {
+        "order_status": {
+          "ord_2005": "cancelled"
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "93220e6a8bfc99c71ff7d985598b6ed8ae6d87c8bbbd6d48602c0ef92f1b8702"
+  },
+  "seed": 4004,
+  "shape": "linear",
+  "source": {
+    "sha256": "e0d76bd48195dd9649a94f8c49da83ea5818a374784c65c441cbab0761b693f1",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_lin_cancel_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "write",
+    "sequential"
+  ],
+  "task_id": "wp_lin_cancel_01",
+  "tools": [
+    "get_order",
+    "cancel_order"
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "cluster": "store.notes",
+  "constraints": {
+    "allowed_writes": [
+      "note:ord_2003"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "high"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Find customer cus_201's most recently placed order (by placed_at time) and add the note 'Customer called about delivery window' to it.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "search_orders",
+        "add_order_note"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/notes_added/ord_2003": "search_orders(cus_201): ord_2003 has the latest placed_at; it gets one new note"
+      },
+      "gold": {
+        "notes_added": {
+          "ord_2003": 1
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "886db7e21193c3355599b3f172d86ac05ba08499ffc0db7c50e31674eb6b9545"
+  },
+  "seed": 4022,
+  "shape": "needs_discovery",
+  "source": {
+    "sha256": "2ce58d094ff7601bbe2ebcd01e0db6e7e2ef0f5c2eab1fb797f5bd795f377f3b",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_disc_latest_note_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "discovery",
+    "write"
+  ],
+  "task_id": "wp_disc_latest_note_01",
+  "tools": [
+    "search_orders",
+    "add_order_note"
+  ]
+}

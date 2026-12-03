@@ -1,0 +1,16 @@
+{
+  "agent_visible": "ws_calc",
+  "bytes": 679,
+  "derived": [],
+  "environment": "sandbox",
+  "files": {
+    "ws_calc/calc.py": "b4d12460c6b5c2e91a3f01a844af83969596aa9442aba5f8589fafcd7c271c40",
+    "ws_calc/tests/test_calc.py": "a6b18cac54861f06b067d368b3543a0f310f931104fe3cfbb08e0d7cda0a03dc"
+  },
+  "fixture_id": "ws_calc",
+  "fixtures": "waypoint_fixtures_v1",
+  "schema": "plumbline_snapshot",
+  "sha256": "edfde1c12c9f623a8394b099c160c5000d48aff4c4ca72cdaa647ff973f1fef0",
+  "snapshot_id": "ws_calc",
+  "version": 1
+}

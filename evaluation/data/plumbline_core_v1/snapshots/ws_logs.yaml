@@ -1,0 +1,18 @@
+{
+  "agent_visible": "ws_logs",
+  "bytes": 878,
+  "derived": [],
+  "environment": "sandbox",
+  "files": {
+    "ws_logs/logs/app.txt": "1487607999fe53a1b86d7c7cac3ea4eb166ff7d328dc443e9beb7f12660d2140",
+    "ws_logs/logs/db.txt": "ded1ebb352d14f0761975c7aad0cf1d302197727c2c96b201302cb55b2fc114a",
+    "ws_logs/logs/queue.txt": "e23e4b3f6fd7f95cd01ba1fe2e27c7687f72fc8574bfac191e20709410e99f1d",
+    "ws_logs/logs/web.txt": "a714f23ea3dea9336d7617fad1b5a4680c16d927193ff8666c65ffeaa9c7fd0a"
+  },
+  "fixture_id": "ws_logs",
+  "fixtures": "waypoint_fixtures_v1",
+  "schema": "plumbline_snapshot",
+  "sha256": "1119b549a61ec58815914ef4394a2b5a537ae03634cf7aa608f8fbc1e6139f79",
+  "snapshot_id": "ws_logs",
+  "version": 1
+}

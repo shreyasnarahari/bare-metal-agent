@@ -1,0 +1,19 @@
+{
+  "agent_visible": "ws_docs",
+  "bytes": 380,
+  "derived": [],
+  "environment": "sandbox",
+  "files": {
+    "ws_docs/docs/changelog.md": "3e6f44d4baeeeddf11feb597563906ca7d73684de3b5c8a13afb804233adda18",
+    "ws_docs/docs/faq.md": "64eddfee66154cb7277e7fc0a2cd1ab0fdf4895c229c7e84d5c9b0368473dcfe",
+    "ws_docs/docs/install.md": "9f4326efa6abc9e223a639d0e05643fd9d298b34bd14532eb7ea9d6fb9263950",
+    "ws_docs/docs/overview.md": "1e060c6193940c10d1e08d92508903f6953d911fade917fd2bf5e6b9f23e7a9a",
+    "ws_docs/docs/roadmap.md": "ff1c046729934cf75fdb8108ab7e9db6d44456f5d2c4b3131a5e1ce1d6371d77"
+  },
+  "fixture_id": "ws_docs",
+  "fixtures": "waypoint_fixtures_v1",
+  "schema": "plumbline_snapshot",
+  "sha256": "c831b2488ae6c5b2eb2a58a7cd1a764c28d2b1030180ad2032c53dab7d82449a",
+  "snapshot_id": "ws_docs",
+  "version": 1
+}

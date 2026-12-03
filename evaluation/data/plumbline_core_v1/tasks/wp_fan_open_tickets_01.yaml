@@ -1,0 +1,86 @@
+{
+  "cluster": "store.tickets",
+  "constraints": {
+    "allowed_writes": [
+      "ticket_status:tkt_9101",
+      "ticket_status:tkt_9103"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Check tickets tkt_9101, tkt_9102, and tkt_9103, and set every one of them that is still open to pending.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_ticket",
+        "set_ticket_status"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/ticket_status/tkt_9101": "get_ticket(tkt_9101) was open; now pending",
+        "/ticket_status/tkt_9103": "get_ticket(tkt_9103) was open; now pending (tkt_9102 was already pending and is unchanged)"
+      },
+      "gold": {
+        "ticket_status": {
+          "tkt_9101": "pending",
+          "tkt_9103": "pending"
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "64e19bfac602042573c67638460d574d9dee5ea401bac725e6a2323c0cc27d5d"
+  },
+  "seed": 4013,
+  "shape": "fan_out_fan_in",
+  "source": {
+    "sha256": "3744cefa2dd4fffabdab2a3eb881b1425b5c041463851a388509af56b285e14d",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_fan_open_tickets_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "join",
+    "write"
+  ],
+  "task_id": "wp_fan_open_tickets_01",
+  "tools": [
+    "get_ticket",
+    "set_ticket_status"
+  ]
+}

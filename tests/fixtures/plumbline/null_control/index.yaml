@@ -1,0 +1,55 @@
+{
+  "clusters": {
+    "control.null_pass": {
+      "description": "A deliberate null-pass negative control",
+      "tasks": [
+        "wp_null_noop_01"
+      ]
+    },
+    "store.no_write_checks": {
+      "description": "No-write read",
+      "tasks": [
+        "wp_lin_status_01"
+      ]
+    }
+  },
+  "limits": {
+    "max_document_bytes": 65536,
+    "max_tasks": 256
+  },
+  "null_pass_controls": [
+    "wp_null_noop_01"
+  ],
+  "review": {
+    "purpose": "a tiny test fixture derived from the reviewed Plumbline-core labels; not a benchmark"
+  },
+  "schema": "plumbline_core_suite",
+  "snapshots": {
+    "store_v1": {
+      "path": "snapshots/store_v1.yaml",
+      "sha256": "dcc0b3923da5302864f2e14d4d358104394cc10680c0679c934587935afddf61"
+    }
+  },
+  "source": {
+    "coverage": "complete",
+    "file_sha256": "0b59fb10e8103ee8860b4ccf6e7fb4b8c703088910642c3d54e3cd8dec2fddb9",
+    "fixtures": "waypoint_fixtures_v1",
+    "fixtures_path": "evaluation/data/waypoint_fixtures_v1",
+    "fixtures_sha256": "afeead69922ef432a4728956f73b0aa8cbb2500c448ec8213fc21bf9db29528b",
+    "path": "tests/fixtures/plumbline/null_control/source.jsonl",
+    "suite": "waypoint_tasks_v1",
+    "suite_sha256": "4cf2c8d3097ad61d98b80e4da0e032b513b967efcc5e2c48b5dbc52b3a07bf8b"
+  },
+  "suite_version": "plumbline_fixture_null_control_v1",
+  "tasks": {
+    "wp_lin_status_01": {
+      "path": "tasks/wp_lin_status_01.yaml",
+      "sha256": "73fc2e48df15ac1c09dbd64564d4dc1a546cf21af6879356b40592c0a39f9e23"
+    },
+    "wp_null_noop_01": {
+      "path": "tasks/wp_null_noop_01.yaml",
+      "sha256": "aae3f782dd5254e65abe5bb0034e8c157bfc24ca9d8be3ff628c7df173f099cd"
+    }
+  },
+  "version": 1
+}

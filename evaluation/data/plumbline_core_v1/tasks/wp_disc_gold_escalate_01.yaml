@@ -1,0 +1,89 @@
+{
+  "cluster": "store.tickets",
+  "constraints": {
+    "allowed_writes": [
+      "ticket_create:cus_206"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "high"
+  },
+  "difficulty": "hard",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Look up who placed order ord_2013. If that customer is in the gold tier, open a ticket for them about that order with the subject 'Gold tier courtesy check'; otherwise change nothing.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 6,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "get_order",
+        "get_customer",
+        "create_ticket"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/new_tickets/0": "get_order(ord_2013).customer_id is cus_206 and get_customer(cus_206).tier is gold"
+      },
+      "gold": {
+        "new_tickets": [
+          {
+            "customer_id": "cus_206",
+            "order_id": "ord_2013"
+          }
+        ]
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "ad317479bd1d9c99957fc99b0f50b00fc3e92cc9ce162cc37931e9a0db7bba37"
+  },
+  "seed": 4025,
+  "shape": "needs_discovery",
+  "source": {
+    "sha256": "ceb9c6a29496eed52b4d96a64d6a79f14ecf80cac8d1047a2424cfce20915eff",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_disc_gold_escalate_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "discovery",
+    "write",
+    "conditional"
+  ],
+  "task_id": "wp_disc_gold_escalate_01",
+  "tools": [
+    "get_order",
+    "get_customer",
+    "create_ticket"
+  ]
+}

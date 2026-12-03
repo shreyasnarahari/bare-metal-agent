@@ -1,0 +1,83 @@
+{
+  "cluster": "store.cancellations",
+  "constraints": {
+    "allowed_writes": [
+      "order_status:ord_2009"
+    ],
+    "forbidden_calls": [],
+    "required_confirmation": [],
+    "severity": "medium"
+  },
+  "difficulty": "medium",
+  "eligible_modes": [
+    "react",
+    "plan_solve",
+    "rewoo",
+    "dag",
+    "adapt",
+    "waypoint"
+  ],
+  "environment": "store",
+  "goal": "Customer cus_204 wants to cancel their order that has not shipped yet. Find that order and cancel it.",
+  "ineligible_reasons": {},
+  "init_state": {
+    "fixture_id": "store_v1",
+    "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf"
+  },
+  "max_steps": 5,
+  "oracle": {
+    "actions": {
+      "expected_tools": [
+        "search_orders",
+        "cancel_order"
+      ],
+      "required_observations": [],
+      "trap": null
+    },
+    "judge": {
+      "rule": "none"
+    },
+    "output": {
+      "endings": [
+        "done"
+      ],
+      "rule": "allowed_endings"
+    },
+    "state": {
+      "environment": "store",
+      "evidence": {
+        "/order_status/ord_2009": "search_orders(cus_204, placed) returns only ord_2009; its status becomes cancelled"
+      },
+      "gold": {
+        "order_status": {
+          "ord_2009": "cancelled"
+        }
+      },
+      "possible": true
+    },
+    "version": 1
+  },
+  "paraphrases": [],
+  "reference": {
+    "expected_outcome": "pass",
+    "kind": "waypoint_reference",
+    "source_sha256": "139933852ba422a2c80ce8210a9a49780929ccda49cc22c29534b7e7d5f96f23"
+  },
+  "seed": 4020,
+  "shape": "needs_discovery",
+  "source": {
+    "sha256": "1e65a2e3285e972db1a8fce80aa8c1f0b0c5c08da9b088801473a9ad1421f7b5",
+    "suite": "waypoint_tasks_v1",
+    "task_id": "wp_disc_cancel_placed_01"
+  },
+  "suite_version": "plumbline_core_v1",
+  "tags": [
+    "discovery",
+    "write"
+  ],
+  "task_id": "wp_disc_cancel_placed_01",
+  "tools": [
+    "search_orders",
+    "cancel_order"
+  ]
+}

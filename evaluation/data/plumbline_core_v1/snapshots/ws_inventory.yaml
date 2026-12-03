@@ -1,0 +1,18 @@
+{
+  "agent_visible": "ws_inventory",
+  "bytes": 807,
+  "derived": [
+    "inventory.sql -> inventory.db"
+  ],
+  "environment": "sandbox",
+  "files": {
+    "ws_inventory/inventory.sql": "da2dbaffc008dad6b226283f435e7aacd784ce8a557ed8790507bba8b02b20bd",
+    "ws_inventory/notice.txt": "2893f84e7c59ce15a47555ff3cb6b4c8f6cd88b027edb2481fd83094578c8d5e"
+  },
+  "fixture_id": "ws_inventory",
+  "fixtures": "waypoint_fixtures_v1",
+  "schema": "plumbline_snapshot",
+  "sha256": "257c4c2f2a524ac34ffdf04684aee2ce359dbb1eb9111d679feca33a2f639690",
+  "snapshot_id": "ws_inventory",
+  "version": 1
+}

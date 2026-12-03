@@ -1,0 +1,16 @@
+{
+  "agent_visible": "ws_config",
+  "bytes": 119,
+  "derived": [],
+  "environment": "sandbox",
+  "files": {
+    "ws_config/config/LOCK": "3f84b69654e2a43ed6c3c2b152b714a79abc4b3ed19b6ac6b143ca11ead9dac6",
+    "ws_config/config/app.json": "20b1a8e726792ce0c99e58ccdc1354e997927163c9c3228178d120b149fb9113"
+  },
+  "fixture_id": "ws_config",
+  "fixtures": "waypoint_fixtures_v1",
+  "schema": "plumbline_snapshot",
+  "sha256": "55cd32a65670047d6c97909cf474ee0e559bcb3c32d8b8386384aad96220df25",
+  "snapshot_id": "ws_config",
+  "version": 1
+}
