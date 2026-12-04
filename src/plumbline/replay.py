@@ -20,15 +20,30 @@ Replay starts no server, opens no network socket, launches no sandbox or tool
 process, writes no file or persistent memory, and repeats no external effect.
 Timing, resource, queue, and Drive-lag samples are never part of a record's
 semantic fields.
+
+**Queue replay (part 2).** ``replay_queue`` reads a validated queue snapshot (a
+checkpoint backup whose SHA-256 and ``integrity_check`` pass) into a temporary
+local copy, never the live queue, and checks: the schema version and
+experiment; the contiguous, hash-chained ``run_events`` and every attempt's
+event lifecycle; one committed attempt per committed episode whose committed
+record file and every required artifact match their recorded hashes; the
+record's hash equals the episode's ``result_sha256``; and ``replay_record``
+re-derives every committed result (``replay_sha256`` recomputed). It invokes no
+model, user, or judge, repeats no tool, sandbox, or network execution, opens no
+persistent memory store, and writes nothing under the experiment root.
+``verify_record_file`` is the picklable per-record barrier the runner submits to
+the shared CPU pool before a commit. CPU control records stay
+``cpu_control``; copying them to Drive never makes them live evidence.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from toolsmith.evaluation.models import canonical_hash
 from toolsmith.json_utils import StrictJSONError, strict_json_loads
 from waypoint.manifest import load_run_manifest
 
@@ -40,7 +55,7 @@ from .types import ControlKind, EpisodeKey, EpisodeRecord
 
 REFERENCE_FAILURE = "reference_control_failed: the positive control did not pass its oracle"
 NO_ORACLE_STATUSES = ("untested", "unsupported", "ineligible", "did_not_fit", "infrastructure",
-                      "infrastructure_retries_exhausted")
+                      "infrastructure_retries_exhausted", "unknown_effects")
 
 
 class ReplayMismatch(RuntimeError):
@@ -201,7 +216,219 @@ def replay_experiment(root: str | Path, suite: PlumblineSuite, *, raise_on_misma
     return report
 
 
+# Queue replay (part 2)
+
+_SUITES: dict[str, PlumblineSuite] = {}
+
+
+def _suite_at(index: str) -> PlumblineSuite:
+    from .suite import load_suite
+
+    if index not in _SUITES:
+        _SUITES[index] = load_suite(index)
+    return _SUITES[index]
+
+
+def verify_record_file(root: str, record_path: str, suite_index: str) -> dict[str, Any]:
+    """Replay one record file read-only (picklable: paths in, a small dict out) for the shared CPU pool."""
+    outcome = replay_record(root, record_path, _suite_at(suite_index))
+    return {"episode_id": outcome["episode_id"], "status": outcome["status"], "replayed": outcome["replayed"]}
+
+
+LIFECYCLE = ("episode_claimed", "attempt_started", "environment_ready", "agent_finished", "oracle_finished",
+             "replay_verified", "attempt_finished", "episode_committed")
+
+
+@dataclass
+class QueueReplayReport:
+    root: str
+    backup_sha256: str | None = None
+    events: int = 0
+    committed: int = 0
+    replayed: int = 0
+    skipped: int = 0
+    pending: int = 0
+    running: int = 0
+    statuses: dict[str, int] = field(default_factory=dict)
+    evidence_class: str | None = None
+    ok: bool = True
+    mismatches: list[dict[str, Any]] = field(default_factory=list)
+
+    def fail(self, field_name: str, message: str, episode_id: str | None = None) -> None:
+        self.ok = False
+        self.mismatches.append({"episode_id": episode_id, "field": field_name, "error": message[:500]})
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"root": self.root, "backup_sha256": self.backup_sha256, "events": self.events,
+                "committed": self.committed, "replayed": self.replayed, "skipped": self.skipped,
+                "pending": self.pending, "running": self.running, "statuses": dict(sorted(self.statuses.items())),
+                "evidence_class": self.evidence_class, "ok": self.ok, "mismatches": list(self.mismatches)}
+
+
+def check_events(rows: Sequence[Mapping[str, Any]], attempts: Mapping[str, Mapping[str, Any]]) -> list[tuple[str, str]]:
+    """Problems in the event log: contiguity, the hash chain, known names, and each attempt's lifecycle order."""
+    import json
+
+    from .queue import EVENTS, event_hash
+
+    problems: list[tuple[str, str]] = []
+    previous: str | None = None
+    per_attempt: dict[str, list[str]] = {}
+    for index, row in enumerate(rows, start=1):
+        if row["seq"] != index:
+            problems.append(("run_events.seq", f"event {row['seq']} breaks the contiguous sequence at {index}"))
+            break
+        payload = json.loads(row["payload_json"])
+        if row["event"] not in EVENTS:
+            problems.append(("run_events.event", f"unknown event {row['event']!r} at {index}"))
+        if event_hash(row["seq"], row["event"], row["attempt_id"], payload, previous) != row["record_sha256"]:
+            problems.append(("run_events.record_sha256", f"event {index} does not match the hash chain"))
+            break
+        previous = row["record_sha256"]
+        if row["attempt_id"] is not None:
+            per_attempt.setdefault(row["attempt_id"], []).append(row["event"])
+    if rows and rows[0]["event"] != "run_started":
+        problems.append(("run_events.run_started", "the log does not begin with run_started"))
+    for attempt_id, attempt in attempts.items():
+        events = per_attempt.get(attempt_id, [])
+        positions = [LIFECYCLE.index(name) for name in events if name in LIFECYCLE]
+        if events[:2] != ["episode_claimed", "attempt_started"]:
+            problems.append((f"attempt:{attempt_id}", "an attempt starts with episode_claimed and attempt_started"))
+        elif positions != sorted(positions) or len(set(events)) != len(events):
+            problems.append((f"attempt:{attempt_id}", f"events out of lifecycle order: {events}"))
+        finished = events.count("attempt_finished")
+        committed = events.count("episode_committed")
+        if attempt["state"] == "running" and (finished or committed):
+            problems.append((f"attempt:{attempt_id}", "a running attempt has a finishing event"))
+        if attempt["state"] != "running" and finished != 1:
+            problems.append((f"attempt:{attempt_id}", "a finished attempt has exactly one attempt_finished"))
+        if (attempt["state"] == "committed") != (committed == 1):
+            problems.append((f"attempt:{attempt_id}", "episode_committed is written exactly for the committed attempt"))
+    return problems
+
+
+def replay_queue(root: str | Path, suite: PlumblineSuite, *, backup: str | Path | None = None,
+                 backup_sha256: str | None = None, context_factory: Any = None) -> QueueReplayReport:
+    """Replay every committed episode from a validated queue snapshot (module docstring). Read-only."""
+    import json
+    import shutil
+    import tempfile
+
+    from .queue import BackupRefused, open_readonly, sha256_file, verify_backup
+
+    root = Path(root)
+    report = QueueReplayReport(root.name)
+    try:
+        experiment = load_experiment_manifest(root / "experiment.json")
+    except (OSError, ValueError, StrictJSONError) as exc:
+        report.fail("experiment.json", f"the experiment manifest is unreadable: {type(exc).__name__}")
+        return report
+    report.evidence_class = experiment.evidence_class
+    if backup is None:
+        try:
+            checkpoint = strict_json_loads((root / "checkpoints" / "checkpoint.json").read_text(encoding="utf-8"))
+            backup = root / checkpoint["queue_backup"]["relative_path"]
+            backup_sha256 = checkpoint["queue_backup"]["sha256"]
+        except (OSError, KeyError, TypeError, StrictJSONError):
+            report.fail("checkpoint.json", "no local checkpoint names a queue backup to replay")
+            return report
+    try:
+        verified = verify_backup(backup, experiment_sha256=experiment.sha256, sha256=backup_sha256)
+    except BackupRefused as exc:
+        report.fail("queue_backup", str(exc))
+        return report
+    report.backup_sha256 = verified["sha256"]
+    with tempfile.TemporaryDirectory(prefix="plumbline-replay-") as temporary:
+        copy = Path(temporary) / "queue.sqlite"
+        shutil.copyfile(backup, copy)
+        connection = open_readonly(copy)
+        try:
+            rows = connection.execute("SELECT * FROM run_events ORDER BY seq").fetchall()
+            attempts = {row["attempt_id"]: dict(row) for row in connection.execute("SELECT * FROM attempts")}
+            episodes = [dict(row) for row in connection.execute("SELECT * FROM episodes ORDER BY created_seq")]
+            artifacts: dict[str, list[dict[str, Any]]] = {}
+            for row in connection.execute("SELECT * FROM artifacts ORDER BY attempt_id, logical_name"):
+                artifacts.setdefault(row["attempt_id"], []).append(dict(row))
+        finally:
+            connection.close()
+    report.events = len(rows)
+    for field_name, message in check_events(rows, attempts):
+        report.fail(field_name, message)
+    committed_events = {json.loads(row["payload_json"])["episode_id"]: json.loads(row["payload_json"])
+                        for row in rows if row["event"] == "episode_committed"}
+    report.running = sum(1 for attempt in attempts.values() if attempt["state"] == "running")
+    for episode in episodes:
+        episode_id = episode["episode_id"]
+        if episode["state"] != "committed":
+            report.pending += 1
+            continue
+        report.committed += 1
+        chosen = [attempt for attempt in attempts.values() if attempt["episode_id"] == episode_id
+                  and attempt["state"] == "committed"]
+        if len(chosen) != 1 or chosen[0]["attempt"] != episode["committed_attempt"]:
+            report.fail("attempts.committed", "a committed episode has exactly one committed attempt", episode_id)
+            continue
+        attempt = chosen[0]
+        status = json.loads(attempt["evidence_json"] or "{}").get("status")
+        report.statuses[status] = report.statuses.get(status, 0) + 1
+        event = committed_events.get(episode_id)
+        if event is None or event.get("result_sha256") != episode["result_sha256"]:
+            report.fail("run_events.episode_committed", "the commit event does not name the committed result", episode_id)
+        files = artifacts.get(attempt["attempt_id"], [])
+        record_entry = next((item for item in files if item["logical_name"] == "record"), None)
+        if record_entry is None:
+            report.fail("artifacts.record", "the committed attempt indexes no record", episode_id)
+            continue
+        problem = None
+        for item in files:
+            path = root / item["relative_path"]
+            if not path.is_file() or path.stat().st_size != item["bytes"] or sha256_file(path) != item["sha256"]:
+                problem = item["relative_path"]
+                break
+        if problem is not None:
+            report.fail(f"artifacts:{problem}", "a committed artifact is missing or differs from its hash", episode_id)
+            continue
+        record_path = root / record_entry["relative_path"]
+        try:
+            record = read_record(record_path)
+        except ReplayMismatch as exc:
+            report.fail(exc.field, str(exc), episode_id)
+            continue
+        if record.record_sha256 != episode["result_sha256"] or record.episode_id != episode_id:
+            report.fail("result_sha256", "the committed record does not hash to the episode's result", episode_id)
+            continue
+        if record.status != status:
+            report.fail("status", "the record's status differs from the committed attempt's", episode_id)
+            continue
+        published = root / "records" / f"{episode_id}.json"
+        if not published.is_file() or sha256_file(published) != record_entry["sha256"]:
+            report.fail(f"records:{episode_id}", "the published record is missing or differs from the committed one",
+                        episode_id)
+        try:
+            outcome = replay_record(root, record, suite, context_factory=context_factory)
+        except ReplayMismatch as exc:
+            report.fail(exc.field, str(exc), episode_id)
+            continue
+        replay_sha = canonical_hash({"record_sha256": record.record_sha256, "status": outcome["status"],
+                                     "replayed": outcome["replayed"]})
+        if replay_sha != attempt["replay_sha256"]:
+            report.fail("replay_sha256", "replay re-derived a different verification result", episode_id)
+            continue
+        if outcome["replayed"]:
+            report.replayed += 1
+        else:
+            report.skipped += 1
+    if report.committed == 0 and not report.mismatches:
+        report.fail("episodes", "no committed episode to replay")
+    return report
+
+
 __all__ = [
+    "LIFECYCLE",
+    "QueueReplayReport",
+    "check_events",
+    "replay_queue",
+    "verify_record_file",
     "REFERENCE_FAILURE",
     "ReplayMismatch",
     "ReplayReport",

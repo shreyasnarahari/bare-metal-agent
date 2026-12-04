@@ -1,4 +1,5 @@
-"""Structure, shared cells, plan links, both real CPU gates, and fake-backed live-cell wiring of the Plumbline notebook."""
+"""Structure, shared cells, plan links, the three real CPU gates, and fake-backed live-cell wiring of the Plumbline notebook
+(including part 2's autotune, frozen clean baseline, a simulated disconnect, exact resume, and a Drive restore)."""
 
 import ast
 import hashlib
@@ -30,17 +31,24 @@ CELL_IDS = [
     "steadyhand-runtime",
     "plumbline-cpu-gate",
     "plumbline-suite-gate",
+    "plumbline-runner-gate",
     "plumbline-live-notes",
     "plumbline-capacity-probe",
     "plumbline-tokenizer-probe",
     "plumbline-agent-smoke",
+    "plumbline-autotune",
+    "plumbline-clean-baseline",
     "steadyhand-server-stop",
     "cleanup",
 ]
-LIVE_CELLS = ("plumbline-capacity-probe", "plumbline-tokenizer-probe", "plumbline-agent-smoke")
-PART1_MODULES = {"plumbline", "plumbline.types", "plumbline.suite", "plumbline.snapshots", "plumbline.oracles",
-                 "plumbline.adapters", "plumbline.manifest", "plumbline.replay", "plumbline.eval",
-                 "plumbline.eval.controls"}
+PART1_LIVE_CELLS = ("plumbline-capacity-probe", "plumbline-tokenizer-probe", "plumbline-agent-smoke")
+PART2_LIVE_CELLS = ("plumbline-autotune", "plumbline-clean-baseline")
+LIVE_CELLS = (*PART1_LIVE_CELLS, *PART2_LIVE_CELLS)
+PLUMBLINE_MODULES = {"plumbline", "plumbline.types", "plumbline.suite", "plumbline.snapshots", "plumbline.oracles",
+                     "plumbline.adapters", "plumbline.manifest", "plumbline.replay", "plumbline.eval",
+                     "plumbline.eval.controls",  # part 1
+                     "plumbline.grid", "plumbline.queue", "plumbline.runner", "plumbline.runtime", "plumbline.eval.runner",
+                     "plumbline.eval.tuning", "plumbline.eval.live"}  # part 2; no later-part module is imported
 FAKE_HF, FAKE_LOCAL = "hf-fake-token-0123456789", "local-fake-key-0123456789"
 
 
@@ -89,15 +97,16 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb", "05_waypoint.ipynb",
     ))
     assert "Plumbline/Handoff.md" in intro and "tests/test_notebook_06.py" in intro
-    assert "Part 1 is implemented on CPU" in intro and "src/plumbline/" in intro and "Parts 2–5 are pending" in intro
+    assert "Parts 1–2 are implemented on CPU" in intro and "src/plumbline/" in intro and "Parts 3–5 are pending" in intro
+    assert "SQLite episode queue" in intro and "plumbline-runner-gate" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro
     assert "byte for byte" in intro and "existing components" in intro and "never model scores" in intro
     assert all(cell_id in intro for cell_id in LIVE_CELLS)
 
     plan = notebook_source("plumbline-plan")
     assert all(f"{part}." in plan for part in range(1, 6))
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 1
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 4
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 2
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 3
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -107,7 +116,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
     assert "Unrelated dirty files" in plan
 
     notes = notebook_source("plumbline-live-notes")
-    assert "Parts 2–5 and all live benchmarks are pending" in notes and all(cell_id in notes for cell_id in LIVE_CELLS)
+    assert "Parts 3–5 and all live benchmarks are pending" in notes and all(cell_id in notes for cell_id in LIVE_CELLS)
+    assert "unscored" in notes and "scored" in notes and "never called the full matrix" in notes
     assert "fresh T4 and L4" in notes and "did_not_fit" in notes and "unsupported" in notes
     assert "No live GPU run" in notes and "no result is inferred" in notes and "unranked live plumbing evidence" in notes
     assert "plan_capacity" in notes and "fit_capacity" in notes and "total_context = per_slot_context * total_slots" in notes
@@ -141,7 +151,7 @@ def test_no_secret_values_later_part_imports_or_destructive_commands_in_the_sour
         modules = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
         modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
         plumbline = {module for module in modules if module == "plumbline" or module.startswith("plumbline.")}
-        assert plumbline <= PART1_MODULES, (item["id"], plumbline - PART1_MODULES)
+        assert plumbline <= PLUMBLINE_MODULES, (item["id"], plumbline - PLUMBLINE_MODULES)
         if item["id"] == "plumbline-cpu-gate":
             assert not plumbline  # the starting gate executes existing components only
         if item["id"] in (*SHARED_SETUP_CELLS, *SHARED_RUNTIME_CELLS):
@@ -215,7 +225,7 @@ def gated(tmp_path_factory):
         "shutil": shutil,
     }
     try:
-        for cell_id in ("plumbline-settings", "plumbline-cpu-gate", "plumbline-suite-gate"):
+        for cell_id in ("plumbline-settings", "plumbline-cpu-gate", "plumbline-suite-gate", "plumbline-runner-gate"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -231,7 +241,7 @@ def test_the_real_cpu_gate_executes_only_existing_components(gated):
     status = gated["PLUMBLINE_STATUS"]
     assert status["passed"] is True
     assert status["implementation_present"] is True
-    assert status["implementation_status"] == "part_1_suite_oracles_and_run_contract"
+    assert status["implementation_status"] == "part_2_durable_runner_and_runtime"
     assert status["existing_suite"]["tasks"] == 60
     assert status["golden_replays"] == 3
     assert status["existing_scripted_baseline"] == {
@@ -272,6 +282,20 @@ def test_the_suite_gate_checks_references_nulls_and_replay_without_a_model(gated
     assert (records / gate["records"] / "reference" / "experiment.json").is_file()
 
 
+def test_the_runner_gate_executes_the_queue_runner_crash_replay_and_restore_checks(gated):
+    gate = gated["PLUMBLINE_RUNNER_GATE"]
+    assert gate["passed"] is True and gate["evidence"] == "cpu_scripted_control_plane_not_a_model_result"
+    assert len(gate["checks"]) == 17 and all(gate["checks"].values())
+    assert gate["details"]["six_mode_statuses"] == {"passed": 12, "unsupported": 12}
+    assert set(gate["details"]["crash_boundaries"]) == {"after_claim", "after_environment", "after_agent", "after_oracle",
+                                                        "after_record", "after_replay", "after_commit", "after_publish"}
+    assert gate["details"]["retries"] == {"wp_lin_status_01": "passed",
+                                          "wp_lin_refund_01": "infrastructure_retries_exhausted"}
+    assert gate["details"]["restore"]["committed"] == 24 and gate["live_results"] == "not_run"
+    saved = json.loads((gated["_tmp"] / "records" / "t4" / "plumbline" / "runner-gate.json").read_text(encoding="utf-8"))
+    assert saved == gate
+
+
 def _sandbox_reason():
     from waypoint_support import sandbox_probe
 
@@ -293,10 +317,21 @@ def test_the_suite_gate_runs_sandbox_references_behind_a_proven_backend(tmp_path
     assert gate["replay"]["reference"] == {"records": 36, "replayed": 36, "skipped": 0, "ok": True}
 
 
-def test_the_live_cells_follow_the_part_1_contract():
+def test_the_live_cells_follow_the_part_1_and_part_2_contracts():
     ids = [item["id"] for item in load()["cells"]]
-    assert ids[ids.index("plumbline-live-notes") + 1:ids.index("plumbline-live-notes") + 4] == list(LIVE_CELLS)
+    assert ids[ids.index("plumbline-live-notes") + 1:ids.index("plumbline-live-notes") + 6] == list(LIVE_CELLS)
     assert ids.index("plumbline-suite-gate") == ids.index("plumbline-cpu-gate") + 1
+    assert ids.index("plumbline-runner-gate") == ids.index("plumbline-suite-gate") + 1
+    assert ids.index("plumbline-autotune") == ids.index("plumbline-agent-smoke") + 1
+    assert ids.index("plumbline-clean-baseline") == ids.index("plumbline-autotune") + 1
+    autotune = notebook_source("plumbline-autotune")
+    assert "run_plumbline_autotune(" in autotune and "freeze_plumbline(" in autotune and "confirm_frozen(" in autotune
+    assert "reusable(" in autotune and "def plumbline_restart(plan):" in autotune and "global PLUMBLINE_ACTIVE" in autotune
+    assert "PlumblineRuntime.from_capacity(" in autotune and "Unscored" in autotune
+    baseline = notebook_source("plumbline-clean-baseline")
+    assert "PLUMBLINE_FROZEN.require(" in baseline and "run_clean_baseline(" in baseline and "restore_checkpoint(" in baseline
+    assert "scheduler=PLUMBLINE_FROZEN.scheduler_identity()" in baseline and "evidence_class='live'" in baseline
+    assert "FrozenShapeViolation" in baseline and "secrets=(HF_TOKEN, LOCAL_KEY)" in baseline
     assert ids[-2:] == ["steadyhand-server-stop", "cleanup"]
     capacity = notebook_source("plumbline-capacity-probe")
     assert "def stop_steadyhand_runtime():" in capacity and "global PLUMBLINE_ACTIVE" in capacity
@@ -446,6 +481,42 @@ def live(tmp_path, monkeypatch):
     original = WaypointRuntime.__dict__["from_capacity"].__func__
     monkeypatch.setattr(WaypointRuntime, "from_capacity", classmethod(
         lambda cls, plan, **kwargs: original(cls, plan, cpu_executor=lambda: ThreadPoolExecutor(2), **kwargs)))
+    import plumbline.eval.runner
+    from plumbline.runtime import PlumblineRuntime
+
+    plumbline_original = PlumblineRuntime.__dict__["from_capacity"].__func__
+    monkeypatch.setattr(PlumblineRuntime, "from_capacity", classmethod(
+        lambda cls, plan, **kwargs: plumbline_original(cls, plan, cpu_executor=lambda: ThreadPoolExecutor(2), **kwargs)))
+    broker_calls, crash_after = [], {"n": None}
+
+    def fake_live_brokers(llama_client, renderer, profile, *, runtime, capacity=None, secrets=(), max_tokens=512,
+                          slot_context=None, **kwargs):
+        # The real live ReAct client path (patched to the scripted client below) and scripted plan services.
+        from plumbline.eval.runner import scripted_broker_factory
+        from plumbline.runner import SimulatedCrash
+
+        base = scripted_broker_factory(ROOT, runtime=runtime, secrets=secrets)
+
+        def broker_for(spec):
+            broker = base(spec)
+            broker.capacity = capacity
+            if spec.mode == "react":
+                inner = waypoint.eval.react.live_client_factory(llama_client, renderer, profile, max_tokens=max_tokens,
+                                                                seed=spec.seed, slot_context=slot_context)
+
+                def factory(task, variant, owner):
+                    broker_calls.append(spec.episode_id)
+                    if crash_after["n"] is not None and len(broker_calls) > crash_after["n"]:
+                        raise SimulatedCrash("simulated disconnect")
+                    return inner(task, variant, owner)
+
+                factory.pass_slot = True
+                broker.react_client_factory = factory
+            return broker
+
+        return broker_for
+
+    monkeypatch.setattr(plumbline.eval.runner, "live_broker_factory", fake_live_brokers)
     clients = []
 
     def fake_live_factory(llama_client, renderer, profile, *, max_tokens, seed, slot_context, **kwargs):
@@ -469,7 +540,9 @@ def live(tmp_path, monkeypatch):
                         "PLUMBLINE_EXPECTED_GGUF_SHA256": hashlib.sha256(model.read_bytes()).hexdigest()}.items():
         monkeypatch.setenv(name, str(value))
     for name in ("PLUMBLINE_PHASE", "PLUMBLINE_RUN_ID", "PLUMBLINE_AFFINITY", "PLUMBLINE_TRIALS", "PLUMBLINE_SMOKE_TASKS",
-                 "PLUMBLINE_MAX_TOKENS"):
+                 "PLUMBLINE_MAX_TOKENS", "PLUMBLINE_AUTOTUNE_TASKS", "PLUMBLINE_AUTOTUNE_MODES", "PLUMBLINE_AUTOTUNE_PER_SHAPE",
+                 "PLUMBLINE_AUTOTUNE_CANDIDATES", "PLUMBLINE_BASELINE_TASKS", "PLUMBLINE_BASELINE_TRIALS",
+                 "PLUMBLINE_BASELINE_PER_SHAPE"):
         monkeypatch.delenv(name, raising=False)
     drive = tmp_path / "drive"
     runtime_files = {
@@ -484,6 +557,7 @@ def live(tmp_path, monkeypatch):
         "RUNTIME_STAMP": lambda: {"runtime": {"gpu": "Tesla T4"}}, "HF_TOKEN": FAKE_HF, "LOCAL_KEY": FAKE_LOCAL,
         "DRIVE_ROOT": drive, "DRIVE_RECORDS": drive / "records" / "t4", "PROJECT_DIR": ROOT,
         "STEADYHAND_PROVISIONING": {"profile_name": "qwen3"}, "STEADYHAND_RUNTIME": runtime_files, "_clients": clients,
+        "_broker_calls": broker_calls, "_crash_after": crash_after,
     }
     run_cell("plumbline-settings", namespace)
     return namespace
@@ -523,6 +597,62 @@ def test_the_live_cells_run_end_to_end_on_cpu_fakes(live):
 
     live["stop_steadyhand_runtime"]()
     assert live["PLUMBLINE_ACTIVE"] == {} and FakeServer.instances[-1].stopped
+
+
+def test_the_part_2_live_cells_autotune_freeze_and_resume_the_clean_baseline_on_cpu_fakes(live, monkeypatch):
+    from plumbline.runner import SimulatedCrash
+
+    for name, value in {"PLUMBLINE_AUTOTUNE_TASKS": "wp_lin_status_01", "PLUMBLINE_AUTOTUNE_MODES": "react,dag",
+                        "PLUMBLINE_AUTOTUNE_CANDIDATES": "2",
+                        "PLUMBLINE_BASELINE_TASKS": "wp_lin_status_01,wp_lin_sandbox_count_01",
+                        "PLUMBLINE_BASELINE_TRIALS": "2"}.items():
+        monkeypatch.setenv(name, value)
+    records = live["PLUMBLINE_RECORDS"]
+    for cell_id in ("plumbline-capacity-probe", "plumbline-tokenizer-probe", "plumbline-agent-smoke", "plumbline-autotune"):
+        run_cell(cell_id, live)
+    autotune, frozen = live["PLUMBLINE_AUTOTUNE"], live["PLUMBLINE_FROZEN"]
+    assert autotune["scored"] is False and autotune["resumed"] is False and 1 <= len(autotune["candidates"]) <= 2
+    assert autotune["candidates"][0]["eligible"] and autotune["candidates"][0]["correct"] == 2
+    assert autotune["serving"]["total_context"] == autotune["serving"]["per_slot_context"] * autotune["serving"]["total_slots"]
+    assert autotune["fixed"]["user_judge_slot_policy"]["value"].startswith("shared agent slots")
+    saved = json.loads((records / "autotune" / "wide-pinned-frozen.json").read_text())
+    assert saved["sha256"] == frozen.sha256 and live["PLUMBLINE_ACTIVE"]["plan"].sha256() == frozen.plan_sha256
+
+    # A simulated disconnect mid-baseline: committed episodes stay committed, the in-flight one is recovered.
+    live["_crash_after"]["n"] = 3
+    with pytest.raises(SimulatedCrash):
+        run_cell("plumbline-clean-baseline", live)
+    live["_crash_after"]["n"] = None
+    before = list(live["_broker_calls"])
+    run_cell("plumbline-clean-baseline", live)
+    baseline = live["PLUMBLINE_CLEAN_BASELINE"]
+    assert baseline["passed"] and baseline["status"] == "complete" and baseline["evidence_class"] == "live"
+    assert baseline["frozen_sha256"] == frozen.sha256 and baseline["throughput"]["resumed"] is True
+    assert baseline["episodes"] == {"declared": 24, "committed": 24, "pending": 0}
+    assert baseline["statuses"] == {"passed": 12, "unsupported": 12} and baseline["scope"]["full_matrix"] is False
+    assert baseline["run"]["recovered"] and all(item["resolution"] == "repeat_under_new_attempt"
+                                                for item in baseline["run"]["recovered"])
+    react_committed_before = set(before) - {item["episode_id"] for item in baseline["run"]["recovered"]}
+    assert not react_committed_before & set(live["_broker_calls"][len(before):])  # committed work never reran
+    assert baseline["replay"]["ok"] and baseline["mirror"]["durable"] and baseline["attempts"]["abandoned_after_process_loss"]
+    assert all(options.get("id_slot") is not None for client in live["_clients"] for options in client.options)
+    summary_path = records / "clean-baseline" / f"{baseline['run_id']}-summary.json"
+    assert json.loads(summary_path.read_text()) == baseline
+    for path in records.rglob("*"):
+        if path.is_file():
+            data = path.read_bytes()
+            assert FAKE_HF.encode() not in data and FAKE_LOCAL.encode() not in data, path
+
+    # A fresh runtime: the frozen record is reused only after a measured confirmation, and the baseline restores from Drive.
+    run_cell("plumbline-autotune", live)
+    assert live["PLUMBLINE_AUTOTUNE"]["resumed"] is True and live["PLUMBLINE_AUTOTUNE"]["confirmation"]["confirmed"]
+    shutil.rmtree(live["PLUMBLINE_LOCAL"] / "clean-baseline")
+    calls = len(live["_broker_calls"])
+    run_cell("plumbline-clean-baseline", live)
+    restored = live["PLUMBLINE_CLEAN_BASELINE"]
+    assert restored["restored"]["committed"] == 24 and restored["run"]["claims"] == 0 and restored["passed"]
+    assert len(live["_broker_calls"]) == calls
+    live["stop_steadyhand_runtime"]()
 
 
 def test_an_impossible_capacity_is_recorded_did_not_fit_and_stops(live, monkeypatch):

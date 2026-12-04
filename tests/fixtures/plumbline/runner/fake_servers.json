@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "description": "CPU stand-ins for live infrastructure: fault schedules for scripted clients and fake hardware envelopes. None of this is live evidence.",
+  "faults": {
+    "recovers_on_third_attempt": {"task_id": "wp_lin_status_01", "raise_first": 2, "fail_turns": 0, "expected": "passed", "attempts": 3},
+    "never_recovers": {"task_id": "wp_lin_refund_01", "raise_first": 0, "fail_turns": 99, "expected": "infrastructure_retries_exhausted", "attempts": 3}
+  },
+  "envelopes": {
+    "t4": {"gpu": "Tesla T4", "compute_cap": "75", "vram_mib": 15360, "cpus": 2, "ram_mib": 12982, "disk_mib": 80000, "vram_free_mib": 14900, "ram_free_mib": 11500},
+    "l4": {"gpu": "NVIDIA L4", "compute_cap": "89", "vram_mib": 23034, "cpus": 8, "ram_mib": 54000, "disk_mib": 200000, "vram_free_mib": 22500, "ram_free_mib": 50000},
+    "other_24g": {"gpu": "NVIDIA A10G", "compute_cap": "86", "vram_mib": 23028, "cpus": 4, "ram_mib": 16000, "disk_mib": 100000, "vram_free_mib": 22000, "ram_free_mib": 14000},
+    "no_vram": {"gpu": "Tesla T4", "compute_cap": "75", "vram_mib": 15360, "cpus": 2, "ram_mib": 12982, "disk_mib": 80000, "vram_free_mib": 0, "ram_free_mib": 11500}
+  },
+  "server": {"help": "--flash-attn on|off|auto\n--cache-type-k f16 q8_0 q4_0\n--slot-save-path\n--parallel N\n-ub N\n", "max_parallel_before_oom": 1}
+}

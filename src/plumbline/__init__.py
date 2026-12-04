@@ -9,6 +9,15 @@ records (``plumbline.manifest``), read-only recorded-state oracle replay
 (``plumbline.replay``), and reference/null/coin-flip controls
 (``plumbline.eval.controls``). Controls are harness evidence, never model scores.
 
+Part 2 adds deterministic, balanced grid expansion (``plumbline.grid``), the
+transactional SQLite episode queue (``plumbline.queue``), the resumable parallel
+episode runner with oracle and replay barriers and verified checkpoints
+(``plumbline.runner``), the phase runtime with one admission path for every
+model purpose (``plumbline.runtime``), model-free queue replay
+(``plumbline.replay.replay_queue``), and the clean baseline, autotune/freeze,
+and live helpers (``plumbline.eval.runner``, ``plumbline.eval.tuning``,
+``plumbline.eval.live``).
+
 Importing this package has no side effects: it starts no thread, pool, server,
 or sandbox, and reads no file. Submodules are imported explicitly.
 """

@@ -210,3 +210,132 @@ def test_no_secret_value_enters_any_record_journal_or_evidence(recorded):
         if path.is_file():
             text = path.read_text(encoding="utf-8", errors="replace")
             assert FAKE_HF not in text and FAKE_LOCAL not in text, path
+
+
+# Queue replay (part 2)
+
+
+@pytest.fixture(scope="module")
+def queued(tmp_path_factory):
+    """A committed two-task, two-mode queue run with a local checkpoint (scripted fakes)."""
+    from collections import Counter
+
+    from plumbline.eval.runner import _counting_react, gate_experiment, gate_manifests, gate_run, scripted_broker_factory
+    from plumbline.grid import RunConfig, TrialSpec
+
+    from plumbline_support import ROOT
+
+    root = tmp_path_factory.mktemp("plumbline-queue-replay")
+    suite = core_suite()
+    config = RunConfig("pl2-replay", ("wp_lin_status_01", "wp_lin_sandbox_count_01"), TrialSpec(2), block_size=2,
+                       modes=("react", "dag"))
+    run = gate_run(root, suite, config, gate_experiment(config, suite), gate_manifests(suite, root, config),
+                   scripted_broker_factory(ROOT, react_factory=_counting_react(Counter()), secrets=(FAKE_HF, FAKE_LOCAL)),
+                   workers=2, secrets=(FAKE_HF, FAKE_LOCAL))
+    assert len(run["committed"]) == 8
+    return root / "exp", run
+
+
+def copy_of(root, tmp_path):
+    target = tmp_path / "copy"
+    shutil.copytree(root, target)
+    return target
+
+
+def test_queue_replay_recomputes_every_committed_result_from_a_validated_snapshot(queued):
+    from plumbline.replay import replay_queue
+
+    root, run = queued
+    report = replay_queue(root, core_suite())
+    assert report.ok, report.mismatches
+    assert (report.committed, report.replayed, report.skipped, report.pending, report.running) == (8, 4, 4, 0, 0)
+    assert report.statuses == {"passed": 4, "unsupported": 4} and report.evidence_class == "cpu_control"
+    assert report.events == len(run["events"]) + 0  # every event up to the checkpoint backup
+    assert report.backup_sha256 == json.loads((root / "checkpoints" / "checkpoint.json").read_text())["queue_backup"]["sha256"]
+
+
+def test_queue_replay_has_no_side_effects_and_never_opens_the_live_queue(queued, monkeypatch):
+    from plumbline.replay import replay_queue
+
+    root, _ = queued
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("queue replay attempted an external effect")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+    monkeypatch.setattr(os, "fork", refuse)
+    import plumbline.queue
+    import waypoint.eval.react
+    import waypoint.modes
+
+    monkeypatch.setattr(waypoint.eval.react, "run_react_baseline", refuse)
+    monkeypatch.setattr(waypoint.modes, "run_plan_mode", refuse)
+    monkeypatch.setattr(plumbline.queue.SQLiteQueue, "__init__", refuse)  # the live, writable queue is never opened
+    before = tree_digest(root)
+    assert replay_queue(root, core_suite()).ok
+    assert tree_digest(root) == before
+
+
+def test_tampered_records_artifacts_and_backups_fail_exactly(queued, tmp_path):
+    from plumbline.replay import replay_queue
+
+    root, run = queued
+    row = next(item for item in run["committed"] if item["status"] == "passed")
+    record = next(item["relative_path"] for item in row["artifacts"] if item["logical_name"] == "record")
+    journal = next(item["relative_path"] for item in row["artifacts"] if item["relative_path"].endswith("run.jsonl"))
+    edited = copy_of(root, tmp_path / "a")
+    value = json.loads((edited / record).read_text())
+    value["oracle"]["passed"] = False
+    (edited / record).write_text(json.dumps(value))
+    report = replay_queue(edited, core_suite())
+    assert not report.ok and report.mismatches[0]["field"] == f"artifacts:{record}"
+    torn = copy_of(root, tmp_path / "b")
+    with (torn / journal).open("ab") as handle:
+        handle.write(b'{"torn":')
+    assert replay_queue(torn, core_suite()).mismatches[0]["field"] == f"artifacts:{journal}"
+    unpublished = copy_of(root, tmp_path / "c")
+    (unpublished / "records" / f"{row['episode_id']}.json").unlink()
+    assert replay_queue(unpublished, core_suite()).mismatches[0]["field"] == f"records:{row['episode_id']}"
+    backup = copy_of(root, tmp_path / "d")
+    manifest = json.loads((backup / "checkpoints" / "checkpoint.json").read_text())
+    path = backup / manifest["queue_backup"]["relative_path"]
+    path.write_bytes(path.read_bytes()[:4096])
+    assert replay_queue(backup, core_suite()).mismatches[0]["field"] == "queue_backup"
+
+
+def test_tampered_queue_rows_and_events_fail_exactly(queued, tmp_path):
+    import sqlite3
+
+    from plumbline.replay import replay_queue
+
+    root, run = queued
+
+    def tamper(name, statement):
+        target = copy_of(root, tmp_path / name)
+        manifest = json.loads((target / "checkpoints" / "checkpoint.json").read_text())
+        backup = target / manifest["queue_backup"]["relative_path"]
+        with sqlite3.connect(backup) as conn:
+            conn.execute(statement)
+        from plumbline.queue import sha256_file
+
+        return replay_queue(target, core_suite(), backup=backup, backup_sha256=sha256_file(backup))
+
+    episode = run["committed"][0]["episode_id"]
+    result = tamper("result", f"UPDATE episodes SET result_sha256 = '{'0' * 64}' WHERE episode_id = '{episode}'")
+    assert {item["field"] for item in result.mismatches} >= {"run_events.episode_committed", "result_sha256"}
+    event = tamper("event", "UPDATE run_events SET payload_json = '{\"episode_id\":\"x\"}' WHERE seq = 3")
+    assert event.mismatches[0]["field"] == "run_events.record_sha256"
+    replayed = tamper("replay", f"UPDATE attempts SET replay_sha256 = '{'1' * 64}' WHERE episode_id = '{episode}'")
+    assert replayed.mismatches[0]["field"] == "replay_sha256"
+    gap = tamper("gap", "DELETE FROM run_events WHERE seq = 2")
+    assert gap.mismatches[0]["field"] == "run_events.seq"
+
+
+def test_no_credential_enters_the_queue_records_or_checkpoints(queued):
+    root, _ = queued
+    for path in root.rglob("*"):
+        if path.is_file():
+            data = path.read_bytes()
+            assert FAKE_HF.encode() not in data and FAKE_LOCAL.encode() not in data, path

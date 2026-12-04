@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "description": "Deterministic kill points of one episode attempt and what an exact resume must show afterwards. A kill before the commit transaction leaves a stale running attempt that is abandoned (fresh in-memory state) and repeated under a new attempt id; a kill after it reuses the committed result and makes no model call.",
+  "points": [
+    {"point": "after_claim", "attempt_states": ["abandoned", "committed"], "calls_after_resume": 1, "republished": 0},
+    {"point": "after_environment", "attempt_states": ["abandoned", "committed"], "calls_after_resume": 1, "republished": 0},
+    {"point": "after_agent", "attempt_states": ["abandoned", "committed"], "calls_after_resume": 1, "republished": 0},
+    {"point": "after_oracle", "attempt_states": ["abandoned", "committed"], "calls_after_resume": 1, "republished": 0},
+    {"point": "after_record", "attempt_states": ["abandoned", "committed"], "calls_after_resume": 1, "republished": 0},
+    {"point": "after_replay", "attempt_states": ["abandoned", "committed"], "calls_after_resume": 1, "republished": 0},
+    {"point": "after_commit", "attempt_states": ["committed"], "calls_after_resume": 0, "republished": 1},
+    {"point": "after_publish", "attempt_states": ["committed"], "calls_after_resume": 0, "republished": 0}
+  ]
+}

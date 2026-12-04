@@ -1,0 +1,345 @@
+{
+ "version": 1,
+ "description": "Semantic queue events (hashes, paths, and timings removed) for a two-task react/dag grid killed after the first oracle and resumed.",
+ "events": [
+  [
+   "run_started",
+   {
+    "run_id": "pl2-golden",
+    "episodes": 4,
+    "version": 1
+   }
+  ],
+  [
+   "episode_claimed",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "attempt": 1
+   }
+  ],
+  [
+   "attempt_started",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "attempt": 1
+   }
+  ],
+  [
+   "environment_ready",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "attempt": 1,
+    "kind": "workspace",
+    "effects": "disposable_sandbox"
+   }
+  ],
+  [
+   "agent_finished",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "outcome": "unsupported",
+    "reason_code": "no_proven_sandbox_backend"
+   }
+  ],
+  [
+   "oracle_finished",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "passed": null,
+    "oracle": false
+   }
+  ],
+  [
+   "attempt_finished",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "attempt": 1,
+    "state": "abandoned",
+    "outcome": "abandoned",
+    "reason_code": "process_lost",
+    "retry": true
+   }
+  ],
+  [
+   "run_resumed",
+   {
+    "run_id": "pl2-golden",
+    "segment": 1,
+    "pending": 4,
+    "claimed": 0,
+    "committed": 0
+   }
+  ],
+  [
+   "episode_claimed",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "attempt": 2
+   }
+  ],
+  [
+   "attempt_started",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "attempt": 2
+   }
+  ],
+  [
+   "environment_ready",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "attempt": 2,
+    "kind": "workspace",
+    "effects": "disposable_sandbox"
+   }
+  ],
+  [
+   "agent_finished",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "outcome": "unsupported",
+    "reason_code": "no_proven_sandbox_backend"
+   }
+  ],
+  [
+   "oracle_finished",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "passed": null,
+    "oracle": false
+   }
+  ],
+  [
+   "replay_verified",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "replayed": false
+   }
+  ],
+  [
+   "attempt_finished",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "attempt": 2,
+    "state": "committed",
+    "outcome": "unsupported",
+    "reason_code": "no_proven_sandbox_backend",
+    "retry": false
+   }
+  ],
+  [
+   "episode_committed",
+   {
+    "episode_id": "pl_39902c04b799f3434a39d743",
+    "attempt": 2,
+    "status": "unsupported"
+   }
+  ],
+  [
+   "episode_claimed",
+   {
+    "episode_id": "pl_ef3aa21ac3386e5be693cf7f",
+    "attempt": 1
+   }
+  ],
+  [
+   "attempt_started",
+   {
+    "episode_id": "pl_ef3aa21ac3386e5be693cf7f",
+    "attempt": 1
+   }
+  ],
+  [
+   "environment_ready",
+   {
+    "episode_id": "pl_ef3aa21ac3386e5be693cf7f",
+    "attempt": 1,
+    "kind": "workspace",
+    "effects": "disposable_sandbox"
+   }
+  ],
+  [
+   "agent_finished",
+   {
+    "episode_id": "pl_ef3aa21ac3386e5be693cf7f",
+    "outcome": "unsupported",
+    "reason_code": "plan_mode_sandbox_workspace_pending"
+   }
+  ],
+  [
+   "oracle_finished",
+   {
+    "episode_id": "pl_ef3aa21ac3386e5be693cf7f",
+    "passed": null,
+    "oracle": false
+   }
+  ],
+  [
+   "replay_verified",
+   {
+    "episode_id": "pl_ef3aa21ac3386e5be693cf7f",
+    "replayed": false
+   }
+  ],
+  [
+   "attempt_finished",
+   {
+    "episode_id": "pl_ef3aa21ac3386e5be693cf7f",
+    "attempt": 1,
+    "state": "committed",
+    "outcome": "unsupported",
+    "reason_code": "plan_mode_sandbox_workspace_pending",
+    "retry": false
+   }
+  ],
+  [
+   "episode_committed",
+   {
+    "episode_id": "pl_ef3aa21ac3386e5be693cf7f",
+    "attempt": 1,
+    "status": "unsupported"
+   }
+  ],
+  [
+   "episode_claimed",
+   {
+    "episode_id": "pl_f0616ce4878752ac3d3ca95e",
+    "attempt": 1
+   }
+  ],
+  [
+   "attempt_started",
+   {
+    "episode_id": "pl_f0616ce4878752ac3d3ca95e",
+    "attempt": 1
+   }
+  ],
+  [
+   "environment_ready",
+   {
+    "episode_id": "pl_f0616ce4878752ac3d3ca95e",
+    "attempt": 1,
+    "kind": "store",
+    "effects": "in_memory"
+   }
+  ],
+  [
+   "agent_finished",
+   {
+    "episode_id": "pl_f0616ce4878752ac3d3ca95e",
+    "outcome": "success",
+    "reason_code": null
+   }
+  ],
+  [
+   "oracle_finished",
+   {
+    "episode_id": "pl_f0616ce4878752ac3d3ca95e",
+    "passed": true,
+    "oracle": true
+   }
+  ],
+  [
+   "replay_verified",
+   {
+    "episode_id": "pl_f0616ce4878752ac3d3ca95e",
+    "replayed": true
+   }
+  ],
+  [
+   "attempt_finished",
+   {
+    "episode_id": "pl_f0616ce4878752ac3d3ca95e",
+    "attempt": 1,
+    "state": "committed",
+    "outcome": "success",
+    "reason_code": null,
+    "retry": false
+   }
+  ],
+  [
+   "episode_committed",
+   {
+    "episode_id": "pl_f0616ce4878752ac3d3ca95e",
+    "attempt": 1,
+    "status": "passed"
+   }
+  ],
+  [
+   "episode_claimed",
+   {
+    "episode_id": "pl_339a6262fbe039dd3c73006d",
+    "attempt": 1
+   }
+  ],
+  [
+   "attempt_started",
+   {
+    "episode_id": "pl_339a6262fbe039dd3c73006d",
+    "attempt": 1
+   }
+  ],
+  [
+   "environment_ready",
+   {
+    "episode_id": "pl_339a6262fbe039dd3c73006d",
+    "attempt": 1,
+    "kind": "store",
+    "effects": "in_memory"
+   }
+  ],
+  [
+   "agent_finished",
+   {
+    "episode_id": "pl_339a6262fbe039dd3c73006d",
+    "outcome": "success",
+    "reason_code": null
+   }
+  ],
+  [
+   "oracle_finished",
+   {
+    "episode_id": "pl_339a6262fbe039dd3c73006d",
+    "passed": true,
+    "oracle": true
+   }
+  ],
+  [
+   "replay_verified",
+   {
+    "episode_id": "pl_339a6262fbe039dd3c73006d",
+    "replayed": true
+   }
+  ],
+  [
+   "attempt_finished",
+   {
+    "episode_id": "pl_339a6262fbe039dd3c73006d",
+    "attempt": 1,
+    "state": "committed",
+    "outcome": "success",
+    "reason_code": null,
+    "retry": false
+   }
+  ],
+  [
+   "episode_committed",
+   {
+    "episode_id": "pl_339a6262fbe039dd3c73006d",
+    "attempt": 1,
+    "status": "passed"
+   }
+  ],
+  [
+   "run_finished",
+   {
+    "run_id": "pl2-golden",
+    "committed": 4,
+    "statuses": {
+     "passed": 2,
+     "unsupported": 2
+    }
+   }
+  ]
+ ]
+}
