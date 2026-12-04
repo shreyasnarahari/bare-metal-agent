@@ -10,7 +10,9 @@ component makes it, is admitted, slot-leased, and counted in one place:
   their Waypoint purposes and lease agent slots; compactor and judge keep their
   kinds. User-simulator calls (``purpose="user_simulator"``) lease a
   ``Purpose.AGENT`` slot and are counted under their own Plumbline counter; no
-  legacy enum value is added, and no call is unleased. A user call made while
+  legacy enum value is added, and no call is unleased. Part 3's post-commit
+  self-reported confidence calls (``purpose="confidence"``) likewise lease an
+  agent slot under their own counter and cap. A user call made while
   the same owner holds a generation lease is refused (``LeaseOrderError``): the
   agent's lease ends before its user is asked, so no episode holds a slot while
   waiting for its own user.
@@ -60,7 +62,8 @@ from waypoint.runtime import (
 from waypoint.types import Purpose
 
 USER_SIMULATOR = "user_simulator"
-PLUMBLINE_PURPOSES = (USER_SIMULATOR,)
+CONFIDENCE = "confidence"  # part 3: one post-commit self-reported confidence call per episode (agent slot)
+PLUMBLINE_PURPOSES = (USER_SIMULATOR, CONFIDENCE)
 DEFAULT_AGING_S = 60.0
 
 
@@ -69,16 +72,17 @@ class LeaseOrderError(RuntimeError):
 
 
 def purpose_name(purpose: Any) -> str:
-    """A purpose's counter name; ``user_simulator`` is Plumbline's, every other must be a Waypoint ``Purpose``."""
+    """A purpose's counter name; ``user_simulator`` and ``confidence`` are Plumbline's, every other must be a Waypoint
+    ``Purpose``."""
     value = getattr(purpose, "value", purpose)
-    if value == USER_SIMULATOR:
-        return USER_SIMULATOR
+    if value in PLUMBLINE_PURPOSES:
+        return str(value)
     return Purpose(value).value
 
 
 def lease_purpose(purpose: Any) -> Purpose:
-    """The Waypoint purpose whose slot kind a call leases (``user_simulator`` leases an agent slot)."""
-    return Purpose.AGENT if purpose_name(purpose) == USER_SIMULATOR else Purpose(getattr(purpose, "value", purpose))
+    """The Waypoint purpose whose slot kind a call leases (Plumbline's purposes lease an agent slot)."""
+    return Purpose.AGENT if purpose_name(purpose) in PLUMBLINE_PURPOSES else Purpose(getattr(purpose, "value", purpose))
 
 
 class _AdmittedRuntime(WaypointRuntime):
@@ -405,6 +409,7 @@ class PlumblineRuntime:
 
 
 __all__ = [
+    "CONFIDENCE",
     "DEFAULT_AGING_S",
     "LeaseOrderError",
     "ModelCallCap",

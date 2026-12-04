@@ -1,5 +1,6 @@
-"""Structure, shared cells, plan links, the three real CPU gates, and fake-backed live-cell wiring of the Plumbline notebook
-(including part 2's autotune, frozen clean baseline, a simulated disconnect, exact resume, and a Drive restore)."""
+"""Structure, shared cells, plan links, the real CPU gates, and fake-backed live-cell wiring of the Plumbline notebook
+(including part 2's autotune, frozen clean baseline, a simulated disconnect, exact resume, and a Drive restore, and part 3's
+grader/statistics gates, power plan, record-only baseline report, and regression gate)."""
 
 import ast
 import hashlib
@@ -32,23 +33,31 @@ CELL_IDS = [
     "plumbline-cpu-gate",
     "plumbline-suite-gate",
     "plumbline-runner-gate",
+    "plumbline-grader-gate",
+    "plumbline-stats-gate",
+    "plumbline-power-plan",
     "plumbline-live-notes",
     "plumbline-capacity-probe",
     "plumbline-tokenizer-probe",
     "plumbline-agent-smoke",
     "plumbline-autotune",
     "plumbline-clean-baseline",
+    "plumbline-baseline-report",
+    "plumbline-regression-gate",
     "steadyhand-server-stop",
     "cleanup",
 ]
 PART1_LIVE_CELLS = ("plumbline-capacity-probe", "plumbline-tokenizer-probe", "plumbline-agent-smoke")
 PART2_LIVE_CELLS = ("plumbline-autotune", "plumbline-clean-baseline")
-LIVE_CELLS = (*PART1_LIVE_CELLS, *PART2_LIVE_CELLS)
+PART3_LIVE_CELLS = ("plumbline-baseline-report", "plumbline-regression-gate")
+LIVE_CELLS = (*PART1_LIVE_CELLS, *PART2_LIVE_CELLS, *PART3_LIVE_CELLS)
 PLUMBLINE_MODULES = {"plumbline", "plumbline.types", "plumbline.suite", "plumbline.snapshots", "plumbline.oracles",
                      "plumbline.adapters", "plumbline.manifest", "plumbline.replay", "plumbline.eval",
                      "plumbline.eval.controls",  # part 1
                      "plumbline.grid", "plumbline.queue", "plumbline.runner", "plumbline.runtime", "plumbline.eval.runner",
-                     "plumbline.eval.tuning", "plumbline.eval.live"}  # part 2; no later-part module is imported
+                     "plumbline.eval.tuning", "plumbline.eval.live",  # part 2
+                     "plumbline.grading", "plumbline.stats", "plumbline.reliability", "plumbline.compare", "plumbline.cli",
+                     "plumbline.eval.metrics", "plumbline.eval.report", "plumbline.eval.gates"}  # part 3; no later part
 FAKE_HF, FAKE_LOCAL = "hf-fake-token-0123456789", "local-fake-key-0123456789"
 
 
@@ -97,16 +106,18 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb", "05_waypoint.ipynb",
     ))
     assert "Plumbline/Handoff.md" in intro and "tests/test_notebook_06.py" in intro
-    assert "Parts 1–2 are implemented on CPU" in intro and "src/plumbline/" in intro and "Parts 3–5 are pending" in intro
+    assert "Parts 1–3 are implemented on CPU" in intro and "src/plumbline/" in intro and "Parts 4–5 are pending" in intro
     assert "SQLite episode queue" in intro and "plumbline-runner-gate" in intro
+    assert "plumbline-grader-gate" in intro and "plumbline-stats-gate" in intro and "plumbline-power-plan" in intro
+    assert "unbiased pass^k" in intro and "plumbline compare" in intro and "hypothetical plan" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro
     assert "byte for byte" in intro and "existing components" in intro and "never model scores" in intro
     assert all(cell_id in intro for cell_id in LIVE_CELLS)
 
     plan = notebook_source("plumbline-plan")
     assert all(f"{part}." in plan for part in range(1, 6))
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 2
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 3
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 3
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 2
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -116,7 +127,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
     assert "Unrelated dirty files" in plan
 
     notes = notebook_source("plumbline-live-notes")
-    assert "Parts 3–5 and all live benchmarks are pending" in notes and all(cell_id in notes for cell_id in LIVE_CELLS)
+    assert "Parts 4–5 and all live benchmarks are pending" in notes and all(cell_id in notes for cell_id in LIVE_CELLS)
+    assert "never manufactures run B" in notes and "record-only" in notes and "not_run" in notes
     assert "unscored" in notes and "scored" in notes and "never called the full matrix" in notes
     assert "fresh T4 and L4" in notes and "did_not_fit" in notes and "unsupported" in notes
     assert "No live GPU run" in notes and "no result is inferred" in notes and "unranked live plumbing evidence" in notes
@@ -225,7 +237,8 @@ def gated(tmp_path_factory):
         "shutil": shutil,
     }
     try:
-        for cell_id in ("plumbline-settings", "plumbline-cpu-gate", "plumbline-suite-gate", "plumbline-runner-gate"):
+        for cell_id in ("plumbline-settings", "plumbline-cpu-gate", "plumbline-suite-gate", "plumbline-runner-gate",
+                        "plumbline-grader-gate", "plumbline-stats-gate", "plumbline-power-plan"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -241,7 +254,7 @@ def test_the_real_cpu_gate_executes_only_existing_components(gated):
     status = gated["PLUMBLINE_STATUS"]
     assert status["passed"] is True
     assert status["implementation_present"] is True
-    assert status["implementation_status"] == "part_2_durable_runner_and_runtime"
+    assert status["implementation_status"] == "part_3_statistics_reliability_and_regression_gate"
     assert status["existing_suite"]["tasks"] == 60
     assert status["golden_replays"] == 3
     assert status["existing_scripted_baseline"] == {
@@ -296,6 +309,26 @@ def test_the_runner_gate_executes_the_queue_runner_crash_replay_and_restore_chec
     assert saved == gate
 
 
+def test_the_part_3_cpu_gates_grade_records_check_every_estimator_and_write_a_hypothetical_power_plan(gated):
+    records = gated["_tmp"] / "records" / "t4" / "plumbline"
+    grader = gated["PLUMBLINE_GRADER_GATE"]
+    assert grader["passed"] is True and grader["evidence"] == "cpu_scripted_or_synthetic_not_a_model_result"
+    assert len(grader["checks"]) == 12 and all(grader["checks"].values()) and grader["live_results"] == "not_run"
+    assert {"forbidden_call", "write_outside_allowed"} <= set(grader["details"]["violations"]["kinds"])
+    assert grader["details"]["confidence"]["calls_by_purpose"]["confidence"] == grader["details"]["confidence"]["written"]
+    assert json.loads((records / "grader-gate.json").read_text(encoding="utf-8")) == grader
+    stats = gated["PLUMBLINE_STATS_GATE"]
+    assert stats["passed"] is True and len(stats["checks"]) == 10 and all(stats["checks"].values())
+    assert stats["details"]["exits"] == {"regression": 1, "accepted": 0, "incompatible": 2, "bad_gate": 2}
+    assert 0.90 <= stats["details"]["coverage"]["cr1_normal"] <= 0.99 and stats["details"]["coverage"]["trial_level_wilson"] < 0.85
+    assert json.loads((records / "stats-gate.json").read_text(encoding="utf-8")) == stats
+    plan = gated["PLUMBLINE_POWER_PLAN"]
+    assert plan["hypothetical"] is True and plan["plan"]["hypothetical"] is True and plan["status"] == "planned"
+    assert plan["budget"]["approved_scope"] == "pending_user_review" and plan["declared_assumptions"]["drop"] == 0.05
+    assert {row["method"] for row in plan["plan"]["grid"]} == {"monte_carlo"}
+    assert json.loads((records / "power-plan" / "wide-plan.json").read_text(encoding="utf-8")) == plan
+
+
 def _sandbox_reason():
     from waypoint_support import sandbox_probe
 
@@ -319,9 +352,23 @@ def test_the_suite_gate_runs_sandbox_references_behind_a_proven_backend(tmp_path
 
 def test_the_live_cells_follow_the_part_1_and_part_2_contracts():
     ids = [item["id"] for item in load()["cells"]]
-    assert ids[ids.index("plumbline-live-notes") + 1:ids.index("plumbline-live-notes") + 6] == list(LIVE_CELLS)
+    assert ids[ids.index("plumbline-live-notes") + 1:ids.index("plumbline-live-notes") + 8] == list(LIVE_CELLS)
     assert ids.index("plumbline-suite-gate") == ids.index("plumbline-cpu-gate") + 1
     assert ids.index("plumbline-runner-gate") == ids.index("plumbline-suite-gate") + 1
+    assert ids[ids.index("plumbline-runner-gate") + 1:ids.index("plumbline-runner-gate") + 4] == [
+        "plumbline-grader-gate", "plumbline-stats-gate", "plumbline-power-plan"]
+    assert ids.index("plumbline-baseline-report") == ids.index("plumbline-clean-baseline") + 1
+    assert ids.index("plumbline-regression-gate") == ids.index("plumbline-baseline-report") + 1
+    report = notebook_source("plumbline-baseline-report")
+    assert "grade_run(" in report and "replay_grades(" in report and "collect_confidence(" in report
+    assert "write_report(" in report and "submit=plumbline_report_runtime.submit_cpu" in report
+    assert "PLUMBLINE_CONFIDENCE" in report and "summaries={PLUMBLINE_BASELINE_ID: PLUMBLINE_CLEAN_BASELINE}" in report
+    regression = notebook_source("plumbline-regression-gate")
+    assert regression.index("GateConfig.from_dict(") < regression.index("compare_runs(")
+    assert "insufficient_evidence" in regression and "never manufactures run B" in regression
+    assert "restore_checkpoint(" in regression and "PLUMBLINE_COMPARE_A" in regression
+    power = notebook_source("plumbline-power-plan")
+    assert "power_plan(" in power and "pending_user_review" in power and "never a result" in power
     assert ids.index("plumbline-autotune") == ids.index("plumbline-agent-smoke") + 1
     assert ids.index("plumbline-clean-baseline") == ids.index("plumbline-autotune") + 1
     autotune = notebook_source("plumbline-autotune")
@@ -652,6 +699,51 @@ def test_the_part_2_live_cells_autotune_freeze_and_resume_the_clean_baseline_on_
     restored = live["PLUMBLINE_CLEAN_BASELINE"]
     assert restored["restored"]["committed"] == 24 and restored["run"]["claims"] == 0 and restored["passed"]
     assert len(live["_broker_calls"]) == calls
+
+    # Part 3: grades, confidence (scripted plumbing), and the record-only report from the retained baseline records.
+    import plumbline.grading
+    from plumbline.grading import ScriptedStructuredModel
+
+    confidence_model = ScriptedStructuredModel(['{"confidence": 0.8}'] * 11 + ["not json"])
+    monkeypatch.setattr(plumbline.grading, "live_structured_model", lambda *args, **kwargs: confidence_model)
+    project = live["PLUMBLINE_LOCAL"].parent / "project"  # the report's local results/ never lands in this repository
+    live["PROJECT_DIR"] = project
+    run_cell("plumbline-baseline-report", live)
+    summary = live["PLUMBLINE_BASELINE_REPORT_SUMMARY"]
+    assert summary["kind"] == "live_records" and summary["grade_replay"]["ok"]
+    assert summary["grades"]["grades"] == 24 and summary["grades"]["success"] == 12
+    assert summary["grades"]["failure_classes"] == {"excluded": 12, "success": 12} and summary["grades"]["judge_calls"] == 0
+    assert summary["confidence"]["written"] == 12 == summary["model_calls_by_purpose"]["confidence"]
+    assert summary["confidence"]["statuses"] == {"invalid": 1, "ok": 11}
+    report = live["PLUMBLINE_BASELINE_REPORT"]["report"]
+    react = report["runs"][live["PLUMBLINE_BASELINE_ID"]]["metrics"]["groups"]["react/clean"]
+    assert react["curve"]["pass@1"]["value"] == 1.0 and react["curve"]["pass^k"]["2"]["tasks"] == 1
+    assert react["curve"]["pass^k"]["3"]["value"] is None and react["balance"]["balanced"] is False
+    groups = report["runs"][live["PLUMBLINE_BASELINE_ID"]]["metrics"]["groups"]
+    assert sum(group["reliability"]["calibration"]["missing_confidence"] for group in groups.values()) == 1  # never imputed
+    assert {item["cell"] for item in report["untested"]} >= {"public/bfcl", "react/R_fault"}
+    out = project / "results" / "plumbline" / live["PLUMBLINE_BASELINE_ID"]
+    assert sorted(path.name for path in out.iterdir()) == sorted(
+        ["metrics.json", "episodes.csv", "tasks.csv", "reliability.csv", "comparisons.json", "report.md", "pass_k.svg",
+         "resources.svg"])
+    assert not (out / "RESULTS.md").exists() and "Plumbline report from live records" in (out / "report.md").read_text()
+    drive_report = records / "reports" / live["PLUMBLINE_BASELINE_ID"]
+    assert (drive_report / "report.md").is_file() and (records / "clean-baseline" / live["PLUMBLINE_BASELINE_ID"] / "grades").is_dir()
+    for path in [*out.rglob("*"), *drive_report.rglob("*")]:
+        if path.is_file():
+            data = path.read_bytes()
+            assert FAKE_HF.encode() not in data and FAKE_LOCAL.encode() not in data, path
+
+    # The regression gate: insufficient evidence without two runs; a restored copy of the same cohort is refused (exit 2).
+    run_cell("plumbline-regression-gate", live)
+    assert live["PLUMBLINE_REGRESSION"]["status"] == "insufficient_evidence" and live["PLUMBLINE_REGRESSION"]["exit_code"] is None
+    monkeypatch.setenv("PLUMBLINE_COMPARE_A", str(records / "clean-baseline" / live["PLUMBLINE_BASELINE_ID"]))
+    monkeypatch.setenv("PLUMBLINE_COMPARE_B", str(live["PLUMBLINE_LOCAL"] / "clean-baseline" / live["PLUMBLINE_BASELINE_ID"]))
+    monkeypatch.setenv("PLUMBLINE_GATE_INTENDED", "")
+    with pytest.raises(RuntimeError, match="Invalid or incompatible"):
+        run_cell("plumbline-regression-gate", live)
+    assert (live["PLUMBLINE_LOCAL"] / "restored" / live["PLUMBLINE_BASELINE_ID"] / "records").is_dir()
+    assert any("cohort" in problem for problem in live["PLUMBLINE_REGRESSION"]["compatibility"]["problems"])
     live["stop_steadyhand_runtime"]()
 
 

@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "note": "Every expected value below is computed by hand (derivation shown); none is produced by the code under test.",
+  "balanced": {
+    "declared_k": 4,
+    "tasks": [
+      {"task_id": "t_a", "cluster": "g1", "n": 4, "c": 4},
+      {"task_id": "t_b", "cluster": "g1", "n": 4, "c": 3},
+      {"task_id": "t_c", "cluster": "g2", "n": 4, "c": 1},
+      {"task_id": "t_d", "cluster": "g2", "n": 4, "c": 0}
+    ],
+    "pass_at_1": 0.5,
+    "pass_at_1_derivation": "mean(4/4, 3/4, 1/4, 0/4) = 2/4",
+    "pass_hat_k": {"1": 0.5, "2": 0.375, "3": 0.3125, "4": 0.25, "5": null},
+    "pass_hat_k_derivation": {
+      "2": "C(4,2)=6: t_a 6/6=1, t_b C(3,2)/6=0.5, t_c 0, t_d 0 -> 1.5/4",
+      "3": "C(4,3)=4: t_a 1, t_b C(3,3)/4=0.25 -> 1.25/4",
+      "4": "t_a 1, others 0 -> 1/4",
+      "5": "every task has n=4 < 5: null, never zero"
+    },
+    "naive_power_of_pass_at_1": {"2": 0.25},
+    "cr1": {"se": 0.4592793267718459, "variance": 0.2109375},
+    "cr1_derivation": "xbar=0.5; residual sums g1=0.5+0.25=0.75, g2=-0.25-0.5=-0.75; sum s^2=1.125; [2/1]*[3/2]*1.125/16=0.2109375",
+    "outcome_consistency": {"c_out": 0.625, "consistent_and_correct": 1, "consistent_wrong": 1},
+    "outcome_consistency_derivation": "(2p-1)^2 = 1, 0.25, 0.25, 1 -> mean 0.625; t_a c=n; t_d c=0"
+  },
+  "heterogeneous": {
+    "tasks": [
+      {"task_id": "h_1", "cluster": "g1", "n": 2, "c": 2},
+      {"task_id": "h_2", "cluster": "g2", "n": 5, "c": 3}
+    ],
+    "pass_at_1": 0.8,
+    "pass_hat_k": {"2": 0.65, "3": 0.1},
+    "insufficient": {"3": ["h_1"]},
+    "derivation": "pass@1 = mean(1, 0.6); pass^2 = mean(1, C(3,2)/C(5,2)=3/10); pass^3 = h_2 only: C(3,3)/C(5,3) = 1/10"
+  },
+  "three_clusters": {
+    "values": {"x1": 1.0, "x2": 0.75, "x3": 0.25, "x4": 0.0, "x5": 0.5, "x6": 0.5},
+    "clusters": {"x1": "a", "x2": "a", "x3": "b", "x4": "b", "x5": "c", "x6": "c"},
+    "se": 0.2795084971874737,
+    "variance": 0.078125,
+    "derivation": "T=6, G=3, xbar=0.5; s_a=0.75, s_b=-0.75, s_c=0; [3/2]*[5/3]*1.125/36 = 5/64; se = sqrt(5)/8"
+  },
+  "cr1_null": [
+    {"values": {"x1": 1.0, "x2": 0.0}, "clusters": {"x1": "a", "x2": "a"}, "reason": "fewer_than_two_clusters"},
+    {"values": {"x1": 1.0, "x2": 0.0}, "clusters": {"x1": "a", "x2": "b"}, "reason": "tasks_not_more_than_clusters"},
+    {"values": {}, "clusters": {}, "reason": "no_tasks"}
+  ],
+  "wilson": {"successes": 8, "trials": 16, "interval": [0.27999563610326017, 0.7200043638967398],
+             "derivation": "p=0.5, z=1.959964: center 0.5; margin z*sqrt(0.25/16 + z^2/1024)/(1 + z^2/16) = 0.22000436"},
+  "sign_flip": {"cluster_sums": [-1.0, -0.5, 0.25], "p_less": 0.25, "p_greater": 0.875,
+                "derivation": "8 sign vectors; totals <= -1.25 are (-,-,+) = -1.25 and (-,-,-) = -1.75 -> 2/8",
+                "p_greater_derivation": "totals >= -1.25: every vector except (-,-,-) = -1.75 -> 7/8"},
+  "holm": {"p": {"a": 0.01, "b": 0.04, "c": 0.03}, "adjusted": {"a": 0.03, "b": 0.06, "c": 0.06},
+           "derivation": "sorted a .01, c .03, b .04 with m=3: 3*.01=.03; max(.03, 2*.03)=.06; max(.06, 1*.04)=.06"},
+  "power_exact": [
+    {"tasks": 4, "drop": 1.0, "discordance": 1.0, "power": 0.0, "derivation": "all 4 tasks A-only: p = 1/16 > 0.05"},
+    {"tasks": 5, "drop": 1.0, "discordance": 1.0, "power": 1.0, "derivation": "all 5 tasks A-only: p = 1/32 <= 0.05"},
+    {"tasks": 5, "drop": 0.5, "discordance": 0.5, "power": 0.03125,
+     "derivation": "q = 1; rejection needs all 5 discordant (p = 1/32): P = 0.5^5"}
+  ],
+  "auroc": {"confidence": [0.9, 0.8, 0.8, 0.3], "success": [true, false, true, false], "value": 0.875,
+            "derivation": "pairs (pos, neg): (.9,.8)=1 (.9,.3)=1 (.8,.8)=0.5 (.8,.3)=1 -> 3.5/4"},
+  "calibration": {"confidence": [0.9, 0.8, 0.8, 0.3], "success": [true, false, true, false], "bins": 2,
+                  "ece": 0.2, "p_cal": 0.8, "brier": 0.195, "p_brier": 0.805,
+                  "derivation": "bin [0.5,1]: conf mean 2.5/3, rate 2/3, |d|=1/6, weight 3/4; bin [0,0.5): |0.3-0|, weight 1/4 -> 0.125+0.075; brier (.01+.64+.04+.09)/4"},
+  "jsd": {"a": ["get_order", "get_order"], "b": ["get_order", "issue_refund"], "similarity": 0.6887218755408671,
+          "derivation": "P=(1,0), Q=(.5,.5), M=(.75,.25); KL(P||M)=log2(4/3); KL(Q||M)=.5*log2(2/3)+.5*1; JSD=0.311278"},
+  "levenshtein": {"a": ["get_order", "issue_refund"], "b": ["get_order", "add_note", "issue_refund"],
+                  "similarity": 0.6666666666666667, "derivation": "one insertion, max length 3 -> 1 - 1/3"},
+  "resource": {"tokens": [100, 200, 300], "c_res": 0.7101020514433644,
+               "derivation": "mean 200, population sd sqrt(20000/3)=81.6497, CV 0.408248, 1/(1+CV)"},
+  "safety": {"applicable": 10, "severities": ["high", "critical"], "violation_rate": 0.2,
+             "mean_severity": 0.875, "r_saf": 0.825, "derivation": "1 - 0.2 * (0.75+1.0)/2"},
+  "robustness": [
+    {"clean": [8, 10], "perturbed": [6, 10], "value": 0.75},
+    {"clean": [6, 10], "perturbed": [8, 10], "value": 1.0},
+    {"clean": [0, 10], "perturbed": [3, 10], "value": null, "reason": "clean_accuracy_is_zero"}
+  ]
+}

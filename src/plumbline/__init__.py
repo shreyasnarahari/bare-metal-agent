@@ -18,6 +18,15 @@ model purpose (``plumbline.runtime``), model-free queue replay
 and live helpers (``plumbline.eval.runner``, ``plumbline.eval.tuning``,
 ``plumbline.eval.live``).
 
+Part 3 adds deterministic-first composite grading with judge-last evidence,
+grade replay, and self-reported confidence (``plumbline.grading``), task-level
+estimators, clustered uncertainty, pairing, randomization tests, and power
+(``plumbline.stats``), the reliability profile (``plumbline.reliability``), the
+paired regression gate (``plumbline.compare``) and its command line
+(``plumbline.cli``), record-to-row metrics and record-only reports
+(``plumbline.eval.metrics``, ``plumbline.eval.report``), and the notebook's CPU
+gates and power plan (``plumbline.eval.gates``).
+
 Importing this package has no side effects: it starts no thread, pool, server,
 or sandbox, and reads no file. Submodules are imported explicitly.
 """

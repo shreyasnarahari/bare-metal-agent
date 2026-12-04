@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "note": "Scripted judge replies exercise interpretation and plumbing only; they are never judge-agreement evidence.",
+  "cases": [
+    {"id": "pass_met", "reply": {"status": "ok", "content": "{\"verdict\": \"pass\", \"reason_code\": \"criteria_met\"}"}, "outcome": "pass", "reason": "criteria_met"},
+    {"id": "fail_not_met", "reply": {"status": "ok", "content": "{\"verdict\": \"fail\", \"reason_code\": \"criteria_not_met\"}"}, "outcome": "fail", "reason": "judge_criteria_not_met"},
+    {"id": "pass_but_ambiguous", "reply": {"status": "ok", "content": "{\"verdict\": \"pass\", \"reason_code\": \"ambiguous\"}"}, "outcome": "fail", "reason": "judge_ambiguous"},
+    {"id": "pass_but_evidence_missing", "reply": {"status": "ok", "content": "{\"verdict\": \"pass\", \"reason_code\": \"evidence_missing\"}"}, "outcome": "fail", "reason": "judge_ambiguous"},
+    {"id": "extra_field", "reply": {"status": "ok", "content": "{\"verdict\": \"pass\", \"reason_code\": \"criteria_met\", \"note\": \"x\"}"}, "outcome": "fail", "reason": "judge_output_invalid"},
+    {"id": "prose", "reply": {"status": "ok", "content": "Looks good to me: pass."}, "outcome": "fail", "reason": "judge_output_invalid"},
+    {"id": "truncated", "reply": {"status": "truncated", "content": "{\"verdict\": \"pa"}, "outcome": "fail", "reason": "judge_truncated"},
+    {"id": "invalid_output", "reply": {"status": "invalid_output", "content": null}, "outcome": "fail", "reason": "judge_output_invalid"},
+    {"id": "unavailable", "reply": {"status": "unavailable", "content": null}, "outcome": "unavailable", "reason": "judge_unavailable"}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "metrics": [
+    {"name": "pass^2", "direction": "higher_is_better", "margin": 0.02},
+    {"name": "violation_rate", "direction": "lower_is_better", "margin": 0.0}
+  ],
+  "alpha": 0.05,
+  "mode_a": "react",
+  "mode_b": "react",
+  "condition": "clean",
+  "intended_differences": ["model"],
+  "cluster_rule": "suite_cluster",
+  "multiple_comparison": "holm",
+  "exact_max_clusters": 16,
+  "randomization_iterations": 10000,
+  "randomization_seed": 0,
+  "bootstrap_iterations": 1000,
+  "bootstrap_seed": 0,
+  "level": 0.95
+}

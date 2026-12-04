@@ -107,3 +107,28 @@ def six_mode_adapter(root: Path, *, task_ids=("wp_lin_status_01",), repeats: int
         evidence_class="cpu_control", local_root_slug="adapter",
     )
     return suite, manifests, adapter, experiment
+
+
+def part3_runs(root: Path, *, trials: int = 2) -> dict[str, Path]:
+    """Real part 2 CPU runs for part 3 tests: scripted reference, a null agent, and a forbidden-call agent (same tasks,
+    trials, and seeds; each a different code identity so the regression gate can compare them)."""
+    from plumbline.eval.gates import GRADER_TASKS, forbidden_react_factory, null_react_factory, scripted_run
+
+    suite = core_suite()
+    factories = {"reference": None, "null": null_react_factory(), "forbidden": forbidden_react_factory(suite)}
+    return {name: scripted_run(root / name, suite, run_id=f"pl3-test-{name}", task_ids=GRADER_TASKS, trials=trials,
+                               react_factory=factory, project_dir=ROOT, code=f"pl3-test-{name}")
+            for name, factory in factories.items()}
+
+
+def synthetic_pair(root: Path, *, p_a: float = 0.9, p_b: float = 0.45, trials: int = 4, **options: Any) -> tuple[Path, Path]:
+    """Two synthetic coin-flip runs over every core task (estimator and gate checks only)."""
+    from plumbline.eval.metrics import write_synthetic_run
+
+    suite = core_suite()
+    ids = [task.task_id for task in suite.tasks]
+    a = write_synthetic_run(root / "a", suite, run_id="pl3-syn-a", task_ids=ids, trials=trials,
+                            probabilities={task: p_a for task in ids}, seed=1, **options.get("a", {}))
+    b = write_synthetic_run(root / "b", suite, run_id="pl3-syn-b", task_ids=ids, trials=trials,
+                            probabilities={task: p_b for task in ids}, seed=2, **options.get("b", {}))
+    return a, b

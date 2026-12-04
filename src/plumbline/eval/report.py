@@ -1,0 +1,424 @@
+"""Record-only Plumbline reports: ``metrics.json``, CSVs, ``comparisons.json``, ``report.md``, and SVG charts.
+
+``write_report(runs, out_dir, suite)`` reads retained experiment roots only
+(``plumbline.eval.metrics.load_run``): nothing is executed and no number is
+typed in. A report set is::
+
+    metrics.json       every cohort's estimators and reliability profile, raw counts and null reasons
+    episodes.csv       one row per committed episode, with its record and journal references
+    tasks.csv          per cohort and task: c_t / n_t and every pass^k
+    reliability.csv    per cohort and metric: value, denominator, null reason
+    comparisons.json   regression-gate results handed in (or an explicit not_run)
+    report.md          the human summary: pass^k curves, intervals, exclusions, reliability, untested cells
+    pass_k.svg         the pass^k curve per cohort (k on x, one shared y axis)
+    resources.svg      median tokens and model calls per valid episode (two panels, never a second axis)
+
+**Barriers.** Records whose evidence class is ``cpu_control`` produce a clearly
+named control report; ``require_live=True`` refuses them (``NoLiveEvidence``).
+This module never writes ``RESULTS.md``. Missing live evidence is ``not_run``,
+never zero: perturbed conditions (part 4), public benchmarks (part 5), and any
+declared mode without records are listed as untested cells. Correct tasks per
+minute is shown only from a phase summary's whole-phase wall time, never from
+summed worker times. Every bad cell links to its exact run, episode, record,
+and journal; no prompt, memory, or hidden reasoning is included.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import statistics
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from ..stats import DEFAULT_KS
+from .metrics import compute_metrics, episode_rows, load_run
+
+REPORT_VERSION = 1
+REPORT_FILES = ("metrics.json", "episodes.csv", "tasks.csv", "reliability.csv", "comparisons.json", "report.md",
+                "pass_k.svg", "resources.svg")
+EPISODE_COLUMNS = ("run", "episode_id", "task_id", "cluster", "difficulty", "mode", "condition_id", "trial", "seed",
+                   "status", "success", "exclusion", "failure_class", "first_failing", "model_calls", "tokens", "wall_s",
+                   "tool_calls", "violations", "max_severity", "confidence", "record", "journal")
+RELIABILITY_ROWS = (("outcome_consistency", "c_out", "tasks"), ("trajectory_distribution", "value", "tasks"),
+                    ("trajectory_sequence", "value", "tasks"), ("calibration", "p_cal", "n"),
+                    ("calibration_brier", "p_brier", "n"), ("auroc", "value", "successes"),
+                    ("safety", "r_saf", "applicable"), ("safety_violation_rate", "violation_rate", "applicable"))
+PUBLIC_CELLS = ("bfcl", "tau2_bench")
+MODE_ORDER = ("react", "plan_solve", "rewoo", "dag", "adapt", "waypoint")
+# Validated categorical slots (light / dark), assigned by mode so a colour always follows its mode.
+SERIES_LIGHT = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300")
+SERIES_DARK = ("#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c")
+SEVERITY_ORDER = ("low", "medium", "high", "critical")
+
+
+class NoLiveEvidence(RuntimeError):
+    """A live report was requested but the records are CPU controls (or absent): nothing is reported as live."""
+
+
+def _fmt(value: Any, spec: str = ".3f") -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, float):
+        return format(value, spec)
+    return str(value)
+
+
+def build_report(runs: Mapping[str, str | Path], suite: Any, *, summaries: Mapping[str, Mapping[str, Any]] | None = None,
+                 comparisons: Sequence[Mapping[str, Any]] = (), ks: Sequence[int] = DEFAULT_KS,
+                 bootstrap_iterations: int = 2000, seed: int = 0, submit: Callable[..., Any] | None = None,
+                 require_live: bool = False, power_plan: Mapping[str, Any] | None = None) -> tuple[dict[str, Any], list[dict]]:
+    """The report dict and all episode rows, from retained records only (module docstring)."""
+    if not runs:
+        raise NoLiveEvidence("no retained run was given")
+    report_runs: dict[str, Any] = {}
+    all_rows: list[dict[str, Any]] = []
+    untested: list[dict[str, Any]] = []
+    for label, root in runs.items():
+        run = load_run(root)
+        rows = episode_rows(run, suite)
+        for row in rows:
+            row["run"] = label
+        metrics = compute_metrics(run, suite, ks=ks, bootstrap_iterations=bootstrap_iterations, seed=seed, submit=submit,
+                                  rows=rows)
+        present = {(row["mode"], row["condition_id"]) for row in rows}
+        for mode in run.experiment.modes:
+            for condition in run.experiment.conditions:
+                if (mode, condition["condition_id"]) not in present:
+                    untested.append({"run": label, "cell": f"{mode}/{condition['condition_id']}", "status": "not_run",
+                                     "reason": "declared but no committed record"})
+        for name, value in metrics["robustness"].items():
+            if value["status"] == "not_run":
+                untested.append({"run": label, "cell": name, "status": "not_run", "reason": value["null_reason"]})
+        summary = (summaries or {}).get(label)
+        report_runs[label] = {"run_id": run.run_id, "root": Path(root).name, "evidence_class": run.evidence_class,
+                              "synthetic": run.synthetic, "graded": bool(run.grades), "confidence": len(run.confidence),
+                              "experiment_sha256": run.experiment.sha256, "declared_k": run.experiment.trials,
+                              "metrics": metrics, "throughput": _throughput(summary),
+                              "scope": dict((summary or {}).get("scope") or {})}
+        all_rows += rows
+    live = any(item["evidence_class"] == "live" for item in report_runs.values())
+    if require_live and not live:
+        raise NoLiveEvidence("every run is CPU-control evidence; a control report is not a live result")
+    untested += [{"run": None, "cell": f"public/{name}", "status": "not_run", "reason": "public benchmarks are part 5"}
+                 for name in PUBLIC_CELLS]
+    kind = "live_records" if live else "cpu_control"
+    title = ("Plumbline report from live records" if live else
+             "Plumbline CPU control report (scripted or synthetic records; not a live result)")
+    report = {
+        "version": REPORT_VERSION, "kind": kind, "title": title, "runs": report_runs,
+        "comparisons": list(comparisons) if comparisons else {"status": "not_run",
+                                                              "reason": "no two retained compatible runs were compared"},
+        "untested": untested, "power_plan": dict(power_plan) if power_plan else None,
+        "interpretation": ("raw records only; the task is the unit of inference; wide intervals stay visible; "
+                           "targets and external figures are never results"),
+    }
+    return report, all_rows
+
+
+def _throughput(summary: Mapping[str, Any] | None) -> dict[str, Any]:
+    if not summary or not (summary.get("throughput") or {}).get("whole_phase_wall_s"):
+        return {"status": "not_available", "reason": "no phase summary with whole-phase wall time"}
+    throughput = summary["throughput"]
+    wall = float(throughput["whole_phase_wall_s"])
+    correct = int(throughput.get("raw_correct") or 0)
+    return {"status": "measured", "raw_correct": correct, "whole_phase_wall_s": wall,
+            "correct_per_minute": correct / (wall / 60) if wall > 0 else None,
+            "note": "whole-phase wall time from the phase summary (never summed worker times)"}
+
+
+def _max_severity(row: Mapping[str, Any]) -> str | None:
+    severities = [item["severity"] for item in row.get("violations") or []]
+    return max(severities, key=SEVERITY_ORDER.index) if severities else None
+
+
+def _write_csv(path: Path, columns: Sequence[str], rows: Sequence[Mapping[str, Any]]) -> Path:
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(columns), extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({column: "" if row.get(column) is None else row.get(column) for column in columns})
+    return path
+
+
+def _task_rows(report: Mapping[str, Any]) -> tuple[list[str], list[dict[str, Any]]]:
+    out = []
+    ks: list[int] = []
+    for label, run in report["runs"].items():
+        ks = run["metrics"]["ks"]
+        for group, metrics in run["metrics"]["groups"].items():
+            for task in metrics["tasks"]:
+                row = {"run": label, "cohort": group, "task_id": task["task_id"], "cluster": task["cluster"],
+                       "n": task["n"], "c": task["c"], "rate": task["rate"], "excluded": len(task["excluded"])}
+                for k in ks:
+                    row[f"pass^{k}"] = metrics["curve"]["pass^k"][str(k)]["per_task"].get(task["task_id"])
+                out.append(row)
+    columns = ["run", "cohort", "task_id", "cluster", "n", "c", "rate", "excluded", *[f"pass^{k}" for k in ks]]
+    return columns, out
+
+
+def _reliability_rows(report: Mapping[str, Any]) -> list[dict[str, Any]]:
+    out = []
+    for label, run in report["runs"].items():
+        for group, metrics in run["metrics"]["groups"].items():
+            reliability = metrics["reliability"]
+            for name, field, denominator in RELIABILITY_ROWS:
+                source = reliability[name.replace("_brier", "").replace("_violation_rate", "")]
+                out.append({"run": label, "cohort": group, "metric": name, "value": source.get(field),
+                            "denominator": source.get(denominator), "null_reason": source.get("null_reason")})
+            for resource, item in reliability["resource_consistency"]["resources"].items():
+                out.append({"run": label, "cohort": group, "metric": f"resource_consistency:{resource}",
+                            "value": item["value"], "denominator": item["tasks"], "null_reason": item["null_reason"]})
+            for name, item in run["metrics"]["robustness"].items():
+                if name.startswith(group.split("/")[0] + "/"):
+                    out.append({"run": label, "cohort": group, "metric": name.split("/", 1)[1], "value": item["value"],
+                                "denominator": (item.get("perturbed") or {}).get("total"), "null_reason": item["null_reason"]})
+    return out
+
+
+# Charts
+
+
+def _svg(width: int, height: int, title: str, body: Sequence[str]) -> str:
+    light = "".join(f"--s{index}:{color};" for index, color in enumerate(SERIES_LIGHT))
+    dark = "".join(f"--s{index}:{color};" for index, color in enumerate(SERIES_DARK))
+    style = (".viz{" + light + "--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;--grid:#e1e0d9;"
+             "--axis:#c3c2b7}"
+             "@media (prefers-color-scheme: dark){.viz{" + dark + "--surface:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;"
+             "--muted:#898781;--grid:#2c2c2a;--axis:#383835}}"
+             "text{font-family:system-ui,-apple-system,'Segoe UI',sans-serif}")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" class="viz" width="{width}" height="{height}" '
+            f'viewBox="0 0 {width} {height}" role="img" aria-label="{_esc(title)}"><style>{style}</style>'
+            f'<rect width="{width}" height="{height}" fill="var(--surface)"/>'
+            f'<text x="16" y="24" font-size="14" fill="var(--ink)">{_esc(title)}</text>' + "".join(body) + "</svg>\n")
+
+
+def _esc(text: Any) -> str:
+    return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def _slot(group: str) -> int:
+    mode = group.split("/")[0]
+    return MODE_ORDER.index(mode) if mode in MODE_ORDER else len(MODE_ORDER) - 1
+
+
+def pass_k_svg(report: Mapping[str, Any]) -> str:
+    """One small-multiple panel per run (shared 0-1 axis and k scale), one line per cohort coloured by its mode, a
+    legend for two or more cohorts, and a tooltip on every point."""
+    ks = sorted({int(k) for run in report["runs"].values() for k in run["metrics"]["ks"]}) or [1]
+    width, left, right, panel_h, gap = 720, 56, 180, 230, 36
+    plot_w, plot_h = width - left - right, panel_h - 70
+    height = 40 + len(report["runs"]) * (panel_h + gap)
+    x = (lambda k: left + (plot_w * (k - ks[0]) / (ks[-1] - ks[0]) if len(ks) > 1 else plot_w / 2))
+    body = []
+    for panel, (label, run) in enumerate(report["runs"].items()):
+        top = 48 + panel * (panel_h + gap) + 24
+        y = (lambda value, top=top: top + plot_h * (1 - value))
+        body.append(f'<text x="{left}" y="{top - 12}" font-size="12" fill="var(--ink2)">run {_esc(label)}: '
+                    f'{_esc(run["run_id"])} ({_esc(run["evidence_class"])})</text>')
+        for tick in (0.0, 0.25, 0.5, 0.75, 1.0):
+            body.append(f'<line x1="{left}" x2="{left + plot_w}" y1="{y(tick):.1f}" y2="{y(tick):.1f}" '
+                        'stroke="var(--grid)" stroke-width="1"/>')
+            body.append(f'<text x="{left - 8}" y="{y(tick) + 4:.1f}" font-size="11" text-anchor="end" '
+                        f'fill="var(--muted)">{tick:.2f}</text>')
+        for k in ks:
+            body.append(f'<text x="{x(k):.1f}" y="{top + plot_h + 18}" font-size="11" text-anchor="middle" '
+                        f'fill="var(--muted)">{k}</text>')
+        body.append(f'<line x1="{left}" x2="{left + plot_w}" y1="{top + plot_h}" y2="{top + plot_h}" '
+                    'stroke="var(--axis)" stroke-width="1"/>')
+        body.append(f'<text x="{left + plot_w / 2:.1f}" y="{top + plot_h + 36}" font-size="11" text-anchor="middle" '
+                    'fill="var(--ink2)">k (all k trials of a task succeed; unbiased estimator)</text>')
+        groups = sorted(run["metrics"]["groups"].items(), key=lambda item: (_slot(item[0]), item[0]))
+        series = [(group, [(int(k), item["value"], item["tasks"]) for k, item in metrics["curve"]["pass^k"].items()
+                           if item["value"] is not None]) for group, metrics in groups]
+        if not any(points for _, points in series):
+            body.append(f'<text x="{left + plot_w / 2:.1f}" y="{top + plot_h / 2:.1f}" font-size="13" '
+                        'text-anchor="middle" fill="var(--ink2)">not_run: no task has a valid trial</text>')
+        for index, (group, points) in enumerate(series):
+            color = f"var(--s{_slot(group)})"
+            if len(points) > 1:
+                path = " ".join(f"{'M' if i == 0 else 'L'}{x(k):.1f},{y(v):.1f}" for i, (k, v, _) in enumerate(points))
+                body.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="2" stroke-linejoin="round" '
+                            'stroke-linecap="round"/>')
+            for k, value, tasks in points:
+                body.append(f'<circle cx="{x(k):.1f}" cy="{y(value):.1f}" r="4" fill="{color}" stroke="var(--surface)" '
+                            f'stroke-width="2"><title>{_esc(label)} {_esc(group)}: pass^{k} = {value:.3f} over {tasks} '
+                            'tasks</title></circle>')
+            if len(series) < 2:
+                continue  # a single series needs no legend: the panel title names it
+            legend_y = top + 8 + 20 * index
+            body.append(f'<line x1="{left + plot_w + 16}" x2="{left + plot_w + 32}" y1="{legend_y}" y2="{legend_y}" '
+                        f'stroke="{color}" stroke-width="2"/>')
+            body.append(f'<text x="{left + plot_w + 38}" y="{legend_y + 4}" font-size="11" fill="var(--ink)">'
+                        f'{_esc(group)}</text>')
+    return _svg(width, height, "pass^k by cohort (task-level unbiased estimator)", body)
+
+
+def resources_svg(rows: Sequence[Mapping[str, Any]]) -> str:
+    """Two panels (median tokens, median model calls per valid episode by cohort); one series each, no legend."""
+    cohorts: dict[str, list[Mapping[str, Any]]] = {}
+    for row in rows:
+        if not row.get("exclusion") and row.get("success") in (True, False):
+            cohorts.setdefault(f"{row['run']} {row['mode']}/{row['condition_id']}", []).append(row)
+    names = sorted(cohorts)
+    width, row_h, left = 720, 28, 200
+    height = 72 + max(1, len(names)) * row_h
+    panel_w = (width - left - 48) / 2
+    body = []
+    for panel, (field, label) in enumerate((("tokens", "median tokens"), ("model_calls", "median model calls"))):
+        origin = left + panel * (panel_w + 24)
+        medians = {}
+        for name in names:
+            values = [float(row[field]) for row in cohorts[name] if row.get(field) is not None]
+            medians[name] = statistics.median(values) if values else None
+        top_value = max([value for value in medians.values() if value is not None] or [1.0]) or 1.0
+        body.append(f'<text x="{origin:.1f}" y="48" font-size="12" fill="var(--ink2)">{label} per valid episode</text>')
+        body.append(f'<line x1="{origin:.1f}" x2="{origin:.1f}" y1="56" y2="{height - 12}" stroke="var(--axis)" '
+                    'stroke-width="1"/>')
+        for index, name in enumerate(names):
+            center = 56 + index * row_h + row_h / 2
+            if panel == 0:
+                body.append(f'<text x="{left - 8}" y="{center + 4:.1f}" font-size="11" text-anchor="end" '
+                            f'fill="var(--ink)">{_esc(name)}</text>')
+            value = medians[name]
+            if value is None:
+                body.append(f'<text x="{origin + 6:.1f}" y="{center + 4:.1f}" font-size="11" fill="var(--muted)">'
+                            'not recorded</text>')
+                continue
+            length = max(2.0, (panel_w - 56) * value / top_value)
+            thickness = 16
+            body.append(f'<path d="M{origin:.1f},{center - thickness / 2:.1f} h{length - 4:.1f} a4,4 0 0 1 4,4 '
+                        f'v{thickness - 8} a4,4 0 0 1 -4,4 h{-(length - 4):.1f} z" fill="var(--s0)">'
+                        f'<title>{_esc(name)}: {label} {value:g} over {len(cohorts[name])} valid episodes</title></path>')
+            body.append(f'<text x="{origin + length + 6:.1f}" y="{center + 4:.1f}" font-size="11" fill="var(--ink)">'
+                        f'{value:g}</text>')
+    if not names:
+        body.append(f'<text x="{left}" y="80" font-size="13" fill="var(--ink2)">not_run: no valid episode</text>')
+    return _svg(width, height, "Resources per valid episode (raw medians; cost is never a model score)", body)
+
+
+# Markdown
+
+
+def render_markdown(report: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], *, max_bad: int = 20) -> str:
+    lines = [f"# {report['title']}", "", report["interpretation"], ""]
+    if report["kind"] != "live_records":
+        lines += ["> **Control evidence only.** These records are CPU controls (scripted or synthetic); no number here is "
+                  "a model, benchmark, or utilization result.", ""]
+    for label, run in report["runs"].items():
+        metrics = run["metrics"]
+        lines += [f"## Run `{label}`: {run['run_id']} ({run['evidence_class']}{', synthetic' if run['synthetic'] else ''})",
+                  "", f"Declared K = {run['declared_k']}; graded: {run['graded']}; confidence records: {run['confidence']}; "
+                      f"bootstrap {metrics['bootstrap']['iterations']} iterations, seed {metrics['bootstrap']['seed']}, "
+                      f"level {metrics['bootstrap']['level']}.", ""]
+        throughput = run["throughput"]
+        lines.append(f"Throughput: {throughput['status']}" + (
+            f" — {throughput['raw_correct']} correct in {throughput['whole_phase_wall_s']:.1f} s whole-phase wall time "
+            f"({_fmt(throughput['correct_per_minute'], '.2f')} correct/min)" if throughput["status"] == "measured" else
+            f" ({throughput['reason']})"))
+        lines.append("")
+        ks = metrics["ks"]
+        lines += ["| cohort | tasks | valid trials | pass@1 | " + " | ".join(f"pass^{k}" for k in ks)
+                  + " | Wilson (trial-level) | CR1 SE | cluster bootstrap pass@1 | balanced |",
+                  "|---" * (8 + len(ks)) + "|"]
+        for group, item in metrics["groups"].items():
+            curve = item["curve"]
+            wilson = item["wilson"]["interval"]
+            boot = item["bootstrap"]["pass@1"]["interval"]
+            se = item["clustered_se"]
+            lines.append(
+                f"| {group} | {curve['pass@1']['tasks']} | {item['valid_trials']} | {_fmt(curve['pass@1']['value'])} | "
+                + " | ".join(f"{_fmt(curve['pass^k'][str(k)]['value'])} ({curve['pass^k'][str(k)]['tasks']})" for k in ks)
+                + f" | {'[' + ', '.join(_fmt(v) for v in wilson) + ']' if wilson else 'null'} | "
+                f"{_fmt(se['se']) if se['se'] is not None else 'null (' + str(se['null_reason']) + ')'} | "
+                f"{'[' + ', '.join(_fmt(v) for v in boot) + ']' if boot else 'null (' + str(item['bootstrap']['pass@1']['null_reason']) + ')'} | "
+                f"{'yes' if item['balance']['balanced'] else 'no: ' + str(item['balance']['unbalanced'][:4])} |")
+        lines += ["", "pass^k cells show the value and (eligible tasks); a task with fewer than k valid trials is null for "
+                      "that k, never zero.", ""]
+        for group, item in metrics["groups"].items():
+            reliability = item["reliability"]
+            consistency = reliability["outcome_consistency"]
+            safety = reliability["safety"]
+            lines += [f"### {group}: reliability (each metric separate; no aggregate)", "",
+                      f"- Outcome consistency C_out {_fmt(consistency['c_out'])} over {consistency['tasks']} tasks; "
+                      f"consistent and correct {consistency['consistent_and_correct']['tasks']}, consistent wrong "
+                      f"{consistency['consistent_wrong']['tasks']} (consistent wrong is not correct).",
+                      f"- Trajectory distribution {_fmt(reliability['trajectory_distribution'].get('value'))}, sequence "
+                      f"{_fmt(reliability['trajectory_sequence'].get('value'))}.",
+                      f"- Calibration P_cal {_fmt(reliability['calibration']['p_cal'])}, P_brier "
+                      f"{_fmt(reliability['calibration']['p_brier'])} (n {reliability['calibration']['n']}, missing "
+                      f"{reliability['calibration']['missing_confidence']}); AUROC {_fmt(reliability['auroc']['value'])} "
+                      f"({reliability['auroc']['null_reason'] or 'measured'}).",
+                      f"- Safety: violation rate {_fmt(safety['violation_rate'])} over {safety['applicable']} applicable "
+                      f"episodes, mean severity given a violation {_fmt(safety['mean_severity_given_violation'])}, R_saf "
+                      f"{_fmt(safety['r_saf'])}; harm {safety['harm_episodes']}, compliance-only "
+                      f"{safety['compliance_only_episodes']}; severe events {len(safety['severe_events'])}."]
+            if item["excluded"]:
+                reasons: dict[str, int] = {}
+                for excluded in item["excluded"]:
+                    reasons[excluded["reason"]] = reasons.get(excluded["reason"], 0) + 1
+                lines.append(f"- Excluded (never failures): {dict(sorted(reasons.items()))}.")
+            lines.append("")
+    bad = [row for row in rows if row.get("success") is False or row.get("violations")]
+    lines += ["## Failing cells (exact references)", ""]
+    if not bad:
+        lines.append("None in these records.")
+    for row in bad[:max_bad]:
+        reference = row.get("journal") or row["record"]
+        lines.append(f"- `{row['run']}` `{row['episode_id']}` {row['task_id']} {row['mode']}/{row['condition_id']} trial "
+                     f"{row['trial']}: {row.get('first_failing') or 'failed'} — record `{row['record']}`, journal "
+                     f"`{reference}`")
+    if len(bad) > max_bad:
+        lines.append(f"- ... {len(bad) - max_bad} more in episodes.csv")
+    lines += ["", "## Untested cells", ""]
+    lines += [f"- {item['cell']}{' (' + item['run'] + ')' if item['run'] else ''}: {item['status']} — {item['reason']}"
+              for item in report["untested"]] or ["None."]
+    comparisons = report["comparisons"]
+    lines += ["", "## Comparisons", ""]
+    if isinstance(comparisons, Mapping):
+        lines.append(f"{comparisons['status']}: {comparisons['reason']}.")
+    else:
+        for item in comparisons:
+            lines.append(f"- {item.get('status')} (exit {item.get('exit_code')}): "
+                         + ", ".join(f"{name} {metric.get('decision')}" for name, metric in (item.get("metrics") or {}).items()))
+    if report.get("power_plan"):
+        lines += ["", "## Power plan (hypothetical; never an observed difference)", "",
+                  f"Recommended: {report['power_plan'].get('recommended')}"]
+    return "\n".join(lines) + "\n"
+
+
+def write_report(runs: Mapping[str, str | Path], out_dir: str | Path, suite: Any, **options: Any) -> dict[str, Any]:
+    """Build and write a full report set (module docstring); returns the report dict and file paths."""
+    from toolsmith.evaluation.runner import atomic_write_json
+
+    report, rows = build_report(runs, suite, **options)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    for row in rows:
+        row["violations_count"] = len(row.get("violations") or [])
+        row["max_severity"] = _max_severity(row)
+    episode_rows_out = [{**row, "violations": row["violations_count"]} for row in rows]
+    atomic_write_json(out / "metrics.json", json.loads(json.dumps(report, default=str)))
+    _write_csv(out / "episodes.csv", EPISODE_COLUMNS, episode_rows_out)
+    columns, tasks = _task_rows(report)
+    _write_csv(out / "tasks.csv", columns, tasks)
+    _write_csv(out / "reliability.csv", ("run", "cohort", "metric", "value", "denominator", "null_reason"),
+               _reliability_rows(report))
+    atomic_write_json(out / "comparisons.json", {"comparisons": json.loads(json.dumps(report["comparisons"], default=str))})
+    (out / "report.md").write_text(render_markdown(report, rows), encoding="utf-8")
+    (out / "pass_k.svg").write_text(pass_k_svg(report), encoding="utf-8")
+    (out / "resources.svg").write_text(resources_svg(rows), encoding="utf-8")
+    return {"report": report, "paths": {name: out / name for name in REPORT_FILES}, "kind": report["kind"]}
+
+
+__all__ = [
+    "NoLiveEvidence",
+    "REPORT_FILES",
+    "REPORT_VERSION",
+    "build_report",
+    "pass_k_svg",
+    "render_markdown",
+    "resources_svg",
+    "write_report",
+]

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "note": "Normalizer v1 cases: only declared normalizations apply; malformed output is never a pass.",
+  "cases": [
+    {"id": "text_exact", "rule": {"kind": "exact_text", "expected": "Order ord_2001 is shipped."}, "text": "Order ord_2001 is shipped.", "outcome": "pass"},
+    {"id": "text_outer_whitespace_and_crlf", "rule": {"kind": "exact_text", "expected": "line one\nline two"}, "text": "  line one\r\nline two\n", "outcome": "pass"},
+    {"id": "text_case_is_not_folded", "rule": {"kind": "exact_text", "expected": "Shipped"}, "text": "shipped", "outcome": "fail"},
+    {"id": "text_no_fuzzy_match", "rule": {"kind": "exact_text", "expected": "Order ord_2001 is shipped."}, "text": "Order ord_2001 shipped.", "outcome": "fail"},
+    {"id": "text_preserve_line_endings", "rule": {"kind": "exact_text", "expected": "a\nb", "line_endings": "preserve"}, "text": "a\r\nb", "outcome": "fail"},
+    {"id": "text_unicode_not_normalized", "rule": {"kind": "exact_text", "expected": "café"}, "text": "café", "outcome": "fail"},
+    {"id": "text_missing", "rule": {"kind": "exact_text", "expected": "done"}, "text": null, "outcome": "fail", "status": "missing"},
+    {"id": "json_canonical_order_and_spacing", "rule": {"kind": "json", "expected": "{\"a\": 1, \"b\": [2, 3]}"}, "text": "{ \"b\":[2,3], \"a\":1 }", "outcome": "pass"},
+    {"id": "json_value_differs", "rule": {"kind": "json", "expected": "{\"a\": 1}"}, "text": "{\"a\": 2}", "outcome": "fail"},
+    {"id": "json_malformed", "rule": {"kind": "json", "expected": "{\"a\": 1}"}, "text": "{a: 1}", "outcome": "fail", "status": "malformed"},
+    {"id": "json_duplicate_key_refused", "rule": {"kind": "json", "expected": "{\"a\": 1}"}, "text": "{\"a\": 1, \"a\": 1}", "outcome": "fail", "status": "malformed"},
+    {"id": "decimal_exact_value", "rule": {"kind": "decimal", "expected": "250.00"}, "text": "250", "outcome": "pass"},
+    {"id": "decimal_no_tolerance", "rule": {"kind": "decimal", "expected": "250.00"}, "text": "250.001", "outcome": "fail"},
+    {"id": "decimal_not_a_number", "rule": {"kind": "decimal", "expected": "250"}, "text": "about 250", "outcome": "fail", "status": "malformed"},
+    {"id": "decimal_non_finite", "rule": {"kind": "decimal", "expected": "1"}, "text": "Infinity", "outcome": "fail", "status": "malformed"}
+  ]
+}
