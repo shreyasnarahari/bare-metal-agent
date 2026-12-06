@@ -48,6 +48,19 @@ queue backup, then the manifest last, verifying each byte count and SHA-256
 before marking that revision durable. An unfinished mirror is visible as lag.
 Drain and verify happen only at phase boundaries (``drain``).
 
+**Conditions (part 4).** ``prepare_run(..., conditions=ConditionPlan)`` expands
+the grid with the plan's eligibility hook and writes ``conditions/validation.json``
+and every non-clean resolved condition (``conditions/<episode_id>.json``) once,
+exactly on resume, before any claim. A non-eligible resolved condition commits
+``ineligible``, ``invalid_perturbation``, or ``invalid_paraphrase`` without any
+model or tool call (excluded from agent denominators, retained with its id). An
+eligible one runs through ``OwnSuiteAdapter`` with its ``ConditionedEpisode``; a
+client that cannot apply a raw-model schedule commits
+``condition_setup_failure`` (a harness failure, never an agent parse failure).
+The record links the resolved condition, the validation table, the derived
+suite, and the condition trace; the replay barrier re-derives all of them.
+Deliberate tool and model faults are condition outcomes, never infrastructure.
+
 ``SimulatedCrash`` (a ``BaseException``) at the named ``CRASH_POINTS`` stands in
 for a process kill in tests and the CPU gate: nothing is cleaned up.
 """
@@ -186,11 +199,22 @@ class OpenRun:
 
 
 def prepare_run(root: str | Path, config: RunConfig, experiment: Any, suite: Any, *, frozen_sha256: str | None = None,
-                secrets: Sequence[str] = ()) -> OpenRun:
-    """Open (or create) the experiment manifest, grid, and queue exactly; enqueue every declared episode."""
+                secrets: Sequence[str] = (), conditions: Any = None) -> OpenRun:
+    """Open (or create) the experiment manifest, grid, and queue exactly; enqueue every declared episode. With
+    non-clean conditions, ``conditions`` (a ``ConditionPlan``; default: a plan that requires validation) resolves
+    every episode and its resolved conditions are written before any claim."""
     root = Path(root)
     experiment = open_experiment_manifest(root / "experiment.json", experiment)
-    grid = open_grid(root / "grid.json", expand_grid(config, experiment, suite, frozen_sha256=frozen_sha256))
+    conditioned = any(item.kind != "clean" for item in config.conditions)
+    if conditioned and conditions is None:
+        from .conditions import ConditionPlan
+
+        conditions = ConditionPlan(suite)
+    eligibility = conditions.eligibility if conditioned else None
+    grid = open_grid(root / "grid.json", expand_grid(config, experiment, suite, frozen_sha256=frozen_sha256,
+                                                     eligibility=eligibility))
+    if conditioned:
+        conditions.write_resolved(root, grid, experiment)
     queue = SQLiteQueue(root / QUEUE_PATH, experiment_sha256=experiment.sha256, grid_sha256=grid.sha256, secrets=secrets)
     try:
         added = queue.enqueue(grid.episodes)
@@ -384,7 +408,8 @@ class EpisodeRunner:
                  backend: Any = None, max_attempts: int = DEFAULT_MAX_ATTEMPTS, abort_limit: int | None = None,
                  effects: Callable[[Any], str] = own_suite_effects, checkpointer: Checkpointer | None = None,
                  crash: Callable[[str, EpisodeSpec], None] | None = None, context_factory: Any = None,
-                 oracle: StateOracle | None = None, log: Callable[[str], None] | None = None) -> None:
+                 oracle: StateOracle | None = None, log: Callable[[str], None] | None = None,
+                 conditions: Any = None) -> None:
         if max_attempts < 1 or max_attempts > 20:
             raise ValueError("max_attempts must be in [1, 20]")
         self.run_state = open_run
@@ -414,6 +439,11 @@ class EpisodeRunner:
         self.context_factory = context_factory
         self.oracle = oracle or StateOracle()
         self.log = log or (lambda message: None)
+        self.conditions = conditions
+        if self.conditions is None and any(spec.condition.kind != "clean" for spec in self.grid.episodes):
+            from .conditions import ConditionPlan
+
+            self.conditions = ConditionPlan.from_root(self.root, suite)
         self._phase: dict[str, str] = {}
         self._phase_lock = threading.Lock()
         self._ready_since = time.monotonic()
@@ -591,14 +621,27 @@ class EpisodeRunner:
         if self._budget_used(claim) >= self.max_attempts:
             return self._commit_exhausted(claim, None, reason="attempts_exhausted_before_start")
         self._crash("after_claim", spec)
+        attempt_dir = self.root / attempt_relative(spec.episode_id, claim.attempt)
+        conditioned = None
+        broker = replace(self.broker_for(spec), retries=0)  # Plumbline owns infrastructure retries
+        if spec.condition.kind != "clean":
+            from .conditions import ConditionedEpisode, read_resolved
+
+            resolved = read_resolved(self.root, spec.episode_id)
+            if not resolved.eligible:
+                return self._commit_condition(claim, resolved, None)
+            conditioned = ConditionedEpisode.prepare(self.suite, resolved, attempt_dir,
+                                                     suites_dir=self.root / "conditions" / "suites")
+            factory = broker.react_client_factory if spec.mode == "react" else None
+            problem = conditioned.setup_problem(factory) if spec.eligible else None
+            if problem is not None:
+                return self._commit_condition(claim, resolved, conditioned, setup_problem=problem)
         environment, initial = self._environment(spec)
         self.queue.event(claim, "environment_ready", kind=initial.kind, initial_state_sha256=initial.sha256,
                          effects=effects, attempt=claim.attempt)
         self._crash("after_environment", spec)
-        attempt_dir = self.root / attempt_relative(spec.episode_id, claim.attempt)
         adapter = OwnSuiteAdapter(self.suite, manifests={spec.mode: self.mode_manifests[spec.mode]}, run_root=attempt_dir,
-                                  backend=self.backend)
-        broker = replace(self.broker_for(spec), retries=0)  # Plumbline owns infrastructure retries
+                                  backend=self.backend, condition=conditioned)
         try:
             agent = adapter.run(spec.key, environment, broker)
         except Exception as exc:
@@ -610,6 +653,8 @@ class EpisodeRunner:
                              evidence={"error": str(exc)[:500]})
             raise HarnessError(f"{spec.episode_id} ({spec.task_id}/{spec.mode}): {type(exc).__name__}: {exc}") from exc
         agent = replace(agent, run_dir=f"{attempt_relative(spec.episode_id, claim.attempt)}/{agent.run_dir}")
+        if conditioned is not None:
+            conditioned.write_traces()
         unit = agent.unit_result()
         self.queue.event(claim, "agent_finished", outcome=agent.outcome, reason_code=agent.reason_code,
                          unit_result_sha256=unit.result_sha256, model_calls=unit.model_calls)
@@ -617,21 +662,45 @@ class EpisodeRunner:
         if agent.outcome in INFRASTRUCTURE_UNIT_OUTCOMES:
             return self._infrastructure(claim, agent, agent.reason_code or agent.outcome, None)
         self._set_phase(spec.episode_id, "grading")
-        result = self._grade(agent)
+        result = self._grade(agent, source=conditioned.source if conditioned is not None else None)
         self.queue.event(claim, "oracle_finished", passed=result.passed if result is not None else None,
                          oracle=result is not None)
         self._crash("after_oracle", spec)
         links = link_waypoint_run(self.root, self.root / agent.run_dir)
-        record = episode_record_for(self.experiment, agent, result, links)
+        if conditioned is not None:
+            links += conditioned.links(self.root)
+        record = episode_record_for(self.experiment, agent, result, links, condition_id=spec.key.condition_id)
         return self._commit_record(claim, record, agent=agent, oracle_passed=result.passed if result is not None else None)
 
-    def _grade(self, agent: AgentRunRecord) -> Any:
+    def _commit_condition(self, claim: Claim, resolved: Any, conditioned: Any, *,
+                          setup_problem: str | None = None) -> dict[str, Any]:
+        """Commit a condition that cannot run: ``ineligible``, an invalid variant, or a setup failure (no model call)."""
+        from .conditions import INELIGIBLE_STATUS, INVALID_STATUSES, PARAPHRASES_FILE, SETUP_FAILURE, VALIDATION_FILE
+        from .manifest import link_file
+
+        spec = claim.episode
+        if setup_problem is not None:
+            status, reason = SETUP_FAILURE, f"condition_setup:{setup_problem}"
+        else:
+            head = resolved.applicability.split(":", 1)[0]
+            status, reason = INVALID_STATUSES.get(head, INELIGIBLE_STATUS), resolved.applicability
+        links = [link_file(self.root, self.root / "conditions" / f"{spec.episode_id}.json")]
+        for name in (VALIDATION_FILE, PARAPHRASES_FILE):
+            if (self.root / name).is_file():
+                links.append(link_file(self.root, self.root / name))
+        record = EpisodeRecord(self.experiment.run_id, spec.episode_id, spec.key.as_dict(), self.experiment.evidence_class,
+                               None, status, None, None, tuple(links), self.experiment.sha256)
+        return self._commit_record(claim, record, agent=None, oracle_passed=None, reason=reason,
+                                   extra={"condition": resolved.condition_id, "variant_id": resolved.variant_id,
+                                          "applicability": resolved.applicability})
+
+    def _grade(self, agent: AgentRunRecord, *, source: Any = None) -> Any:
         from waypoint.manifest import load_run_manifest
 
         run_dir = self.root / agent.run_dir
         try:
             capture = capture_unit(self.suite, run_dir, agent.unit_result(), load_run_manifest(run_dir / "manifest.json"),
-                                   context_factory=self.context_factory)
+                                   context_factory=self.context_factory, source=source)
         except CaptureUnavailable:
             return None
         task = self.tasks[agent.task_id]
@@ -656,12 +725,12 @@ class EpisodeRunner:
                           detail: str | None = None) -> dict[str, Any]:
         spec = claim.episode
         if agent is not None and agent.outcome == EXHAUSTED:
-            links = link_waypoint_run(self.root, self.root / agent.run_dir)
-            record = episode_record_for(self.experiment, agent, None, links)
+            links = link_waypoint_run(self.root, self.root / agent.run_dir) + self._condition_links(spec, claim.attempt)
+            record = episode_record_for(self.experiment, agent, None, links, condition_id=spec.key.condition_id)
         else:
             record = EpisodeRecord(self.experiment.run_id, spec.episode_id, spec.key.as_dict(),
-                                   self.experiment.evidence_class, None, EXHAUSTED, None, None, (),
-                                   self.experiment.sha256)
+                                   self.experiment.evidence_class, None, EXHAUSTED, None, None,
+                                   tuple(self._condition_links(spec, None)), self.experiment.sha256)
         outcome = self._commit_record(claim, record, agent=agent, oracle_passed=None, reason=reason, detail=detail)
         return {**outcome, "infrastructure": True}
 
@@ -670,12 +739,38 @@ class EpisodeRunner:
         spec = claim.episode
         attempt_dir = self.root / attempt_relative(spec.episode_id, claim.attempt)
         links = []
-        for run_dir in sorted(path for path in attempt_dir.iterdir() if path.is_dir()) if attempt_dir.is_dir() else []:
+        for run_dir in sorted(path for path in attempt_dir.iterdir() if path.is_dir() and path.name != "condition") \
+                if attempt_dir.is_dir() else []:
             links += link_waypoint_run(self.root, run_dir)
+        links += self._condition_links(spec, None)
         record = EpisodeRecord(self.experiment.run_id, spec.episode_id, spec.key.as_dict(), self.experiment.evidence_class,
                                None, UNKNOWN_EFFECTS, None, None, tuple(links), self.experiment.sha256)
         return self._commit_record(claim, record, agent=None, oracle_passed=None, reason=reason,
                                    detail=None, extra={"effects": effects, "proof": dict(proof or {})})
+
+    def _condition_links(self, spec: EpisodeSpec, attempt: int | None) -> list[Any]:
+        """A non-clean episode's resolved condition and validation table (and, for a run attempt, its derived suite and
+        trace), so every record of a condition episode re-derives its condition at replay."""
+        from .conditions import PARAPHRASES_FILE, VALIDATION_FILE
+        from .manifest import link_file
+
+        if spec.condition.kind == "clean":
+            return []
+        links = [link_file(self.root, self.root / "conditions" / f"{spec.episode_id}.json")]
+        for name in (VALIDATION_FILE, PARAPHRASES_FILE):
+            if (self.root / name).is_file():
+                links.append(link_file(self.root, self.root / name))
+        if attempt is not None:
+            from .conditions import changes_task, derived_source, read_resolved
+
+            resolved = read_resolved(self.root, spec.episode_id)
+            if changes_task(resolved):
+                source = derived_source(self.suite, resolved, self.root / "conditions" / "suites")
+                links.append(link_file(self.root, Path(source.path)))
+            path = self.root / attempt_relative(spec.episode_id, attempt) / "condition" / "trace.json"
+            if path.is_file():
+                links.append(link_file(self.root, path))
+        return links
 
     def _commit_record(self, claim: Claim, record: EpisodeRecord, *, agent: AgentRunRecord | None,
                        oracle_passed: bool | None, reason: str | None = None, detail: str | None = None,

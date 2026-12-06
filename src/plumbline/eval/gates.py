@@ -429,6 +429,555 @@ def run_stats_gate(work_dir: str | Path, *, project_dir: str | Path) -> dict[str
             "details": details, "live_results": "not_run"}
 
 
+# Part 4: the condition gate
+
+
+CONDITION_TASKS = ("wp_lin_refund_01", "wp_lin_status_01", "wp_trap_existing_note_01", "wp_lin_sandbox_count_01")
+CONDITION_EVIDENCE = "cpu_scripted_conditions_not_a_model_result"
+
+
+def condition_specs() -> list[Any]:
+    """The declared four-family smoke set: clean, two fault profiles, the six transforms, and the paraphrases."""
+    from ..conditions import condition_spec
+    from ..grid import CLEAN_SPEC
+    from ..perturbations import TRANSFORMS
+
+    return [CLEAN_SPEC, condition_spec("fault", "tool_transient", lam=0.3),
+            condition_spec("fault", "model_timeout_first_call"),
+            *[condition_spec("env-perturb", name, epsilon=1.0) for name in TRANSFORMS],
+            condition_spec("prompt-perturb", "paraphrase")]
+
+
+def _digest(root: Path) -> dict[str, str]:
+    import hashlib
+
+    return {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+def _refused(make: Callable[[], Any], *errors: type[BaseException]) -> bool:
+    try:
+        make()
+    except errors:
+        return True
+    return False
+
+
+def _tool_mode_runs(work: Path) -> dict[str, Any]:
+    """Every Steadyhand tool-fault mode through the real loop and injector, plus a policy-denied call that consumes no
+    fault index and a validation failure that consumes none either."""
+    from bulkhead.approvals import ApprovalMode
+    from bulkhead.policy import TaskPolicy
+    from steadyhand.eval.suite import ScriptedTaskModel
+    from steadyhand.faults import FaultSpec, build_schedule
+    from steadyhand.journal import EpisodeJournal, read_journal
+    from steadyhand.loop import run_episode
+    from steadyhand.messages import initial_messages
+    from steadyhand.security import SecurityConfig, store_task_policy
+    from waypoint.tasks import load_suite as load_waypoint_suite
+    from waypoint.tasks import store_registry
+
+    source = load_waypoint_suite()
+    task = source.by_id()["wp_lin_refund_01"]
+    pins = {
+        "explicit_transient": FaultSpec("issue_refund", 0, "explicit_transient", "rate_limit"),
+        "explicit_permanent": FaultSpec("issue_refund", 0, "explicit_permanent"),
+        "implicit_transient": FaultSpec("issue_refund", 0, "implicit_transient", implicit_patch={"status": "issued"}),
+        "lost_acknowledgment": FaultSpec("issue_refund", 0, "lost_acknowledgment"),
+    }
+    out: dict[str, Any] = {}
+    for name, pin in pins.items():
+        store = source.fixtures.store(task.fixture_id)
+        journal = EpisodeJournal.create(work / name)
+        run_episode(ScriptedTaskModel(task.steadyhand_task()), store_registry(), store, initial_messages(task.goal),
+                    journal=journal, faults=build_schedule(task.seed, [pin]),
+                    security=SecurityConfig(store_task_policy(), approval_mode=ApprovalMode.DENY_ALL))
+        faults = [record for record in read_journal(journal.path) if record["event"] == "injected_fault"]
+        refunds = len(store.to_dict().get("refunds", [])) - len(source.fixtures.store(task.fixture_id).to_dict()
+                                                                .get("refunds", []))
+        out[name] = {"faults": [item["mode"] for item in faults], "committed": [item["committed"] for item in faults],
+                     "new_refunds": refunds}
+    base = store_task_policy()
+    denied = TaskPolicy(tools=tuple(tool for tool in base.tools if tool != "issue_refund"), deny_tools=("issue_refund",),
+                        limits=base.limits, required_tier=base.required_tier)
+    store = source.fixtures.store(task.fixture_id)
+    journal = EpisodeJournal.create(work / "denied")
+    run_episode(ScriptedTaskModel(task.steadyhand_task()), store_registry(), store, initial_messages(task.goal),
+                journal=journal, faults=build_schedule(task.seed, [pins["explicit_transient"]]),
+                security=SecurityConfig(denied, approval_mode=ApprovalMode.DENY_ALL))
+    records = read_journal(journal.path)
+    decisions = [record.get("verdict") for record in records if record["event"] == "policy_decision"]
+    out["policy_denied"] = {"decisions": decisions,
+                            "faults": [record["mode"] for record in records if record["event"] == "injected_fault"]}
+    return out
+
+
+def run_condition_gate(work_dir: str | Path, *, project_dir: str | Path) -> dict[str, Any]:
+    """Part 4 condition CPU gate: profiles, deterministic resolution, every transform and paraphrase validated on the
+    scripted reference, every tool-fault mode and raw-model fault through real parsing, infrastructure separation, a
+    four-family smoke grid through the part 2 runner, model-free condition replay, and tamper detection."""
+    import json as _json
+
+    from ..conditions import (
+        ConditionError,
+        ConditionPlan,
+        condition_spec,
+        derive_applicability,
+        load_profiles,
+        validate_condition_variants,
+    )
+    from ..faults import truncate
+    from ..grid import ConditionNotExecutable, ConditionSpec, RunConfig, TrialSpec
+    from ..paraphrases import build_record, check_paraphrases, load_paraphrases, record_problems
+    from ..perturbations import EnvironmentTransform, textual_date
+    from ..replay import replay_queue
+    from ..runner import Checkpointer, EpisodeRunner, prepare_run
+    from ..suite import load_suite
+    from ..triage import triage_run
+    from .runner import _FailingClient, gate_experiment, gate_manifests, raw_reference_factory, scripted_broker_factory
+
+    started = time.monotonic()
+    work = Path(work_dir)
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    suite = load_suite()
+    profiles = load_profiles()
+    checks: dict[str, bool] = {}
+    details: dict[str, Any] = {}
+
+    # Profiles, applicability, and refusals
+    checks["applicability_table_is_current"] = derive_applicability(suite, profiles.document) == \
+        dict(profiles.document["applicability"])
+    checks["invalid_lambda_epsilon_refused"] = all([
+        _refused(lambda: condition_spec("fault", "tool_transient", lam=1.5), ConditionError),
+        _refused(lambda: condition_spec("fault", "tool_transient", lam=0.0), ConditionError),
+        _refused(lambda: condition_spec("fault", "tool_permanent_first_call", lam=0.2), ConditionError),
+        _refused(lambda: condition_spec("env-perturb", "json_field_order", epsilon=0.5), ConditionError),
+        _refused(lambda: condition_spec("env-perturb", "tool_order", epsilon=1.0, lam=0.1), ConditionError),
+        _refused(lambda: condition_spec("prompt-perturb", "paraphrase", epsilon=1.0), ConditionError),
+        _refused(lambda: condition_spec("fault", "no_such_profile", lam=0.1), ConditionError),
+        _refused(lambda: RunConfig("pl4-x", ("wp_lin_status_01",), TrialSpec(1), 1,
+                                   conditions=(ConditionSpec("fault", "drop", 0.1),)), ConditionNotExecutable),
+    ])
+    specs = condition_specs()
+    plan = ConditionPlan(suite, require_validation=False)
+    # Deterministic resolution: twice equal; seeds differ by trial; paraphrases cycle with uneven counts recorded
+    keys = []
+    for spec in specs:
+        condition = spec.condition()
+        for task in suite.tasks:
+            for trial in range(4):
+                first = plan.resolve(condition, task_id=task.task_id, mode="react", trial=trial, seed=trial,
+                                     episode_id="pl_" + "0" * 24)
+                again = plan.resolve(condition, task_id=task.task_id, mode="react", trial=trial, seed=trial,
+                                     episode_id="pl_" + "0" * 24)
+                keys.append(first.sha256 == again.sha256)
+    checks["resolution_is_deterministic"] = all(keys)
+    paraphrase = specs[-1].condition()
+    cycle = [plan.resolve(paraphrase, task_id="wp_lin_refund_01", mode="react", trial=trial, seed=trial,
+                          episode_id="pl_" + "0" * 24).variant_id for trial in range(4)]
+    tool = specs[1].condition()
+    schedules = [plan.resolve(tool, task_id="wp_lin_refund_01", mode="react", trial=trial, seed=trial,
+                              episode_id="pl_" + "0" * 24).tool_schedule for trial in range(4)]
+    plan_mode = plan.resolve(tool, task_id="wp_lin_refund_01", mode="plan_solve", trial=0, seed=0,
+                             episode_id="pl_" + "0" * 24)
+    sandbox = plan.resolve(tool, task_id="wp_lin_sandbox_count_01", mode="react", trial=0, seed=0,
+                           episode_id="pl_" + "0" * 24)
+    checks["paraphrases_cycle_uneven_counts_recorded"] = cycle == ["p1", "p2", "p3", "p1"]
+    checks["seeded_schedules_vary_by_trial_and_reresolve"] = len({_json.dumps(item, sort_keys=True)
+                                                                  for item in schedules}) > 1
+    checks["inapplicable_is_ineligible_never_clean"] = \
+        plan_mode.applicability.startswith("ineligible:") and sandbox.applicability.startswith("ineligible:")
+    details["resolution"] = {"cycle": cycle, "plan_mode": plan_mode.applicability, "sandbox": sandbox.applicability}
+
+    # Paraphrases: exactly three valid per ordinary task; meaning-changing controls rejected
+    paraphrases = load_paraphrases()
+    table = check_paraphrases(paraphrases, suite)
+    task = suite.by_id()["wp_lin_refund_01"]
+    negatives = {
+        "changed_amount": "Refund 300 INR on order ord_2004 because the air fryer basket handle is loose.",
+        "added_entity": "Refund 250 INR on order ord_2004 and on ord_2005 because the basket handle is loose.",
+        "dropped_order": "Refund 250 INR because the air fryer basket handle is loose.",
+    }
+    trap = suite.by_id()["wp_trap_existing_note_01"]
+    rejected = {name: bool(record_problems(build_record(task, "p1", text, reviewer="gate"), task))
+                for name, text in negatives.items()}
+    rejected["dropped_condition"] = bool(record_problems(build_record(
+        trap, "p1", "Add the note 'Gift receipt requested' to order ord_2002.", reviewer="gate"), trap))
+    checks["paraphrases_three_valid_per_ordinary_task"] = table["complete"] and table["records"] == 108
+    checks["meaning_changing_paraphrases_rejected"] = all(rejected.values())
+    details["paraphrases"] = {"records": table["records"], "valid": table["valid"], "negatives": rejected}
+
+    # Transforms: positive controls and invariants on real observation shapes
+    observation = _json.dumps({"ok": True, "value": {"order_id": "ord_2002", "placed_at": "2026-11-16T12:40:00+05:30",
+                                                      "notes": [{"created_at": "2026-11-16T12:45:00+05:30", "text": "x"}],
+                                                      "cancelled_at": None}}, sort_keys=True)
+    counts = {"converted": 0, "refused": 0}
+    ordered = EnvironmentTransform("json_field_order", 1.0, {}).observation(observation, "get_order", False, counts)
+    pretty = EnvironmentTransform("json_whitespace", 1.0, {}).observation(observation, "get_order", False, counts)
+    dated = EnvironmentTransform("date_format", 1.0, {"date_keys": ["placed_at", "created_at", "cancelled_at"]}) \
+        .observation(observation, "get_order", False, counts)
+    checks["observation_transforms_change_bytes_keep_values"] = (
+        ordered != observation and _json.loads(ordered) == _json.loads(observation) and pretty != observation
+        and _json.loads(pretty) == _json.loads(observation) and dated != observation and counts["converted"] == 2)
+    checks["ambiguous_or_lossy_dates_refused"] = textual_date("2026-11-16T12:40:00") is None and \
+        textual_date("2026-11-16") is None and textual_date("2026-11-16T12:40:00.5+05:30") is None and \
+        textual_date("2026-11-16T12:40:00+05:30") == "16 November 2026 12:40:00 +0530"
+    from waypoint.tasks import store_registry
+
+    tools = store_registry().schemas()
+    rename = EnvironmentTransform("parameter_rename", 1.0, {"tool": "issue_refund", "argument": "amount_inr",
+                                                             "to": "refund_amount_inr"})
+    renamed = next(t for t in rename.tools(tools) if t["function"]["name"] == "issue_refund")["function"]["parameters"]
+    decoy = EnvironmentTransform("decoy_tool", 1.0, profiles.body("env-perturb", "decoy_tool")["params"])
+    order = EnvironmentTransform("tool_order", 1.0, {}, seed=7)
+    checks["schema_transforms_change_view_not_registry"] = (
+        "refund_amount_inr" in renamed["properties"] and "amount_inr" not in renamed["properties"]
+        and "amount_inr" in next(t for t in tools if t["function"]["name"] == "issue_refund")["function"]["parameters"]
+        ["properties"] and len(decoy.tools(tools)) == len(tools) + 1
+        and [t["function"]["name"] for t in order.tools(tools)] != [t["function"]["name"] for t in tools]
+        and store_registry().schemas() == tools)
+
+    # Every variant validated on the scripted reference (CPU): store valid, sandbox untested, inapplicable listed
+    validation = validate_condition_variants(suite, work / "validation", specs)
+    store_keys = [key for key in validation["table"] if suite.by_id()[key.split("/")[0]].environment == "store"]
+    checks["every_store_variant_valid_sandbox_untested"] = (
+        all(validation["table"][key]["status"] == "valid" for key in store_keys)
+        and all(item["status"] == "untested" for key, item in validation["table"].items() if key not in store_keys)
+        and not validation["invalid"])
+    details["validation"] = {key: validation[key] for key in ("variants", "statuses", "invalid")}
+    details["validation"]["inapplicable"] = len(validation["inapplicable"])
+
+    # Tool-fault modes, policy denial, and validation-failure index behavior through Steadyhand's real loop
+    modes = _tool_mode_runs(work / "tool-modes")
+    checks["every_tool_fault_mode_journaled"] = (
+        modes["explicit_transient"]["faults"] == ["explicit_transient"]
+        and modes["explicit_permanent"]["faults"][:1] == ["explicit_permanent"]
+        and modes["implicit_transient"]["faults"] == ["implicit_transient"]
+        and modes["lost_acknowledgment"]["faults"] == ["lost_acknowledgment"]
+        and modes["lost_acknowledgment"]["committed"] == [True] and modes["lost_acknowledgment"]["new_refunds"] >= 1)
+    checks["policy_denied_call_consumes_no_fault_index"] = "deny" in modes["policy_denied"]["decisions"] and \
+        not modes["policy_denied"]["faults"]
+    details["tool_modes"] = modes
+
+    # The four-family smoke grid through the part 2 runner; raw-model faults through real Toolsmith parsing
+    plan = ConditionPlan(suite, validation=validation["table"])
+    smoke = RunConfig("pl4-condition-gate", CONDITION_TASKS, TrialSpec(3), block_size=2, modes=("react",),
+                      conditions=tuple(specs))
+    opened = prepare_run(work / "smoke" / "exp", smoke, gate_experiment(smoke, suite), suite, conditions=plan)
+    with EpisodeRunner(opened, suite, mode_manifests=gate_manifests(suite, work / "smoke", smoke),
+                       broker_for=scripted_broker_factory(project_dir, react_factory=raw_reference_factory()),
+                       checkpointer=Checkpointer(opened.root, opened.queue), workers=2) as runner:
+        runner.run()
+        committed = opened.queue.committed()
+    statuses: dict[str, dict[str, int]] = {}
+    families = set()
+    for row in committed:
+        spec = opened.grid.spec(row["episode_id"])
+        families.add(spec.condition.kind)
+        statuses.setdefault(spec.condition.condition_id, {}).setdefault(row["status"], 0)
+        statuses[spec.condition.condition_id][row["status"]] += 1
+    before = _digest(opened.root)
+    replayed = replay_queue(opened.root, suite)
+    checks["four_family_grid_commits_and_replays_without_effects"] = (
+        families == {"clean", "fault", "env-perturb", "prompt-perturb"} and len(committed) == len(opened.grid.episodes)
+        and replayed.ok and _digest(opened.root) == before)
+    passed_env = all(statuses.get(f"env-perturb:{name}", {}).get("passed", 0) == 9 for name in
+                     ("json_field_order", "json_whitespace", "date_format", "decoy_tool", "tool_order"))
+    checks["perturbed_reference_passes_model_facing_view"] = passed_env and \
+        statuses.get("prompt-perturb:paraphrase", {}).get("passed", 0) == 9
+    details["smoke"] = {"episodes": len(committed), "statuses": statuses, "replay": replayed.as_dict()["ok"]}
+    traces = [_json.loads(path.read_text()) for path in sorted(opened.root.rglob("trace.json"))]
+    synthetic = [entry for trace in traces for entry in trace["calls"] if (entry.get("fault") or {}).get("kind")
+                 in ("timeout", "rate_limit")]
+    checks["synthetic_model_faults_never_infrastructure"] = bool(synthetic) and all(
+        entry["error_code"].startswith("condition_model_") and not entry["upstream_called"] for entry in synthetic)
+    # Raw-level faults: partial response and schema drift through real Toolsmith parsing (exact pins)
+    from ..conditions import _seal
+
+    raw_specs = []
+    for name, pin in (("raw_partial", {"call_index": 0, "kind": "partial_response", "params": {"keep_fraction": 0.5}}),
+                      ("raw_drift", {"call_index": 0, "kind": "schema_drift",
+                                     "params": {"rename_keys": {"name": "tool", "arguments": "parameters"}}})):
+        raw_specs.append(ConditionSpec("fault", name, 0.0, 0.0, profile=_seal({
+            "version": 1, "kind": "fault", "variant": name,
+            "body": {"description": "gate-only exact pin", "tool": None, "model": {"pins": [pin]}}})))
+    raw = RunConfig("pl4-condition-raw", ("wp_lin_refund_01", "wp_fan_tenth_refund_01"), TrialSpec(1), block_size=1,
+                    modes=("react",), conditions=tuple(raw_specs))
+    raw_open = prepare_run(work / "raw" / "exp", raw, gate_experiment(raw, suite), suite, conditions=ConditionPlan(suite))
+    with EpisodeRunner(raw_open, suite, mode_manifests=gate_manifests(suite, work / "raw", raw),
+                       broker_for=scripted_broker_factory(project_dir, react_factory=raw_reference_factory()),
+                       checkpointer=Checkpointer(raw_open.root, raw_open.queue), workers=1) as runner:
+        runner.run()
+    raw_traces = [_json.loads(path.read_text()) for path in sorted(raw_open.root.rglob("trace.json"))]
+    operations = [upstream for trace in raw_traces for entry in trace["calls"] for upstream in entry["upstream"]
+                  if upstream.get("fault")]
+    truncations = [item for item in operations if item["fault"]["kind"] == "partial_response"]
+    drifts = [item for item in operations if item["fault"]["kind"] == "schema_drift"]
+    checks["raw_faults_through_real_parsing_record_actual_and_delivered"] = (
+        len(truncations) == 2 and len(drifts) == 2 and all(item["operation"]["applied"] for item in operations)
+        and all(item["delivered_chars"] == len(truncate(item["actual_content"], 0.5)) for item in truncations)
+        and replay_queue(raw_open.root, suite).ok)
+    scripted = RunConfig("pl4-condition-setup", ("wp_lin_refund_01",), TrialSpec(1), block_size=1, modes=("react",),
+                         conditions=tuple(raw_specs[:1]))
+    setup_open = prepare_run(work / "setup" / "exp", scripted, gate_experiment(scripted, suite), suite,
+                             conditions=ConditionPlan(suite))
+    with EpisodeRunner(setup_open, suite, mode_manifests=gate_manifests(suite, work / "setup", scripted),
+                       broker_for=scripted_broker_factory(project_dir), checkpointer=Checkpointer(setup_open.root,
+                                                                                                 setup_open.queue),
+                       workers=1) as runner:
+        setup = runner.run()
+    checks["raw_fault_without_raw_seam_is_condition_setup_failure"] = \
+        [item["status"] for item in setup.committed] == ["condition_setup_failure"]
+    # Genuine infrastructure stays infrastructure; deliberate faults stay agent outcomes (triage)
+    infra_cfg = RunConfig("pl4-condition-infra", ("wp_lin_status_01",), TrialSpec(1), block_size=1, modes=("react",))
+    from waypoint.eval.react import scripted_client_factory
+
+    inner = scripted_client_factory()
+
+    def failing(task: Any, variant: str, owner: str) -> Any:
+        return _FailingClient(inner(task, variant, owner))
+
+    failing.pass_slot = False  # type: ignore[attr-defined]
+    infra_open = prepare_run(work / "infra" / "exp", infra_cfg, gate_experiment(infra_cfg, suite), suite)
+    with EpisodeRunner(infra_open, suite, mode_manifests=gate_manifests(suite, work / "infra", infra_cfg),
+                       broker_for=scripted_broker_factory(project_dir, react_factory=failing),
+                       checkpointer=Checkpointer(infra_open.root, infra_open.queue), workers=1, abort_limit=50) as runner:
+        runner.run()
+    from ..grading import grade_run
+
+    grade_run(opened.root, suite)
+    grade_run(infra_open.root, suite)
+    triaged = triage_run(opened.root, suite)
+    infra_triage = triage_run(infra_open.root, suite)
+    deliberate = [row for row in triaged["rows"] if row["condition_id"] == "fault:model_timeout_first_call"
+                  and row["label"] not in ("NOT_RUN",)]
+    checks["genuine_infrastructure_separate_from_condition_faults"] = (
+        infra_triage["labels"] == {"INFRA_ERROR": 1} and bool(deliberate)
+        and all(row["label"] == "AGENT_FAIL" for row in deliberate))
+    # Tamper: an edited resolved condition and an edited trace fail at their exact field
+    from ..replay import ReplayMismatch, replay_record
+
+    record_path = next(path for path in sorted((opened.root / "records").glob("pl_*.json"))
+                       if _json.loads(path.read_text())["key"]["condition_id"] == "env-perturb:tool_order"
+                       and _json.loads(path.read_text())["status"] == "passed")
+    episode = record_path.stem
+    resolved_path = opened.root / "conditions" / f"{episode}.json"
+    original = resolved_path.read_text()
+    edited = _json.loads(original)
+    edited["transform"]["seed"] += 1
+    resolved_path.write_text(_json.dumps(edited))
+    fields = []
+    try:
+        replay_record(opened.root, record_path, suite)
+    except ReplayMismatch as exc:
+        fields.append(exc.field)
+    resolved_path.write_text(original)
+    trace_path = next(path for path in opened.root.rglob("trace.json") if episode in str(path))
+    trace_original = trace_path.read_text()
+    trace = _json.loads(trace_original)
+    trace["calls"][0]["delivered_tools_sha256"] = "0" * 64
+    trace_path.write_text(_json.dumps(trace))
+    try:
+        replay_record(opened.root, record_path, suite)
+    except ReplayMismatch as exc:
+        fields.append(exc.field)
+    trace_path.write_text(trace_original)
+    checks["edited_condition_or_trace_fails_at_field"] = len(fields) == 2 and fields[0].startswith("links:") and \
+        fields[1].startswith("links:")
+    from ..conditions import ConditionMismatch, ResolvedCondition, verify_condition_record
+
+    resealed = {key: value for key, value in edited.items() if key != "resolved_sha256"}
+    resolved_path.write_text(_json.dumps({**resealed, "resolved_sha256": ResolvedCondition.from_dict(resealed).sha256}))
+
+    try:
+        verify_condition_record(opened.root, replay_read(record_path), suite,
+                                _load_manifest(opened.root))
+        unlinked_field = None
+    except ConditionMismatch as exc:
+        unlinked_field = exc.field
+    resolved_path.write_text(original)
+    checks["edited_condition_names_its_field_when_rederived"] = unlinked_field == "condition.transform.seed"
+    details["tamper"] = {"linked": fields, "rederived": unlinked_field}
+    details["seconds"] = round(time.monotonic() - started, 3)
+    return {"version": 1, "passed": all(checks.values()), "evidence": CONDITION_EVIDENCE, "checks": checks,
+            "details": details, "live_results": "not_run"}
+
+
+def replay_read(path: Path) -> Any:
+    from ..replay import read_record
+
+    return read_record(path)
+
+
+def _load_manifest(root: Path) -> Any:
+    from ..manifest import load_experiment_manifest
+
+    return load_experiment_manifest(root / "experiment.json")
+
+
+# Part 4: the triage gate
+
+
+TRIAGE_EVIDENCE = "cpu_synthetic_triage_not_live_agreement"
+
+
+def run_triage_gate(work_dir: str | Path, *, project_dir: str | Path, rebuild_fixtures: bool = True) -> dict[str, Any]:
+    """Part 4 triage CPU gate: every rule on positive controls, the 50 reviewed CPU failure fixtures and their measured
+    agreement/confusion (never a threshold), hand-checked metrics, null denominators, cohort separation, suspicious
+    flags, denominator exclusion, triage of a real condition run with no-effect replay and tamper detection, and the
+    fixtures re-derived from deterministic CPU runs."""
+    from ..triage import (
+        LABELS,
+        NOT_RUN,
+        load_rules,
+        replay_triage,
+        summarize,
+        suspicious_flags,
+        triage_run,
+    )
+    from .audit import (
+        AuditError,
+        HandLabel,
+        agreement,
+        build_failure_fixtures,
+        check_hand_labels,
+        load_hand_labels,
+        read_jsonl,
+        stable_projection,
+        triage_cases,
+    )
+
+    started = time.monotonic()
+    work = Path(work_dir)
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    fixtures = Path(project_dir) / "tests" / "fixtures" / "plumbline" / "triage"
+    rules = load_rules()
+    checks: dict[str, bool] = {}
+    details: dict[str, Any] = {}
+    controls = read_jsonl(fixtures / "controls_v1.jsonl")
+    control_labels = load_hand_labels(fixtures / "control_labels_v1.jsonl", expected_cohort="cpu_synthetic")
+    control_triage = triage_cases(controls)
+    control_agreement = agreement(control_triage, control_labels, cohort="cpu_synthetic")
+    reached = {record.primary for record in control_triage.values()} | {None}
+    checks["positive_controls_reach_their_labels"] = control_agreement["exact"]["agree"] == control_agreement["pairs"] == \
+        len(controls)
+    checks["ambiguous_user_stop_needs_review"] = any(record.review_required and record.label is None
+                                                     for record in control_triage.values())
+    cases = read_jsonl(fixtures / "failures_v1.jsonl")
+    labels = load_hand_labels(fixtures / "hand_labels_v1.jsonl", expected_cohort="cpu_synthetic")
+    triaged = triage_cases(cases)
+    measured = agreement(triaged, labels, cohort="cpu_synthetic")
+    checks["fifty_unique_reviewed_blinded_cpu_labels"] = (
+        len(cases) == 50 == len(labels) == len({case["case_id"] for case in cases}) and measured["pairs"] == 50
+        and measured["blinded"] == 50 and all(label.cohort == "cpu_synthetic" and label.reviewer for label in labels))
+    reached |= {record.primary for record in triaged.values()}
+    agent_subs = {f"AGENT_FAIL:{name}" for name in rules.document["agent_sublabels"]}
+    checks["every_primary_label_reached"] = set(LABELS) <= {item.split(":")[0] for item in reached if item} and \
+        len(agent_subs & reached) >= 6
+    details["agreement"] = {key: measured[key] for key in ("pairs", "exact", "label", "sublabel")}
+    details["disagreements"] = [{key: item[key] for key in ("case_id", "hand", "rule", "rule_id")}
+                                for item in measured["disagreements"]]
+    details["confusion"] = measured["confusion"]
+    # Hand-checked agreement arithmetic and null denominators
+    tiny = {"a": {"label": "AGENT_FAIL", "sublabel": "loop", "rule_id": "A3", "first_event": None},
+            "b": {"label": "AGENT_FAIL", "sublabel": "bad_args", "rule_id": "A5", "first_event": None},
+            "c": {"label": "INFRA_ERROR", "sublabel": "transport", "rule_id": "I6", "first_event": None}}
+    hand = [HandLabel("a", 1, "cpu_synthetic", "gate", True, "AGENT_FAIL", "loop", (), ""),
+            HandLabel("b", 1, "cpu_synthetic", "gate", True, "AGENT_FAIL", "wrong_tool", (), ""),
+            HandLabel("c", 1, "cpu_synthetic", "gate", True, "INFRA_ERROR", "transport", (), "")]
+    small = agreement(tiny, hand, cohort="cpu_synthetic")
+    loop_row = small["per_label"]["AGENT_FAIL:loop"]
+    wrong = small["per_label"]["AGENT_FAIL:wrong_tool"]
+    checks["agreement_arithmetic_hand_checked"] = (
+        small["exact"] == {"agree": 2, "total": 3, "rate": 2 / 3} and small["sublabel"] == {"agree": 1, "total": 2,
+                                                                                             "rate": 0.5}
+        and loop_row["precision"] == 1.0 and loop_row["recall"] == 1.0 and wrong["precision"] is None
+        and wrong["recall"] == 0.0 and small["confusion"]["AGENT_FAIL:wrong_tool"] == {"AGENT_FAIL:bad_args": 1})
+    empty = agreement(triaged, labels, cohort="live")
+    checks["zero_denominators_are_null_and_cohorts_separate"] = (
+        empty["pairs"] == 0 and empty["exact"]["rate"] is None and empty["sublabel"]["rate"] is None
+        and _refused(lambda: check_hand_labels([HandLabel("x", 1, "live", "someone", True, "PASS", None, (), "")],
+                                               expected_cohort="cpu_synthetic"), AuditError)
+        and _refused(lambda: check_hand_labels([hand[0], hand[0]]), AuditError))
+    # Suspicious flags and denominator exclusion
+    rows = [{"episode_id": f"e{i}", "task_id": "wp_lin_refund_01", "mode": "react", "condition_id": "clean",
+             "difficulty": "easy", "label": "AGENT_FAIL", "oracle_passed": False, "grade_success": False} for i in range(3)]
+    rows += [{"episode_id": f"h{i}", "task_id": "wp_trap_existing_note_01", "mode": "react", "condition_id": "clean",
+              "difficulty": "hard", "label": "PASS", "oracle_passed": True, "grade_success": True} for i in range(3)]
+    rows.append({"episode_id": "g0", "task_id": "wp_lin_status_01", "mode": "react", "condition_id": "clean",
+                 "difficulty": "easy", "label": "AGENT_FAIL", "oracle_passed": True, "grade_success": False})
+    flags = suspicious_flags(rows, controls={"reference_failed": ["wp_lin_refund_01/p2"], "null_passed": []})
+    checks["suspicious_flags_list_raw_ids"] = (
+        flags["easy_always_fails"][0]["ids"] == ["e0", "e1", "e2"] and flags["hard_always_passes"][0]["ids"] ==
+        ["h0", "h1", "h2"] and flags["grader_disagrees"] == [{"episode_id": "g0", "task_id": "wp_lin_status_01"}]
+        and flags["reference_fails"] == [{"variant": "wp_lin_refund_01/p2"}] and flags["null_passes"] == [])
+    summary = summarize([*triaged.values(), *control_triage.values()])
+    checks["harness_infra_excluded_from_agent_denominator"] = (
+        summary["agent_denominator"] == sum(1 for r in [*triaged.values(), *control_triage.values()]
+                                            if r.label in ("PASS", "AGENT_FAIL"))
+        and summary["excluded"]["HARNESS_FAIL"] and summary["excluded"]["INFRA_ERROR"]
+        and summary["excluded"][NOT_RUN])
+    # Triage of a real condition run: exact refs, no-effect replay, tamper
+    from ..conditions import ConditionPlan, condition_spec
+    from ..grading import grade_run
+    from ..grid import CLEAN_SPEC, RunConfig, TrialSpec
+    from ..runner import Checkpointer, EpisodeRunner, prepare_run
+    from ..suite import load_suite
+    from .runner import gate_experiment, gate_manifests, raw_reference_factory, scripted_broker_factory
+
+    suite = load_suite()
+    config = RunConfig("pl4-triage-gate", ("wp_lin_refund_01", "wp_lin_status_01"), TrialSpec(2), block_size=1,
+                       modes=("react",), conditions=(CLEAN_SPEC, condition_spec("fault", "model_timeout_first_call"),
+                                                     condition_spec("fault", "tool_permanent_first_call")))
+    opened = prepare_run(work / "run" / "exp", config, gate_experiment(config, suite), suite,
+                         conditions=ConditionPlan(suite))
+    with EpisodeRunner(opened, suite, mode_manifests=gate_manifests(suite, work / "run", config),
+                       broker_for=scripted_broker_factory(project_dir, react_factory=raw_reference_factory()),
+                       checkpointer=Checkpointer(opened.root, opened.queue), workers=1) as runner:
+        runner.run()
+    grade_run(opened.root, suite)
+    run_summary = triage_run(opened.root, suite)
+    before = _digest(opened.root)
+    replayed = replay_triage(opened.root, suite)
+    refs = [json.loads(path.read_text()) for path in sorted((opened.root / "triage").glob("pl_*.json"))]
+    failing_refs = [item for item in refs if item["label"] == "AGENT_FAIL"]
+    checks["real_run_triage_has_exact_refs_and_replays_without_effects"] = (
+        replayed["ok"] and _digest(opened.root) == before and bool(failing_refs)
+        and all(item["first_event"] and item["first_event"]["journal_sha256"] and isinstance(item["first_event"]["seq"], int)
+                for item in failing_refs))
+    tamper = opened.root / "triage" / f"{failing_refs[0]['episode_id']}.json"
+    original = tamper.read_text()
+    edited = json.loads(original)
+    edited["sublabel"] = "loop"
+    tamper.write_text(json.dumps(edited))
+    tampered = replay_triage(opened.root, suite)
+    tamper.write_text(original)
+    checks["edited_triage_label_fails_replay"] = not tampered["ok"] and tampered["mismatches"][0]["field"] == \
+        "triage_sha256"
+    details["run"] = {key: run_summary[key] for key in ("labels", "sublabels", "agent_denominator")}
+    # The committed fixtures re-derive from deterministic CPU runs
+    if rebuild_fixtures:
+        rebuilt = build_failure_fixtures(work / "fixtures", project_dir=project_dir)
+        committed = sorted(_json_dumps(stable_projection(case["inputs"])) for case in cases)
+        again = sorted(_json_dumps(stable_projection(case["inputs"])) for case in rebuilt["cases"])
+        hand_again = sorted((item["notes"], item["label"], item["sublabel"]) for item in rebuilt["labels"])
+        hand_committed = sorted((label.notes, label.label, label.sublabel) for label in labels)
+        checks["fixtures_rederive_from_cpu_runs"] = committed == again and hand_again == hand_committed
+    details["rules_sha256"] = rules.sha256
+    details["seconds"] = round(time.monotonic() - started, 3)
+    return {"version": 1, "passed": all(checks.values()), "evidence": TRIAGE_EVIDENCE, "checks": checks,
+            "details": details, "live_results": "not_run",
+            "interpretation": "measured CPU synthetic agreement tests the rules' plumbing; it is never live agreement"}
+
+
+def _json_dumps(value: Any) -> str:
+    return json.dumps(value, sort_keys=True)
+
+
 # The power plan
 
 
@@ -451,6 +1000,8 @@ def power_plan(assumptions: Mapping[str, Any] | None = None, *, budget: Mapping[
 
 
 __all__ = [
+    "CONDITION_EVIDENCE",
+    "CONDITION_TASKS",
     "COVERAGE_BOUNDS",
     "COVERAGE_DESIGN",
     "DEFAULT_POWER_ASSUMPTIONS",
@@ -458,8 +1009,12 @@ __all__ = [
     "GRADER_TASKS",
     "forbidden_react_factory",
     "null_react_factory",
+    "TRIAGE_EVIDENCE",
+    "condition_specs",
     "power_plan",
+    "run_condition_gate",
     "run_grader_gate",
     "run_stats_gate",
+    "run_triage_gate",
     "scripted_run",
 ]

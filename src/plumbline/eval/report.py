@@ -15,6 +15,13 @@ typed in. A report set is::
 
 **Barriers.** Records whose evidence class is ``cpu_control`` produce a clearly
 named control report; ``require_live=True`` refuses them (``NoLiveEvidence``).
+Part 4 adds ``conditions.json`` and ``triage.csv``: per run, four-family
+coverage and every ineligible/invalid variant, ``R_fault``/``R_env``/``R_prompt``
+with clean and condition denominators and per-variant counts, deliberate tool
+versus raw-model faults, real infrastructure and harness ids, the triage
+summary (labels, sublabels, excluded ids, suspicious flags), and the hand-label
+audit when one is handed in (CPU and live cohorts kept separate).
+
 This module never writes ``RESULTS.md``. Missing live evidence is ``not_run``,
 never zero: perturbed conditions (part 4), public benchmarks (part 5), and any
 declared mode without records are listed as untested cells. Correct tasks per
@@ -38,6 +45,9 @@ from .metrics import compute_metrics, episode_rows, load_run
 REPORT_VERSION = 1
 REPORT_FILES = ("metrics.json", "episodes.csv", "tasks.csv", "reliability.csv", "comparisons.json", "report.md",
                 "pass_k.svg", "resources.svg")
+CONDITION_FILES = ("conditions.json", "triage.csv")
+TRIAGE_COLUMNS = ("run", "episode_id", "task_id", "mode", "condition_id", "difficulty", "label", "sublabel",
+                  "oracle_passed", "grade_success", "record", "journal")
 EPISODE_COLUMNS = ("run", "episode_id", "task_id", "cluster", "difficulty", "mode", "condition_id", "trial", "seed",
                    "status", "success", "exclusion", "failure_class", "first_failing", "model_calls", "tokens", "wall_s",
                    "tool_calls", "violations", "max_severity", "confidence", "record", "journal")
@@ -68,7 +78,8 @@ def _fmt(value: Any, spec: str = ".3f") -> str:
 def build_report(runs: Mapping[str, str | Path], suite: Any, *, summaries: Mapping[str, Mapping[str, Any]] | None = None,
                  comparisons: Sequence[Mapping[str, Any]] = (), ks: Sequence[int] = DEFAULT_KS,
                  bootstrap_iterations: int = 2000, seed: int = 0, submit: Callable[..., Any] | None = None,
-                 require_live: bool = False, power_plan: Mapping[str, Any] | None = None) -> tuple[dict[str, Any], list[dict]]:
+                 require_live: bool = False, power_plan: Mapping[str, Any] | None = None,
+                 audit: Mapping[str, Any] | None = None) -> tuple[dict[str, Any], list[dict]]:
     """The report dict and all episode rows, from retained records only (module docstring)."""
     if not runs:
         raise NoLiveEvidence("no retained run was given")
@@ -92,7 +103,11 @@ def build_report(runs: Mapping[str, str | Path], suite: Any, *, summaries: Mappi
             if value["status"] == "not_run":
                 untested.append({"run": label, "cell": name, "status": "not_run", "reason": value["null_reason"]})
         summary = (summaries or {}).get(label)
-        report_runs[label] = {"run_id": run.run_id, "root": Path(root).name, "evidence_class": run.evidence_class,
+        from .audit import condition_section
+
+        conditions = condition_section(root, rows, metrics)
+        report_runs[label] = {"conditions": conditions,
+                              "run_id": run.run_id, "root": Path(root).name, "evidence_class": run.evidence_class,
                               "synthetic": run.synthetic, "graded": bool(run.grades), "confidence": len(run.confidence),
                               "experiment_sha256": run.experiment.sha256, "declared_k": run.experiment.trials,
                               "metrics": metrics, "throughput": _throughput(summary),
@@ -111,6 +126,7 @@ def build_report(runs: Mapping[str, str | Path], suite: Any, *, summaries: Mappi
         "comparisons": list(comparisons) if comparisons else {"status": "not_run",
                                                               "reason": "no two retained compatible runs were compared"},
         "untested": untested, "power_plan": dict(power_plan) if power_plan else None,
+        "audit": dict(audit) if audit else {"status": "not_run", "reason": "no hand-label audit was handed in"},
         "interpretation": ("raw records only; the task is the unit of inference; wide intervals stay visible; "
                            "targets and external figures are never results"),
     }
@@ -385,7 +401,51 @@ def render_markdown(report: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]
     if report.get("power_plan"):
         lines += ["", "## Power plan (hypothetical; never an observed difference)", "",
                   f"Recommended: {report['power_plan'].get('recommended')}"]
+    lines += _condition_markdown(report)
     return "\n".join(lines) + "\n"
+
+
+def _condition_markdown(report: Mapping[str, Any]) -> list[str]:
+    lines = ["", "## Conditions and triage", ""]
+    for label, run in report["runs"].items():
+        section = run.get("conditions") or {}
+        coverage = section.get("coverage") or {}
+        lines.append(f"### `{label}`: families {coverage.get('families') or {}}; four families: "
+                     f"{coverage.get('four_families', False)}")
+        for row in section.get("robustness") or []:
+            lines.append(f"- {row['mode']} {row['metric']}: {_fmt(row['value'])} ({row['status']}"
+                         f"{', ' + str(row['null_reason']) if row.get('null_reason') else ''}); clean {row['clean']}, "
+                         f"condition {row['perturbed']}; variants {row['variants']}")
+        listed = coverage.get("listed") or []
+        if listed:
+            reasons: dict[str, int] = {}
+            for item in listed:
+                reasons[f"{item['condition_id']}:{item['status']}"] = reasons.get(f"{item['condition_id']}:{item['status']}", 0) + 1
+            lines.append(f"- Ineligible or invalid variants (retained, never in a denominator): {dict(sorted(reasons.items()))}")
+        faults = section.get("faults") or {}
+        lines.append(f"- Deliberate faults: tool {faults.get('tool_faults') or {}}; raw-model {faults.get('model_faults') or {}}"
+                     f"; raw operations {faults.get('raw_operations') or {}}")
+        lines.append(f"- Real infrastructure ids: {section.get('infrastructure_ids') or []}; harness ids: "
+                     f"{section.get('harness_ids') or []}")
+        triage = section.get("triage")
+        if triage:
+            lines.append(f"- Triage labels {triage['labels']}; sublabels {triage['sublabels']}; agent denominator "
+                         f"{triage['agent_denominator']} (pass {triage['agent_pass']}); suspicious flags "
+                         f"{ {name: len(items) for name, items in (triage.get('flags') or {}).items()} }")
+        else:
+            lines.append("- Triage: not run for this run.")
+        lines.append(f"- {section.get('scope_note', '')}")
+        lines.append("")
+    audit = report.get("audit") or {}
+    if audit.get("status") == "not_run":
+        lines.append(f"Hand-label audit: not_run ({audit.get('reason')}).")
+    else:
+        for name, item in audit.items():
+            if isinstance(item, Mapping) and "exact" in item:
+                lines.append(f"- Audit `{name}` ({item['cohort']}): exact {item['exact']['agree']}/{item['exact']['total']} "
+                             f"({_fmt(item['exact']['rate'])}), sublabel {item['sublabel']['agree']}/"
+                             f"{item['sublabel']['total']}, disagreements {len(item['disagreements'])}")
+    return lines
 
 
 def write_report(runs: Mapping[str, str | Path], out_dir: str | Path, suite: Any, **options: Any) -> dict[str, Any]:
@@ -409,10 +469,21 @@ def write_report(runs: Mapping[str, str | Path], out_dir: str | Path, suite: Any
     (out / "report.md").write_text(render_markdown(report, rows), encoding="utf-8")
     (out / "pass_k.svg").write_text(pass_k_svg(report), encoding="utf-8")
     (out / "resources.svg").write_text(resources_svg(rows), encoding="utf-8")
-    return {"report": report, "paths": {name: out / name for name in REPORT_FILES}, "kind": report["kind"]}
+    atomic_write_json(out / "conditions.json", json.loads(json.dumps(
+        {"runs": {label: run.get("conditions") for label, run in report["runs"].items()}, "audit": report["audit"]},
+        default=str)))
+    triage_rows = []
+    for label, root in runs.items():
+        path = Path(root) / "triage" / "summary.json"
+        if path.is_file():
+            triage_rows += [{"run": label, **row} for row in json.loads(path.read_text(encoding="utf-8")).get("rows", [])]
+    _write_csv(out / "triage.csv", TRIAGE_COLUMNS, triage_rows)
+    return {"report": report, "paths": {name: out / name for name in REPORT_FILES + CONDITION_FILES},
+            "kind": report["kind"]}
 
 
 __all__ = [
+    "CONDITION_FILES",
     "NoLiveEvidence",
     "REPORT_FILES",
     "REPORT_VERSION",

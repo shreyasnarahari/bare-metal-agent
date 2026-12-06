@@ -71,7 +71,9 @@ METRICS_VERSION = 1
 SUCCESS_STATUSES = {"passed": True, "failed": False}
 EXCLUSIONS = {"setup_failure": "harness_invalid:setup_failure", "untested": "untested", "unsupported": "unsupported",
               "ineligible": "ineligible", "did_not_fit": "did_not_fit", "infrastructure": "infrastructure",
-              "infrastructure_retries_exhausted": "infrastructure:retries_exhausted", "unknown_effects": "unknown_effects"}
+              "infrastructure_retries_exhausted": "infrastructure:retries_exhausted", "unknown_effects": "unknown_effects",
+              "invalid_perturbation": "harness:invalid_perturbation", "invalid_paraphrase": "harness:invalid_paraphrase",
+              "condition_setup_failure": "harness:condition_setup"}
 CONDITION_KINDS = {"fault": "fault", "env-perturb": "env", "prompt-perturb": "prompt"}
 SYNTHETIC_MODEL = {"profile": "synthetic", "model": "synthetic/plumbline-coin-flip"}
 

@@ -1,6 +1,7 @@
 """Structure, shared cells, plan links, the real CPU gates, and fake-backed live-cell wiring of the Plumbline notebook
-(including part 2's autotune, frozen clean baseline, a simulated disconnect, exact resume, and a Drive restore, and part 3's
-grader/statistics gates, power plan, record-only baseline report, and regression gate)."""
+(including part 2's autotune, frozen clean baseline, a simulated disconnect, exact resume, and a Drive restore, part 3's
+grader/statistics gates, power plan, record-only baseline report, and regression gate, and part 4's condition/triage gates,
+the unscored four-family condition smoke, and the record-only triage report)."""
 
 import ast
 import hashlib
@@ -35,6 +36,8 @@ CELL_IDS = [
     "plumbline-runner-gate",
     "plumbline-grader-gate",
     "plumbline-stats-gate",
+    "plumbline-condition-gate",
+    "plumbline-triage-gate",
     "plumbline-power-plan",
     "plumbline-live-notes",
     "plumbline-capacity-probe",
@@ -44,20 +47,25 @@ CELL_IDS = [
     "plumbline-clean-baseline",
     "plumbline-baseline-report",
     "plumbline-regression-gate",
+    "plumbline-condition-smoke",
+    "plumbline-triage-report",
     "steadyhand-server-stop",
     "cleanup",
 ]
 PART1_LIVE_CELLS = ("plumbline-capacity-probe", "plumbline-tokenizer-probe", "plumbline-agent-smoke")
 PART2_LIVE_CELLS = ("plumbline-autotune", "plumbline-clean-baseline")
 PART3_LIVE_CELLS = ("plumbline-baseline-report", "plumbline-regression-gate")
-LIVE_CELLS = (*PART1_LIVE_CELLS, *PART2_LIVE_CELLS, *PART3_LIVE_CELLS)
+PART4_LIVE_CELLS = ("plumbline-condition-smoke", "plumbline-triage-report")
+LIVE_CELLS = (*PART1_LIVE_CELLS, *PART2_LIVE_CELLS, *PART3_LIVE_CELLS, *PART4_LIVE_CELLS)
 PLUMBLINE_MODULES = {"plumbline", "plumbline.types", "plumbline.suite", "plumbline.snapshots", "plumbline.oracles",
                      "plumbline.adapters", "plumbline.manifest", "plumbline.replay", "plumbline.eval",
                      "plumbline.eval.controls",  # part 1
                      "plumbline.grid", "plumbline.queue", "plumbline.runner", "plumbline.runtime", "plumbline.eval.runner",
                      "plumbline.eval.tuning", "plumbline.eval.live",  # part 2
                      "plumbline.grading", "plumbline.stats", "plumbline.reliability", "plumbline.compare", "plumbline.cli",
-                     "plumbline.eval.metrics", "plumbline.eval.report", "plumbline.eval.gates"}  # part 3; no later part
+                     "plumbline.eval.metrics", "plumbline.eval.report", "plumbline.eval.gates",  # part 3
+                     "plumbline.conditions", "plumbline.faults", "plumbline.perturbations", "plumbline.paraphrases",
+                     "plumbline.triage", "plumbline.eval.audit"}  # part 4; no later part
 FAKE_HF, FAKE_LOCAL = "hf-fake-token-0123456789", "local-fake-key-0123456789"
 
 
@@ -106,7 +114,9 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb", "05_waypoint.ipynb",
     ))
     assert "Plumbline/Handoff.md" in intro and "tests/test_notebook_06.py" in intro
-    assert "Parts 1–3 are implemented on CPU" in intro and "src/plumbline/" in intro and "Parts 4–5 are pending" in intro
+    assert "Parts 1–4 are implemented on CPU" in intro and "src/plumbline/" in intro and "Part 5 is pending" in intro
+    assert "plumbline-condition-gate" in intro and "plumbline-triage-gate" in intro and "raw-model faults" in intro
+    assert "50 reviewed CPU synthetic failures" in intro
     assert "SQLite episode queue" in intro and "plumbline-runner-gate" in intro
     assert "plumbline-grader-gate" in intro and "plumbline-stats-gate" in intro and "plumbline-power-plan" in intro
     assert "unbiased pass^k" in intro and "plumbline compare" in intro and "hypothetical plan" in intro
@@ -116,8 +126,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("plumbline-plan")
     assert all(f"{part}." in plan for part in range(1, 6))
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 3
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 2
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 4
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 1
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -127,7 +137,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
     assert "Unrelated dirty files" in plan
 
     notes = notebook_source("plumbline-live-notes")
-    assert "Parts 4–5 and all live benchmarks are pending" in notes and all(cell_id in notes for cell_id in LIVE_CELLS)
+    assert "Part 5 and all live benchmarks are pending" in notes and all(cell_id in notes for cell_id in LIVE_CELLS)
+    assert "plumbing only" in notes and "never infrastructure" in notes and "PLUMBLINE_HAND_LABELS" in notes
     assert "never manufactures run B" in notes and "record-only" in notes and "not_run" in notes
     assert "unscored" in notes and "scored" in notes and "never called the full matrix" in notes
     assert "fresh T4 and L4" in notes and "did_not_fit" in notes and "unsupported" in notes
@@ -238,7 +249,8 @@ def gated(tmp_path_factory):
     }
     try:
         for cell_id in ("plumbline-settings", "plumbline-cpu-gate", "plumbline-suite-gate", "plumbline-runner-gate",
-                        "plumbline-grader-gate", "plumbline-stats-gate", "plumbline-power-plan"):
+                        "plumbline-grader-gate", "plumbline-stats-gate", "plumbline-condition-gate",
+                        "plumbline-triage-gate", "plumbline-power-plan"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -254,7 +266,7 @@ def test_the_real_cpu_gate_executes_only_existing_components(gated):
     status = gated["PLUMBLINE_STATUS"]
     assert status["passed"] is True
     assert status["implementation_present"] is True
-    assert status["implementation_status"] == "part_3_statistics_reliability_and_regression_gate"
+    assert status["implementation_status"] == "part_4_conditions_triage_and_human_audit"
     assert status["existing_suite"]["tasks"] == 60
     assert status["golden_replays"] == 3
     assert status["existing_scripted_baseline"] == {
@@ -329,6 +341,29 @@ def test_the_part_3_cpu_gates_grade_records_check_every_estimator_and_write_a_hy
     assert json.loads((records / "power-plan" / "wide-plan.json").read_text(encoding="utf-8")) == plan
 
 
+def test_the_part_4_cpu_gates_validate_conditions_and_audit_triage_on_cpu_records(gated):
+    records = gated["_tmp"] / "records" / "t4" / "plumbline"
+    condition = gated["PLUMBLINE_CONDITION_GATE"]
+    assert condition["passed"] is True and condition["evidence"] == "cpu_scripted_conditions_not_a_model_result"
+    assert len(condition["checks"]) == 22 and all(condition["checks"].values()) and condition["live_results"] == "not_run"
+    validation = condition["details"]["validation"]
+    assert validation["invalid"] == [] and validation["statuses"]["valid"] > 0 and validation["statuses"]["untested"] > 0
+    smoke = condition["details"]["smoke"]
+    assert smoke["replay"] is True and set(smoke["statuses"]) >= {"clean", "fault:tool_transient",
+                                                                  "env-perturb:json_field_order",
+                                                                  "prompt-perturb:paraphrase"}
+    assert smoke["statuses"]["fault:model_timeout_first_call"]["failed"] == 9  # deliberate, never infrastructure
+    assert json.loads((records / "condition-gate.json").read_text(encoding="utf-8")) == condition
+    triage = gated["PLUMBLINE_TRIAGE_GATE"]
+    assert triage["passed"] is True and triage["evidence"] == "cpu_synthetic_triage_not_live_agreement"
+    assert len(triage["checks"]) == 11 and all(triage["checks"].values())
+    agreement = triage["details"]["agreement"]
+    assert agreement["pairs"] == 50 and agreement["exact"]["total"] == 50
+    assert agreement["exact"]["agree"] + len(triage["details"]["disagreements"]) == 50  # every disagreement is listed
+    assert "never live agreement" in triage["interpretation"]
+    assert json.loads((records / "triage-gate.json").read_text(encoding="utf-8")) == triage
+
+
 def _sandbox_reason():
     from waypoint_support import sandbox_probe
 
@@ -352,11 +387,21 @@ def test_the_suite_gate_runs_sandbox_references_behind_a_proven_backend(tmp_path
 
 def test_the_live_cells_follow_the_part_1_and_part_2_contracts():
     ids = [item["id"] for item in load()["cells"]]
-    assert ids[ids.index("plumbline-live-notes") + 1:ids.index("plumbline-live-notes") + 8] == list(LIVE_CELLS)
+    assert ids[ids.index("plumbline-live-notes") + 1:ids.index("plumbline-live-notes") + 10] == list(LIVE_CELLS)
     assert ids.index("plumbline-suite-gate") == ids.index("plumbline-cpu-gate") + 1
     assert ids.index("plumbline-runner-gate") == ids.index("plumbline-suite-gate") + 1
-    assert ids[ids.index("plumbline-runner-gate") + 1:ids.index("plumbline-runner-gate") + 4] == [
-        "plumbline-grader-gate", "plumbline-stats-gate", "plumbline-power-plan"]
+    assert ids[ids.index("plumbline-runner-gate") + 1:ids.index("plumbline-runner-gate") + 6] == [
+        "plumbline-grader-gate", "plumbline-stats-gate", "plumbline-condition-gate", "plumbline-triage-gate",
+        "plumbline-power-plan"]
+    assert ids.index("plumbline-condition-smoke") == ids.index("plumbline-regression-gate") + 1
+    assert ids.index("plumbline-triage-report") == ids.index("plumbline-condition-smoke") + 1
+    smoke_cell = notebook_source("plumbline-condition-smoke")
+    assert "run_condition_smoke(" in smoke_cell and "condition_smoke_specs(" in smoke_cell and "UNSCORED" in smoke_cell
+    assert "PLUMBLINE_FROZEN.require(" in smoke_cell and "FrozenShapeViolation" in smoke_cell
+    assert "restore_checkpoint(" in smoke_cell and "secrets=(HF_TOKEN, LOCAL_KEY)" in smoke_cell
+    triage_cell = notebook_source("plumbline-triage-report")
+    assert "triage_run(" in triage_cell and "replay_triage(" in triage_cell and "write_report(" in triage_cell
+    assert "PLUMBLINE_HAND_LABELS" in triage_cell and "expected_cohort='live'" in triage_cell and "not_run" in triage_cell
     assert ids.index("plumbline-baseline-report") == ids.index("plumbline-clean-baseline") + 1
     assert ids.index("plumbline-regression-gate") == ids.index("plumbline-baseline-report") + 1
     report = notebook_source("plumbline-baseline-report")
@@ -725,7 +770,7 @@ def test_the_part_2_live_cells_autotune_freeze_and_resume_the_clean_baseline_on_
     out = project / "results" / "plumbline" / live["PLUMBLINE_BASELINE_ID"]
     assert sorted(path.name for path in out.iterdir()) == sorted(
         ["metrics.json", "episodes.csv", "tasks.csv", "reliability.csv", "comparisons.json", "report.md", "pass_k.svg",
-         "resources.svg"])
+         "resources.svg", "conditions.json", "triage.csv"])
     assert not (out / "RESULTS.md").exists() and "Plumbline report from live records" in (out / "report.md").read_text()
     drive_report = records / "reports" / live["PLUMBLINE_BASELINE_ID"]
     assert (drive_report / "report.md").is_file() and (records / "clean-baseline" / live["PLUMBLINE_BASELINE_ID"] / "grades").is_dir()
@@ -744,6 +789,37 @@ def test_the_part_2_live_cells_autotune_freeze_and_resume_the_clean_baseline_on_
         run_cell("plumbline-regression-gate", live)
     assert (live["PLUMBLINE_LOCAL"] / "restored" / live["PLUMBLINE_BASELINE_ID"] / "records").is_dir()
     assert any("cohort" in problem for problem in live["PLUMBLINE_REGRESSION"]["compatibility"]["problems"])
+
+    # Part 4: the unscored four-family condition smoke on the frozen shape, then the record-only triage report.
+    monkeypatch.setenv("PLUMBLINE_CONDITION_TRIALS", "2")
+    calls = len(live["_broker_calls"])
+    run_cell("plumbline-condition-smoke", live)
+    smoke = live["PLUMBLINE_CONDITION_SMOKE"]
+    assert smoke["kind"] == "condition_smoke" and smoke["scored"] is False and smoke["evidence_class"] == "live"
+    assert smoke["passed"] and smoke["coverage"]["four_families"] and smoke["replay"]["ok"] and smoke["mirror"]["durable"]
+    assert smoke["episodes"]["declared"] == 3 * 7 * 2 == smoke["episodes"]["committed"]
+    assert smoke["validation"]["invalid"] == [] and len(live["_broker_calls"]) > calls
+    statuses = smoke["coverage"]["statuses"]
+    assert statuses["clean"] == {"passed": 6} and statuses["prompt-perturb:paraphrase"] == {"passed": 6}
+    assert sum(statuses["fault:model_mixed"].values()) == 6  # raw kinds need a raw seam: the scripted stand-in has none
+    assert set(statuses["fault:model_mixed"]) <= {"passed", "failed", "condition_setup_failure"}
+    assert all(options.get("id_slot") is not None for client in live["_clients"] for options in client.options)
+    summary_path = records / "condition-smoke" / f"{live['PLUMBLINE_CONDITION_ID']}-summary.json"
+    assert json.loads(summary_path.read_text())["coverage"] == smoke["coverage"]
+    run_cell("plumbline-triage-report", live)
+    triage = live["PLUMBLINE_TRIAGE_SUMMARY"]
+    assert triage["kind"] == "live_records" and triage["scored"] is False and triage["grade_replay"] is True
+    assert triage["triage_replay"]["ok"] and triage["live_audit"]["status"] == "not_run"
+    labels = triage["triage"]["labels"]
+    assert labels.get("PASS", 0) >= 24 and set(labels) <= {"PASS", "AGENT_FAIL", "HARNESS_FAIL", "INFRA_ERROR", "NOT_RUN"}
+    assert "INFRA_ERROR" not in labels  # deliberate condition faults are never infrastructure
+    out = project / "results" / "plumbline" / live["PLUMBLINE_CONDITION_ID"]
+    assert {"conditions.json", "triage.csv", "report.md"} <= {path.name for path in out.iterdir()}
+    assert not (out / "RESULTS.md").exists() and "Conditions and triage" in (out / "report.md").read_text()
+    for path in [*records.rglob("*"), *out.rglob("*")]:
+        if path.is_file():
+            data = path.read_bytes()
+            assert FAKE_HF.encode() not in data and FAKE_LOCAL.encode() not in data, path
     live["stop_steadyhand_runtime"]()
 
 

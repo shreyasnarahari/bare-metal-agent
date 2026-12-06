@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from plumbline.eval.metrics import RunEvidenceError, compute_metrics, episode_rows, load_run, write_synthetic_run
-from plumbline.eval.report import REPORT_FILES, NoLiveEvidence, build_report, write_report
+from plumbline.eval.report import CONDITION_FILES, REPORT_FILES, NoLiveEvidence, build_report, write_report
 from plumbline.grading import grade_run
 from plumbline.stats import pass_hat_k, task_counts
 
@@ -108,7 +108,7 @@ def test_a_cpu_report_set_is_a_named_control_report_with_every_file_and_no_live_
     out = tmp_path / "report"
     written = write_report({"reference": runs["reference"], "forbidden": runs["forbidden"]}, out, core_suite(),
                            bootstrap_iterations=100)
-    assert written["kind"] == "cpu_control" and sorted(path.name for path in out.iterdir()) == sorted(REPORT_FILES)
+    assert written["kind"] == "cpu_control" and sorted(path.name for path in out.iterdir()) == sorted(REPORT_FILES + CONDITION_FILES)
     assert not (out / "RESULTS.md").exists()
     markdown = (out / "report.md").read_text(encoding="utf-8")
     assert markdown.startswith("# Plumbline CPU control report") and "Control evidence only" in markdown

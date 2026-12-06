@@ -9,9 +9,10 @@ configuration is a different episode. Plumbline keeps its own key because it
 adds condition and trial; Waypoint's ``UnitKey`` and ``variant`` are never
 overloaded.
 
-Part 1 executes only the ``clean`` condition. The four high-level kinds are
-declared now so later parts add dimensions without recycling an old id; a
-non-executable kind is refused, never treated as clean.
+Part 1 executed only the ``clean`` condition; part 4 executes all four kinds.
+A non-clean condition is executable only when its parameters carry a sealed,
+reviewed profile (built by ``plumbline.conditions.condition_spec``); anything
+else is refused, never treated as clean.
 
 ``EpisodeRecord`` is the versioned evidence for one episode or control: its key,
 the evidence class (``cpu_control`` or ``live``), the agent run (if any), the
@@ -42,7 +43,7 @@ MAX_MESSAGE_CHARS = 240
 
 
 class ConditionKind(str, Enum):
-    """The four high-level condition kinds. Only ``clean`` is executable in part 1."""
+    """The four high-level condition kinds (part 4 executes all four through reviewed profiles)."""
 
     CLEAN = "clean"
     FAULT = "fault"
@@ -50,7 +51,15 @@ class ConditionKind(str, Enum):
     PROMPT_PERTURB = "prompt-perturb"
 
 
-EXECUTABLE_CONDITION_KINDS = frozenset({ConditionKind.CLEAN})
+EXECUTABLE_CONDITION_KINDS = frozenset(ConditionKind)
+
+
+def sealed_profile(value: Any) -> bool:
+    """Whether ``value`` is a reviewed condition profile whose ``profile_sha256`` matches its content."""
+    if not isinstance(value, Mapping) or not isinstance(value.get("profile_sha256"), str):
+        return False
+    body = {key: item for key, item in value.items() if key != "profile_sha256"}
+    return canonical_hash(body) == value["profile_sha256"]
 
 
 class EvidenceClass(str, Enum):
@@ -115,7 +124,10 @@ class Condition:
 
     @property
     def executable(self) -> bool:
-        return ConditionKind(self.kind) in EXECUTABLE_CONDITION_KINDS
+        """Clean, or a non-clean kind whose parameters embed a sealed reviewed profile (``condition_spec``)."""
+        if ConditionKind(self.kind) not in EXECUTABLE_CONDITION_KINDS:
+            return False
+        return self.kind == ConditionKind.CLEAN.value or sealed_profile(self.parameters.get("profile"))
 
     def as_dict(self) -> dict[str, Any]:
         return {"kind": self.kind, "variant": self.variant, "parameters": dict(self.parameters),
@@ -307,4 +319,5 @@ __all__ = [
     "PLUMBLINE_MANIFEST_VERSION",
     "Problem",
     "check_episode_id",
+    "sealed_profile",
 ]

@@ -85,6 +85,7 @@ FAILURE_CLASSES = ("agent", "infrastructure", "harness", "excluded")
 ORACLE_DIMENSIONS = {"state_match": "state", "forbidden_calls_absent": "action", "expected_tools_used": "action",
                      "required_observations": "action", "allowed_ending": "output"}
 EXCLUDED_STATUSES = ("untested", "unsupported", "ineligible", "did_not_fit")
+HARNESS_STATUSES = ("invalid_perturbation", "invalid_paraphrase", "condition_setup_failure")
 INFRASTRUCTURE_STATUSES = ("infrastructure", "infrastructure_retries_exhausted", "unknown_effects")
 OUTPUT_KINDS = ("exact_text", "json", "decimal")
 MAX_OUTPUT_CHARS = 8192
@@ -849,6 +850,8 @@ def grade_episode_record(root: str | Path, record: EpisodeRecord, suite: Any, gr
 
     if record.status in EXCLUDED_STATUSES or record.status in INFRASTRUCTURE_STATUSES:
         return excluded_grade(record, grader)
+    if record.status in HARNESS_STATUSES:
+        return excluded_grade(record, grader, reason=f"harness:{record.status}")
     root = Path(root)
     try:
         if record.agent is None:
@@ -856,8 +859,10 @@ def grade_episode_record(root: str | Path, record: EpisodeRecord, suite: Any, gr
         agent = AgentRunRecord.from_dict(record.agent)
         run_dir = root / agent.run_dir
         try:
+            from .conditions import episode_source
+
             capture = capture_unit(suite, run_dir, agent.unit_result(), load_run_manifest(run_dir / "manifest.json"),
-                                   context_factory=context_factory)
+                                   context_factory=context_factory, source=episode_source(root, record, suite))
         except CaptureUnavailable:
             return excluded_grade(record, grader, reason="harness:capture_unavailable")
         journals = _journals_from_sources(run_dir, capture.sources)
@@ -1098,8 +1103,10 @@ def collect_confidence(root: str | Path, suite: Any, probe: ConfidenceProbe, *, 
             agent = AgentRunRecord.from_dict(record.agent)
             run_dir = root / agent.run_dir
             try:
+                from .conditions import episode_source
+
                 capture = capture_unit(suite, run_dir, agent.unit_result(), load_run_manifest(run_dir / "manifest.json"),
-                                       context_factory=context_factory)
+                                       context_factory=context_factory, source=episode_source(root, record, suite))
             except CaptureUnavailable:
                 skipped.append({"episode_id": record.episode_id, "reason": "capture_unavailable"})
                 continue

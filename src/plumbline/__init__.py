@@ -27,6 +27,15 @@ paired regression gate (``plumbline.compare``) and its command line
 (``plumbline.eval.metrics``, ``plumbline.eval.report``), and the notebook's CPU
 gates and power plan (``plumbline.eval.gates``).
 
+Part 4 adds seeded condition identities and deterministic resolution for all
+four families (``plumbline.conditions``), Steadyhand tool-fault schedules and
+Plumbline raw-model faults before Toolsmith parsing (``plumbline.faults``), six
+reviewed model-facing environment transforms with replayable traces
+(``plumbline.perturbations``), three reviewed paraphrases per task
+(``plumbline.paraphrases``), ordered triage with journal evidence and
+suspicious flags (``plumbline.triage``), the hand-label audit and condition
+report tables (``plumbline.eval.audit``), and the condition/triage CPU gates.
+
 Importing this package has no side effects: it starts no thread, pool, server,
 or sandbox, and reads no file. Submodules are imported explicitly.
 """

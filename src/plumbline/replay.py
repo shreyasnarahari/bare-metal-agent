@@ -9,7 +9,11 @@
    condition, trial, seed, model, or configuration fails at that key field);
 4. every linked child record still matches (exact files and append-only
    prefixes), failing at the exact path;
-5. the state oracle is recomputed: a null control from fresh snapshots and an
+5. a non-clean episode's condition re-derives (part 4,
+   ``plumbline.conditions.verify_condition_record``): the resolved condition from
+   the manifest's condition and the run's validation table, the derived suite,
+   and the condition trace against the journal, failing at ``condition.<field>``;
+6. the state oracle is recomputed: a null control from fresh snapshots and an
    empty journal view; an agent or reference record from its Waypoint unit,
    re-derived by ``capture_unit`` (recorded model turns and sandbox results,
    a fresh in-memory store, the hash-checked evidence artifact for sandbox
@@ -55,7 +59,9 @@ from .types import ControlKind, EpisodeKey, EpisodeRecord
 
 REFERENCE_FAILURE = "reference_control_failed: the positive control did not pass its oracle"
 NO_ORACLE_STATUSES = ("untested", "unsupported", "ineligible", "did_not_fit", "infrastructure",
-                      "infrastructure_retries_exhausted", "unknown_effects")
+                      "infrastructure_retries_exhausted", "unknown_effects", "invalid_perturbation", "invalid_paraphrase",
+                      "condition_setup_failure")
+CONDITION_STATUSES = ("invalid_perturbation", "invalid_paraphrase", "condition_setup_failure")
 
 
 class ReplayMismatch(RuntimeError):
@@ -149,6 +155,14 @@ def replay_record(root: str | Path, record: EpisodeRecord | str | Path, suite: P
     task = suite.by_id().get(key.task_id)
     if task is None:
         raise ReplayMismatch("key.task_id", "the task is not in the suite")
+    from .conditions import ConditionMismatch, episode_source, verify_condition_record
+
+    try:
+        verify_condition_record(root, record, suite, manifest)
+    except ConditionMismatch as exc:
+        raise ReplayMismatch(exc.field, str(exc)) from None
+    if record.status in CONDITION_STATUSES and (record.agent is not None or record.oracle is not None):
+        raise ReplayMismatch("status", f"an {record.status} record never ran an agent or an oracle")
     if record.control == ControlKind.NULL.value:
         results = grade_null(suite, task.task_id, record.episode_id)
         derived: Mapping[str, Any] = {"endings": {ending: result.as_dict() for ending, result in results.items()}}
@@ -173,7 +187,8 @@ def replay_record(root: str | Path, record: EpisodeRecord | str | Path, suite: P
         if run_manifest.sha256 != agent.waypoint_manifest_sha256:
             raise ReplayMismatch("agent.waypoint_manifest_sha256", "the Waypoint run manifest changed")
         try:
-            capture = capture_unit(suite, run_dir, agent.unit_result(), run_manifest, context_factory=context_factory)
+            capture = capture_unit(suite, run_dir, agent.unit_result(), run_manifest, context_factory=context_factory,
+                                   source=episode_source(root, record, suite))
         except CaptureMismatch as exc:
             raise ReplayMismatch(f"agent.unit.{exc.field}", str(exc)) from None
         result = StateOracle().grade(task, capture.before, capture.after, capture.view, episode_id=record.episode_id)

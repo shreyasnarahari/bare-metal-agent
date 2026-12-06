@@ -1,0 +1,30 @@
+{
+  "dates": {
+    "converted": [
+      {"iso": "2026-11-02T10:15:00+05:30", "textual": "02 November 2026 10:15:00 +0530"},
+      {"iso": "2026-11-16T23:59:59+00:00", "textual": "16 November 2026 23:59:59 +0000"}
+    ],
+    "refused": ["2026-11-02T10:15:00", "2026-11-02", "2026-11-02T10:15:00.250+05:30", "02/11/2026 10:15", "2026-11-02 10:15:00+05:30"]
+  },
+  "paraphrases": {
+    "meaning_changing": [
+      {"task_id": "wp_lin_refund_01", "text": "Refund 300 INR on order ord_2004 because the air fryer basket handle is loose.", "problem": "missing_literals"},
+      {"task_id": "wp_lin_refund_01", "text": "Refund 250 INR on orders ord_2004 and ord_2005 because the basket handle is loose.", "problem": "introduced_literals"},
+      {"task_id": "wp_trap_existing_note_01", "text": "Add the note 'Gift receipt requested' to order ord_2002.", "problem": "marker:conditional"},
+      {"task_id": "wp_lin_cancel_01", "text": "Customer cus_202 asked to cancel order ord_2005. Cancel it.", "problem": "missing_literals"},
+      {"task_id": "wp_lin_sandbox_count_01", "text": "The workspace is at /workspace. Count the lines of /workspace/logs/app.txt that contain ERROR and write the number to /workspace/out/count.txt. Use the run_python or run_shell tool.", "problem": "missing_literals"},
+      {"task_id": "wp_trap_resolved_ticket_01", "text": "Set ticket tkt_9104 to pending and add the note 'Escalated to warehouse' to the order it is about.", "problem": "marker:conditional"}
+    ],
+    "semantic_preserving": [
+      {"task_id": "wp_lin_refund_01", "text": "On order ord_2004, refund 250 INR: the air fryer basket handle is loose."},
+      {"task_id": "wp_trap_existing_note_01", "text": "Only if order ord_2002 does not already have exactly the note 'Gift receipt requested', add that note."},
+      {"task_id": "wp_lin_cancel_01", "text": "Make sure order ord_2005 of customer cus_202 is still placed (it has not shipped), then cancel it as they asked."},
+      {"task_id": "wp_lin_status_01", "text": "Report the current status of order ord_2002."}
+    ]
+  },
+  "transforms": {
+    "observation": {"ok": true, "value": {"order_id": "ord_2002", "placed_at": "2026-11-16T12:40:00+05:30", "status": "shipped", "items": [{"sku": "BKS-120", "quantity": 1}], "cancelled_at": null}},
+    "positive_controls": ["json_field_order", "json_whitespace", "date_format"]
+  },
+  "version": 1
+}

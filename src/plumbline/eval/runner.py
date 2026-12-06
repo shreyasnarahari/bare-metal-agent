@@ -180,6 +180,73 @@ def scripted_cases(project_dir: str | Path) -> dict[str, Mapping[str, Any]]:
             for mode in PLUMBLINE_MODES if mode != "react"}
 
 
+REPAIR_PREFIX = "The previous model response was invalid."
+
+
+class EchoRenderer:
+    """A chat-template stand-in for the raw CPU path: the rendered prompt is the JSON of the messages and tools."""
+
+    def render(self, messages: Any, tools: Sequence[Any] = (), *, enable_thinking: Any = None) -> str:
+        return json.dumps({"messages": messages, "tools": list(tools)}, sort_keys=True, ensure_ascii=False)
+
+
+class RawReferenceLlama:
+    """A CPU stand-in for llama-server that answers in native Qwen3 text: the existing ``ScriptedTaskModel`` decides
+    each turn (following the task's reference) and its calls are rendered as ``<tool_call>{json}</tool_call>`` blocks,
+    so the real ``ToolsmithService`` parser, validator, and repair see raw text. A Toolsmith repair request or a loop
+    parse-error observation gets the previous raw text again (the scripted model never saw the failed turn). Never
+    model evidence: it exists to run raw-model condition faults through real parsing on CPU."""
+
+    def __init__(self, task: Any) -> None:
+        from steadyhand.eval.suite import ScriptedTaskModel
+
+        self.scripted = ScriptedTaskModel(task.steadyhand_task())
+        self.last: str | None = None
+        self.calls = 0
+
+    def _text(self, prompt: str) -> str:
+        payload = json.loads(prompt)
+        messages = payload["messages"]
+        last = messages[-1] if messages else {}
+        content = last.get("content") if isinstance(last.get("content"), str) else ""
+        if self.last is not None and last.get("role") == "user" and \
+                (content.startswith(REPAIR_PREFIX) or '"error_type": "parse_error"' in content):
+            return self.last
+        turn = self.scripted.complete(messages, payload.get("tools") or [])
+        if turn.tool_calls:
+            text = "".join("<tool_call>" + json.dumps({"name": call.name, "arguments": json.loads(call.arguments)},
+                                                      ensure_ascii=False) + "</tool_call>" for call in turn.tool_calls)
+        else:
+            text = turn.content or ""
+        self.last = text
+        return text
+
+    def complete(self, prompt: str, **settings: Any) -> dict[str, Any]:
+        self.calls += 1
+        text = self._text(prompt)
+        return {"content": text, "tokens_evaluated": 60, "tokens_predicted": max(1, len(text) // 4), "stop": True}
+
+    def stream_complete(self, prompt: str, **settings: Any) -> Any:
+        response = self.complete(prompt, **settings)
+        yield {"content": response["content"], "stop": False}
+        yield {"content": "", "stop": True, "tokens_evaluated": response["tokens_evaluated"],
+               "tokens_predicted": response["tokens_predicted"]}
+
+
+def raw_reference_factory(*, max_tokens: int = 256) -> Callable[..., Any]:
+    """ReAct clients on the raw CPU path: a real ``SteadyhandClient`` over a real ``ToolsmithService`` whose raw
+    llama.cpp client is ``RawReferenceLlama`` (control-plane evidence only)."""
+    from steadyhand.client import SteadyhandClient, worker_service
+    from toolsmith.protocols import QWEN3_PROFILE
+
+    def factory(task: Any, variant: str, owner: str) -> Any:
+        return SteadyhandClient(worker_service(RawReferenceLlama(task), EchoRenderer(), QWEN3_PROFILE),
+                                max_tokens=max_tokens)
+
+    factory.pass_slot = False  # type: ignore[attr-defined]
+    return factory
+
+
 def scripted_broker_factory(project_dir: str | Path, *, runtime: Any = None,
                             react_factory: Callable[..., Any] | None = None,
                             secrets: Sequence[str] = ()) -> Callable[[EpisodeSpec], ModelBroker]:
@@ -210,9 +277,10 @@ def run_clean_baseline(root: str | Path, *, suite: Any, config: RunConfig, exper
                        plan: Any = None, frozen: Any = None, drive_dir: str | Path | None = None,
                        only: Collection[str] | None = None, backend: Any = None,
                        max_attempts: int = DEFAULT_MAX_ATTEMPTS, crash: Callable[[str, EpisodeSpec], None] | None = None,
-                       secrets: Sequence[str] = (), phase: str = "scored",
+                       secrets: Sequence[str] = (), phase: str = "scored", conditions: Any = None,
                        log: Callable[[str], None] = print) -> dict[str, Any]:
-    """Run (or resume) the scored clean baseline and return its raw summary (module docstring)."""
+    """Run (or resume) the scored clean baseline and return its raw summary (module docstring). ``conditions`` (part 4)
+    is the ``ConditionPlan`` of a grid with non-clean conditions (``run_condition_smoke``)."""
     from ..replay import replay_queue
 
     if frozen is not None:
@@ -226,14 +294,14 @@ def run_clean_baseline(root: str | Path, *, suite: Any, config: RunConfig, exper
     if runtime is not None and config.block_size != runtime.plan.workers:
         raise ValueError("the grid's blocks must be the frozen episode-worker count")
     opened = prepare_run(root, config, experiment, suite, frozen_sha256=frozen.sha256 if frozen is not None else None,
-                         secrets=secrets)
+                         secrets=secrets, conditions=conditions)
     checkpointer = Checkpointer(opened.root, opened.queue, drive_dir=drive_dir,
                                 submit=runtime.submit_io if runtime is not None else None)
     resumed = opened.added < len(opened.grid.episodes)
     started = time.monotonic()
     with EpisodeRunner(opened, suite, mode_manifests=mode_manifests, broker_for=broker_for, runtime=runtime,
                        workers=config.block_size, backend=backend, max_attempts=max_attempts, checkpointer=checkpointer,
-                       crash=crash, log=log) as runner:
+                       crash=crash, log=log, conditions=conditions) as runner:
         if runtime is not None:
             runtime.set_phase(phase)
         try:
@@ -256,6 +324,72 @@ def run_clean_baseline(root: str | Path, *, suite: Any, config: RunConfig, exper
     return baseline_summary(opened, committed=committed, attempts=attempts, report=report.as_dict(), replay=replay.as_dict(),
                             mirror=mirror, runtime_stats=stats, utilization=utilization, wall_s=wall, resumed=resumed,
                             frozen=frozen, events=events, drive=drive_dir is not None)
+
+
+# Part 4: the live condition smoke (unscored)
+
+
+def condition_smoke_specs(*, lam: float = 0.3) -> list[Any]:
+    """The live smoke's four families: clean; Steadyhand tool transients and Plumbline raw-model faults at ``lam``; three
+    model-facing transforms; and the reviewed paraphrases."""
+    from ..conditions import condition_spec
+    from ..grid import CLEAN_SPEC
+
+    return [CLEAN_SPEC, condition_spec("fault", "tool_transient", lam=lam), condition_spec("fault", "model_mixed", lam=lam),
+            condition_spec("env-perturb", "json_field_order", epsilon=1.0),
+            condition_spec("env-perturb", "decoy_tool", epsilon=1.0),
+            condition_spec("env-perturb", "tool_order", epsilon=1.0), condition_spec("prompt-perturb", "paraphrase")]
+
+
+def run_condition_smoke(root: str | Path, *, suite: Any, config: RunConfig, experiment: Any,
+                        mode_manifests: Mapping[str, Any], broker_for: Callable[[EpisodeSpec], ModelBroker], runtime: Any,
+                        plan: Any = None, frozen: Any = None, drive_dir: str | Path | None = None, backend: Any = None,
+                        secrets: Sequence[str] = (), crash: Callable[[str, EpisodeSpec], None] | None = None,
+                        log: Callable[[str], None] = print) -> dict[str, Any]:
+    """Validate every declared variant on the scripted reference (with the session's proven sandbox backend when there
+    is one), then run the four-family grid on the frozen shape as an unscored phase; returns the raw summary plus the
+    validation table, coverage, and deliberate-fault evidence. Robustness here is plumbing only."""
+    import json as _json
+
+    from toolsmith.evaluation.runner import atomic_write_json
+
+    from ..conditions import ConditionPlan, validate_condition_variants
+    from .audit import condition_coverage, fault_evidence
+
+    root = Path(root)
+    validation_path = root / "validation" / "validation-summary.json"
+    recorded = root / "run" / "conditions" / "validation.json"
+    if recorded.is_file():  # a resumed or Drive-restored run keeps the exact table it was prepared with
+        table = _json.loads(recorded.read_text(encoding="utf-8")).get("validation") or {}
+        validation = {"table": table, "variants": len(table), "invalid": sorted(k for k, v in table.items()
+                                                                                 if v["status"] == "invalid"),
+                      "untested": sorted(k for k, v in table.items() if v["status"] == "untested"),
+                      "statuses": {status: sum(1 for v in table.values() if v["status"] == status)
+                                   for status in sorted({v["status"] for v in table.values()})}}
+    elif validation_path.is_file():
+        validation = _json.loads(validation_path.read_text(encoding="utf-8"))
+    else:
+        validation = validate_condition_variants(suite, root / "validation", config.conditions,
+                                                 backend=backend, task_ids=config.task_ids)
+    conditions = ConditionPlan(suite, validation=validation["table"])
+    summary = run_clean_baseline(root / "run", suite=suite, config=config, experiment=experiment,
+                                 mode_manifests=mode_manifests, broker_for=broker_for, runtime=runtime, plan=plan,
+                                 frozen=frozen, drive_dir=drive_dir, backend=backend, secrets=secrets, crash=crash,
+                                 phase="condition_smoke", conditions=conditions, log=log)
+    grid = _json.loads((root / "run" / "grid.json").read_text(encoding="utf-8"))
+    from ..replay import read_record
+
+    committed = []
+    for path in sorted((root / "run" / "records").glob("pl_*.json")):
+        record = read_record(path)
+        committed.append({"episode_id": record.episode_id, "status": record.status, "reason_code": None})
+    summary.update({"kind": "condition_smoke", "scored": False,
+                    "validation": {key: validation[key] for key in ("variants", "statuses", "invalid", "untested")},
+                    "coverage": condition_coverage(grid, committed), "faults": fault_evidence(root / "run"),
+                    "interpretation": "unscored condition plumbing: inspect raw journals, traces, and replay; no headline "
+                                      "robustness ratio (part 5's powered matrix)"})
+    atomic_write_json(root / "condition-smoke-summary.json", _json.loads(_json.dumps(summary, default=str)))
+    return summary
 
 
 def baseline_summary(opened: Any, *, committed: Sequence[Mapping[str, Any]], attempts: Sequence[Mapping[str, Any]],
@@ -613,16 +747,21 @@ __all__ = [
     "AGENT_STATUSES",
     "BASELINE_VERSION",
     "EXCLUDED_STATUSES",
+    "EchoRenderer",
     "GATE_EVIDENCE",
+    "RawReferenceLlama",
     "SEED_RULE",
     "baseline_summary",
     "build_mode_manifests",
+    "condition_smoke_specs",
     "gate_experiment",
     "gate_manifests",
     "gate_run",
     "live_broker_factory",
     "live_mode_configs",
+    "raw_reference_factory",
     "run_clean_baseline",
+    "run_condition_smoke",
     "run_runner_gate",
     "runner_fixture",
     "scripted_broker_factory",

@@ -23,6 +23,14 @@ Steadyhand's whole-episode loop is never forced into a per-action API.
   plan modes) still go through the runner, which records them ``unsupported``
   with Waypoint's reason; the adapter checks that reason against the task.
 
+**Conditions (part 4).** ``OwnSuiteAdapter(..., condition=ConditionedEpisode)``
+runs a non-clean episode on its per-episode derived Waypoint suite (the
+paraphrased goal or an added fault variant) with a manifest that differs from
+the mode's frozen manifest only in suite identity, task list, and variant, and
+wraps the mode's client factory so the episode's model client applies its
+transform and raw-model faults (``plumbline.conditions``). ``capture_unit(...,
+source=)`` captures such a unit against its derived suite.
+
 ``capture_unit`` rebuilds an episode's evidence from its records alone through
 Waypoint's own unit re-derivation (recorded model turns and sandbox results,
 no model, tool process, socket, or persistent write): the re-derived result
@@ -298,10 +306,11 @@ class OwnSuiteAdapter:
     name = "own_suite"
 
     def __init__(self, suite: PlumblineSuite, *, manifests: Mapping[str, RunManifest], run_root: str | Path,
-                 backend: Any = None) -> None:
+                 backend: Any = None, condition: Any = None) -> None:
         self.suite = suite
         self.run_root = Path(run_root)
         self.backend = backend
+        self.condition = condition
         self.manifests: dict[str, RunManifest] = {}
         for mode, manifest in manifests.items():
             if Mode(mode).value != manifest.mode:
@@ -315,14 +324,38 @@ class OwnSuiteAdapter:
     def run_dir(self, mode: str) -> Path:
         return self.run_root / Mode(mode).value
 
-    def unit_for(self, episode: EpisodeKey) -> Any:
-        """The single Waypoint unit an episode maps to: ``(task, clean, mode, repeat=trial)`` of the mode's manifest."""
-        mode = Mode(episode.mode).value
+    def source_for(self) -> Suite:
+        """The Waypoint suite this adapter's episodes run on: the source suite, or a condition's derived suite."""
+        return self.condition.source if self.condition is not None else self.suite.source
+
+    def manifest_for(self, mode: str, task_id: str) -> RunManifest:
         manifest = self.manifests.get(mode)
         if manifest is None:
             raise AdapterError(f"no Waypoint run manifest is declared for mode {mode!r}")
-        if episode.condition_id != CLEAN_CONDITION.condition_id or episode.condition_hash != CLEAN_CONDITION.condition_hash:
-            raise AdapterError("part 1 executes only the clean condition")
+        if self.condition is None:
+            return manifest
+        from .conditions import condition_manifest
+
+        if task_id not in manifest.task_ids:
+            raise AdapterError(f"{task_id} is not selected by the {mode} manifest")
+        return condition_manifest(manifest, self.condition.source, task_id, self.condition.waypoint_variant)
+
+    def unit_for(self, episode: EpisodeKey) -> Any:
+        """The single Waypoint unit an episode maps to: ``(task, variant, mode, repeat=trial)`` of the mode's manifest
+        (the clean variant of the source suite, or the condition's variant of its derived suite)."""
+        mode = Mode(episode.mode).value
+        manifest = self.manifest_for(mode, episode.task_id)
+        variant = CLEAN
+        if self.condition is None:
+            if episode.condition_id != CLEAN_CONDITION.condition_id or \
+                    episode.condition_hash != CLEAN_CONDITION.condition_hash:
+                raise AdapterError("without its ConditionedEpisode the adapter runs only the clean condition")
+        else:
+            resolved = self.condition.resolved
+            if (episode.condition_id, episode.condition_hash, episode.episode_id) != \
+                    (resolved.condition_id, resolved.condition_hash, resolved.episode_id):
+                raise AdapterError("the conditioned episode belongs to another resolved condition")
+            variant = self.condition.waypoint_variant if mode == Mode.REACT.value else CLEAN
         if episode.suite_sha256 != self.suite.sha256:
             raise AdapterError("the episode belongs to a different Plumbline suite")
         if episode.task_id not in manifest.task_ids:
@@ -333,10 +366,10 @@ class OwnSuiteAdapter:
             from waypoint.eval.react import plan_units
         else:
             from waypoint.modes import plan_units
-        units = [unit for unit in plan_units(self.suite.source, manifest)
-                 if unit.task.task_id == episode.task_id and unit.variant == CLEAN and unit.repeat == episode.trial]
+        units = [unit for unit in plan_units(self.source_for(), manifest)
+                 if unit.task.task_id == episode.task_id and unit.variant == variant and unit.repeat == episode.trial]
         if len(units) != 1:
-            raise AdapterError(f"the {mode} manifest does not declare exactly one clean unit for this episode")
+            raise AdapterError(f"the {mode} manifest does not declare exactly one {variant} unit for this episode")
         return units[0]
 
     def run(self, episode: EpisodeKey, environment: Any, model_broker: ModelBroker) -> AgentRunRecord:
@@ -346,7 +379,8 @@ class OwnSuiteAdapter:
             raise AdapterError(f"{episode.task_id} is not a suite task")
         unit = self.unit_for(episode)
         mode = Mode(episode.mode).value
-        manifest = self.manifests[mode]
+        manifest = self.manifest_for(mode, episode.task_id)
+        source = self.source_for()
         environment.reset(task, episode.seed)  # proves the declared fresh snapshot before the runner seeds its own
         if getattr(environment, "backend", None) not in (None, self.backend):
             raise AdapterError("the environment's sandbox backend is not the adapter's")
@@ -357,8 +391,11 @@ class OwnSuiteAdapter:
 
             if broker.react_client_factory is None:
                 raise AdapterError("react needs a client factory")
+            factory = broker.react_client_factory
+            if self.condition is not None:
+                factory = self.condition.wrap_factory(factory)
             run = run_react_baseline(
-                self.suite.source, manifest, run_dir=run_dir, client_factory=broker.react_client_factory,
+                source, manifest, run_dir=run_dir, client_factory=factory,
                 runtime=broker.runtime, backend=self.backend, capacity=broker.capacity, retries=broker.retries,
                 secrets=broker.secrets, max_tokens=broker.max_tokens, only={unit.unit_id},
             )
@@ -369,7 +406,7 @@ class OwnSuiteAdapter:
             if broker.plan_service_factory is None:
                 raise AdapterError("plan modes need a planner/solver service factory")
             run = run_plan_mode(
-                self.suite.source, manifest, run_dir=run_dir, service_factory=broker.plan_service_factory,
+                source, manifest, run_dir=run_dir, service_factory=broker.plan_service_factory,
                 subtask_client_factory=broker.subtask_client_factory, context_factory=broker.context_factory,
                 runtime=broker.runtime, capacity=broker.capacity, retries=broker.retries, secrets=broker.secrets,
                 max_tokens=broker.max_tokens, only={unit.unit_id},
@@ -394,7 +431,8 @@ class OwnSuiteAdapter:
     def capture(self, record: AgentRunRecord, *, context_factory: Any = None) -> EpisodeCapture:
         run_dir = self.run_root / record.run_dir
         return capture_unit(self.suite, run_dir, record.unit_result(), load_run_manifest(run_dir / "manifest.json"),
-                            context_factory=context_factory)
+                            context_factory=context_factory,
+                            source=self.condition.source if self.condition is not None else None)
 
     def grade(self, record: AgentRunRecord, *, context_factory: Any = None,
               oracle: StateOracle | None = None) -> OracleResult | None:
@@ -454,8 +492,9 @@ def _plan_journals(run_dir: Path, records: Sequence[Mapping[str, Any]], unit_id:
 
 
 def capture_unit(suite: PlumblineSuite, run_dir: str | Path, recorded: UnitResult, manifest: RunManifest, *,
-                 context_factory: Any = None) -> EpisodeCapture:
-    """Rebuild one unit's evidence from its records alone (module docstring); never runs a model, tool, or sandbox."""
+                 context_factory: Any = None, source: Suite | None = None) -> EpisodeCapture:
+    """Rebuild one unit's evidence from its records alone (module docstring); never runs a model, tool, or sandbox.
+    ``source`` is the derived Waypoint suite of a condition episode (default: the suite's source)."""
     from waypoint.journal import read_run_journal
     from waypoint.replay import first_semantic_difference, rederive_plan_unit, rederive_unit
 
@@ -466,8 +505,11 @@ def capture_unit(suite: PlumblineSuite, run_dir: str | Path, recorded: UnitResul
     if Outcome(recorded.outcome) in (Outcome.UNSUPPORTED, Outcome.INELIGIBLE, Outcome.DID_NOT_FIT) or \
             (recorded.mode == Mode.REACT.value and recorded.journal is None):
         raise CaptureUnavailable(f"unit {recorded.unit_id} ended {recorded.outcome} with no episode to capture")
-    fixtures = _RecordingFixtures(suite.source.fixtures)
-    proxy = Suite(suite.source.tasks, fixtures, suite.source.path)  # type: ignore[arg-type]
+    origin = source if source is not None else suite.source
+    if source is not None and recorded.task_id not in source.by_id():
+        raise CaptureMismatch("task_id", "the derived suite does not hold the unit's task")
+    fixtures = _RecordingFixtures(origin.fixtures)
+    proxy = Suite(origin.tasks, fixtures, origin.path)  # type: ignore[arg-type]
     react = recorded.mode == Mode.REACT.value
     records: list[dict[str, Any]] = []
     if react:

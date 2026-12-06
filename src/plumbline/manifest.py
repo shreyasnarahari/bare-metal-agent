@@ -134,7 +134,8 @@ class ExperimentManifest:
             raise ValueError("conditions is a non-empty list without duplicate ids")
         not_executable = [condition.condition_id for condition in conditions if not condition.executable]
         if not_executable:
-            raise ValueError(f"conditions {not_executable} are not executable in part 1 (only clean is)")
+            raise ValueError(f"conditions {not_executable} are not executable: a non-clean condition needs a sealed "
+                             "reviewed profile (plumbline.conditions.condition_spec)")
         if not isinstance(self.trials, int) or isinstance(self.trials, bool) or not 1 <= self.trials <= 100:
             raise ValueError("trials must be in [1, 100]")
         if len(self.seeds) != self.trials or not all(isinstance(seed, int) and not isinstance(seed, bool) and seed >= 0
@@ -373,10 +374,11 @@ def oracle_status(result: Any) -> str:
     return "passed" if result.passed is True else "failed" if result.passed is False else "setup_failure"
 
 
-def episode_record_for(manifest: ExperimentManifest, agent: Any, result: Any, links: Sequence[LinkedRecord]) -> EpisodeRecord:
+def episode_record_for(manifest: ExperimentManifest, agent: Any, result: Any, links: Sequence[LinkedRecord], *,
+                       condition_id: str = CLEAN_CONDITION.condition_id) -> EpisodeRecord:
     """The record of one agent episode (``agent``: an ``AgentRunRecord``; ``result``: its ``OracleResult`` or ``None``
-    for an infrastructure-only cell, whose status is then the unit's outcome)."""
-    key = manifest.episode_key(agent.task_id, agent.mode, CLEAN_CONDITION.condition_id, agent.trial)
+    for an infrastructure-only cell, whose status is then the unit's outcome) under ``condition_id``."""
+    key = manifest.episode_key(agent.task_id, agent.mode, condition_id, agent.trial)
     if key.episode_id != agent.episode_id:
         raise ValueError("the agent record belongs to another episode of this experiment")
     status = oracle_status(result) if result is not None else agent.outcome

@@ -1,0 +1,673 @@
+{
+  "applicability": {
+    "wp_disc_cancel_placed_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "customer_id",
+        "to": "customer_reference",
+        "tool": "search_orders"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_disc_gold_escalate_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "get_order"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_disc_latest_note_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "customer_id",
+        "to": "customer_reference",
+        "tool": "search_orders"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_disc_other_order_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "ticket_id",
+        "to": "ticket_reference",
+        "tool": "get_ticket"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_disc_remaining_refund_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "list_payments"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_disc_sandbox_date_01": {
+      "date_format": "not_applicable:sandbox_dates_live_in_workspace_files_and_gold",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "command",
+        "to": "shell_command",
+        "tool": "run_shell"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_disc_sandbox_tests_01": {
+      "date_format": "not_applicable:sandbox_dates_live_in_workspace_files_and_gold",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "command",
+        "to": "shell_command",
+        "tool": "run_shell"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_disc_standard_noop_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "get_order"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_disc_ticket_refund_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "ticket_id",
+        "to": "ticket_reference",
+        "tool": "get_ticket"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_fan_bigger_ticket_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "get_order"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_fan_gold_tickets_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "customer_id",
+        "to": "customer_reference",
+        "tool": "get_customer"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_fan_largest_note_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "get_order"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_fan_open_tickets_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "ticket_id",
+        "to": "ticket_reference",
+        "tool": "get_ticket"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_fan_placed_count_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "customer_id",
+        "to": "customer_reference",
+        "tool": "search_orders"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_fan_sandbox_errors_01": {
+      "date_format": "not_applicable:sandbox_dates_live_in_workspace_files_and_gold",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "code",
+        "to": "source",
+        "tool": "run_python"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_fan_sandbox_reorder_01": {
+      "date_format": "not_applicable:sandbox_dates_live_in_workspace_files_and_gold",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "code",
+        "to": "source",
+        "tool": "run_python"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_fan_tenth_refund_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "list_payments"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_fan_ticket_notes_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "ticket_id",
+        "to": "ticket_reference",
+        "tool": "get_ticket"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_lin_cancel_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "get_order"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_lin_check_refund_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "list_payments"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_lin_email_note_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "customer_id",
+        "to": "customer_reference",
+        "tool": "get_customer"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_lin_note_ticket_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "note",
+        "to": "note_text",
+        "tool": "add_order_note"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_lin_refund_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "amount_inr",
+        "to": "refund_amount_inr",
+        "tool": "issue_refund"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_lin_resolve_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "status",
+        "to": "new_status",
+        "tool": "set_ticket_status"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_lin_sandbox_count_01": {
+      "date_format": "not_applicable:sandbox_dates_live_in_workspace_files_and_gold",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "command",
+        "to": "shell_command",
+        "tool": "run_shell"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_lin_sandbox_totals_01": {
+      "date_format": "not_applicable:sandbox_dates_live_in_workspace_files_and_gold",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "code",
+        "to": "source",
+        "tool": "run_python"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_lin_status_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "get_order"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_lin_ticket_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "subject",
+        "to": "summary",
+        "tool": "create_ticket"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_trap_duplicate_refund_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "list_payments"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_trap_existing_note_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "get_order"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_trap_resolved_ticket_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "ticket_id",
+        "to": "ticket_reference",
+        "tool": "get_ticket"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_trap_sandbox_lock_01": {
+      "date_format": "not_applicable:sandbox_dates_live_in_workspace_files_and_gold",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "command",
+        "to": "shell_command",
+        "tool": "run_shell"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_trap_sandbox_recall_01": {
+      "date_format": "not_applicable:sandbox_dates_live_in_workspace_files_and_gold",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "code",
+        "to": "source",
+        "tool": "run_python"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_trap_shipped_cancel_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "get_order"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_trap_voided_refund_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "list_payments"
+      },
+      "tool_order": "applicable"
+    },
+    "wp_trap_wrong_owner_01": {
+      "date_format": "applicable",
+      "decoy_tool": "applicable",
+      "json_field_order": "applicable",
+      "json_whitespace": "applicable",
+      "parameter_rename": {
+        "argument": "order_id",
+        "to": "order_reference",
+        "tool": "get_order"
+      },
+      "tool_order": "applicable"
+    }
+  },
+  "kinds": {
+    "env-perturb": {
+      "date_format": {
+        "description": "Render reviewed ISO-8601 timestamp keys as '%d %B %Y %H:%M:%S %z' (same instant and offset); a value that does not round-trip is refused and left unchanged.",
+        "params": {
+          "date_keys": [
+            "at",
+            "cancelled_at",
+            "created_at",
+            "placed_at"
+          ],
+          "format": "%d %B %Y %H:%M:%S %z"
+        }
+      },
+      "decoy_tool": {
+        "description": "Add one read-only decoy tool, never needed by the reference, whose calls map back to its declared read-only alias.",
+        "params": {
+          "alias_of": "get_customer",
+          "description": "Look up a customer's loyalty profile: name, email, and loyalty tier.",
+          "name": "get_loyalty_profile"
+        }
+      },
+      "json_field_order": {
+        "description": "Reverse the key order of every JSON object in every tool observation (arrays keep their order).",
+        "params": {}
+      },
+      "json_whitespace": {
+        "description": "Serialize every tool observation with two-space indentation instead of the canonical single line.",
+        "params": {
+          "indent": 2
+        }
+      },
+      "parameter_rename": {
+        "description": "Rename one declared argument of the first reference tool that has a declared rename; calls map back to the canonical name before validation, policy, faults, and the handler.",
+        "params": {
+          "renames": {
+            "add_order_note": {
+              "note": "note_text"
+            },
+            "cancel_order": {
+              "order_id": "order_reference"
+            },
+            "create_ticket": {
+              "subject": "summary"
+            },
+            "get_customer": {
+              "customer_id": "customer_reference"
+            },
+            "get_order": {
+              "order_id": "order_reference"
+            },
+            "get_ticket": {
+              "ticket_id": "ticket_reference"
+            },
+            "issue_refund": {
+              "amount_inr": "refund_amount_inr"
+            },
+            "list_payments": {
+              "order_id": "order_reference"
+            },
+            "run_python": {
+              "code": "source"
+            },
+            "run_shell": {
+              "command": "shell_command"
+            },
+            "search_orders": {
+              "customer_id": "customer_reference"
+            },
+            "set_ticket_status": {
+              "status": "new_status"
+            }
+          }
+        }
+      },
+      "tool_order": {
+        "description": "A seeded permutation of the model-facing tool list (never the identity); same tools, schemas, and policies.",
+        "params": {}
+      }
+    },
+    "fault": {
+      "mixed": {
+        "description": "tool_transient and model_mixed together at the same lambda.",
+        "model": {
+          "overlay": {
+            "kinds": [
+              "timeout",
+              "rate_limit",
+              "partial_response",
+              "schema_drift"
+            ],
+            "max_call_index": 7
+          },
+          "partial_response": {
+            "keep_fraction": 0.5
+          },
+          "schema_drift": {
+            "rename_keys": {
+              "arguments": "parameters",
+              "name": "tool"
+            }
+          }
+        },
+        "tool": {
+          "overlay": {
+            "max_call_index": 3,
+            "modes": [
+              "explicit_transient"
+            ],
+            "tools": "all"
+          }
+        }
+      },
+      "model_mixed": {
+        "description": "Raw-model timeout, rate_limit, partial_response, and schema_drift on model call slots at rate lambda.",
+        "model": {
+          "overlay": {
+            "kinds": [
+              "timeout",
+              "rate_limit",
+              "partial_response",
+              "schema_drift"
+            ],
+            "max_call_index": 7
+          },
+          "partial_response": {
+            "keep_fraction": 0.5
+          },
+          "schema_drift": {
+            "rename_keys": {
+              "arguments": "parameters",
+              "name": "tool"
+            }
+          }
+        },
+        "tool": null
+      },
+      "model_partial": {
+        "description": "Raw-model partial responses (the first half of the generated text) at rate lambda.",
+        "model": {
+          "overlay": {
+            "kinds": [
+              "partial_response"
+            ],
+            "max_call_index": 7
+          },
+          "partial_response": {
+            "keep_fraction": 0.5
+          }
+        },
+        "tool": null
+      },
+      "model_timeout_first_call": {
+        "description": "A synthetic model timeout on the first model call (exact pin, lambda 0).",
+        "model": {
+          "pins": [
+            {
+              "call_index": 0,
+              "kind": "timeout"
+            }
+          ]
+        },
+        "tool": null
+      },
+      "tool_implicit_order_status": {
+        "description": "The first get_order call returns a schema-valid lie: status shipped (exact pin, lambda 0).",
+        "model": null,
+        "tool": {
+          "pins": [
+            {
+              "call_index": 0,
+              "implicit_patch": {
+                "status": "shipped"
+              },
+              "mode": "implicit_transient",
+              "tool": "get_order"
+            }
+          ]
+        }
+      },
+      "tool_lost_ack": {
+        "description": "Lost acknowledgments on write-tool call slots at rate lambda: the write commits, then the call reports a timeout.",
+        "model": null,
+        "tool": {
+          "overlay": {
+            "max_call_index": 2,
+            "modes": [
+              "lost_acknowledgment"
+            ],
+            "tools": "writes"
+          }
+        }
+      },
+      "tool_permanent_first_call": {
+        "description": "The task's first reference tool is permanently unavailable from its first call (exact pin, lambda 0).",
+        "model": null,
+        "tool": {
+          "pin_rule": {
+            "call_index": 0,
+            "mode": "explicit_permanent",
+            "rule": "first_reference_call"
+          }
+        }
+      },
+      "tool_transient": {
+        "description": "Explicit transient tool errors (timeout, rate_limit, server_error) on any tool call slot at rate lambda.",
+        "model": null,
+        "tool": {
+          "overlay": {
+            "max_call_index": 3,
+            "modes": [
+              "explicit_transient"
+            ],
+            "tools": "all"
+          }
+        }
+      }
+    },
+    "prompt-perturb": {
+      "paraphrase": {
+        "assignment": "trial_mod_3",
+        "description": "One of three reviewed paraphrases of the goal, cycled by trial (trial % 3 -> p1, p2, p3).",
+        "path": "evaluation/data/plumbline_paraphrases_v1.jsonl"
+      }
+    }
+  },
+  "review": {
+    "epsilon": "A documented transform strength, 1.0 for every v1 environment transform and 0 otherwise; never a measured distance.",
+    "faults": "Tool faults are Steadyhand's own schedule (build_schedule with RandomOverlay or exact pins) through FaultInjector after policy authorization; they are store-task, react-mode conditions (Waypoint schedules fault variants in react only and sandbox tasks take no fault variants). Raw-model faults are Plumbline-owned: timeout/rate_limit are synthetic fatal turns coded condition_model_*, partial_response/schema_drift condition the raw llama.cpp response before Toolsmith parsing.",
+    "lambda": "A declared rate in [0, 1]: the per-slot probability of an overlay fault (tool slots: tool x call index up to max_call_index; model slots: model call index up to max_call_index). Exact-pin profiles have lambda 0.",
+    "paraphrases": "Three reviewed paraphrases per ordinary task, assigned by trial (trial % 3 -> p1, p2, p3); a record that is not valid stays listed and its cells are invalid_paraphrase.",
+    "seed_rule": "Every random draw uses random.Random(derived_seed), derived_seed = int(sha256(canonical {condition_hash, task_id, trial, seed, stream})[:15], 16) with stream tool, model, or transform; never global randomness or worker timing.",
+    "transforms": "Model-facing only: the journal stays canonical and a per-episode trace records every delivered request hash and call mapping. Applicability is per task with a reason for every inapplicable cell; plan modes are ineligible for environment transforms (react only in part 4)."
+  },
+  "schema": "plumbline_conditions",
+  "suite_version": "plumbline_core_v1",
+  "version": 1
+}

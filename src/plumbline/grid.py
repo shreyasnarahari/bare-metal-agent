@@ -8,12 +8,16 @@ the initial cache state. ``build_experiment`` turns it into the part 1
 shape), and ``expand_grid`` produces the immutable ``EpisodeSpec`` of every
 declared episode, keyed by the part 1 ``EpisodeKey``.
 
-**Conditions.** ``ConditionSpec(kind, variant, lambda, epsilon)`` maps onto
-part 1's ``Condition``. At part 2's boundary only
-``ConditionSpec("clean", "clean", lambda=0, epsilon=0)`` executes. An unknown
-kind is refused (``ValueError``), never treated as clean, and a declared but
-not-yet-executable kind (``fault``, ``env-perturb``, ``prompt-perturb``; part 4)
-raises ``ConditionNotExecutable``.
+**Conditions.** ``ConditionSpec(kind, variant, lambda, epsilon, profile)`` maps
+onto part 1's ``Condition``. ``ConditionSpec("clean", "clean", lambda=0,
+epsilon=0)`` is unchanged. Part 4 executes ``fault``, ``env-perturb``, and
+``prompt-perturb`` only when the spec embeds a sealed reviewed profile (built by
+``plumbline.conditions.condition_spec``); a profile-less non-clean spec still
+raises ``ConditionNotExecutable`` and an unknown kind is refused
+(``ValueError``), never treated as clean. ``expand_grid(..., eligibility=)``
+takes the condition plan's hook: a non-eligible resolved condition stays in the
+grid with the declared reason ``condition:<applicability>`` (ineligible,
+invalid perturbation, or invalid paraphrase), never dropped or run as clean.
 
 **Order.** The cells ``(task_id, condition_id, trial)`` are sorted, shuffled
 with the order seed, and cut into blocks of ``block_size`` cells by Waypoint's
@@ -40,6 +44,7 @@ resume without changing any other cell's identity.
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
@@ -60,7 +65,7 @@ MAX_BLOCK_SIZE = 256
 
 
 class ConditionNotExecutable(ValueError):
-    """A declared condition kind that this part cannot execute (part 4 adds the perturbation families)."""
+    """A declared non-clean condition without a sealed reviewed profile (declare it through ``condition_spec``)."""
 
 
 class GridMismatch(RuntimeError):
@@ -81,6 +86,7 @@ class ConditionSpec:
     variant: str
     lam: float = 0.0
     epsilon: float = 0.0
+    profile: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -90,14 +96,20 @@ class ConditionSpec:
         object.__setattr__(self, "kind", kind.value)
         object.__setattr__(self, "lam", _number(self.lam, "lambda"))
         object.__setattr__(self, "epsilon", _number(self.epsilon, "epsilon"))
-        if kind is ConditionKind.CLEAN and (self.variant != "clean" or self.lam != 0.0 or self.epsilon != 0.0):
+        if kind is ConditionKind.CLEAN and (self.variant != "clean" or self.lam != 0.0 or self.epsilon != 0.0
+                                            or self.profile is not None):
             raise ValueError("the clean condition is exactly kind=clean, variant=clean, lambda=0, epsilon=0")
+        if self.profile is not None:
+            object.__setattr__(self, "profile", json.loads(json.dumps(dict(self.profile), sort_keys=True)))
         self.condition()  # validates the variant label
 
     def condition(self) -> Condition:
         if self.kind == ConditionKind.CLEAN.value:
             return CLEAN_CONDITION
-        return Condition(self.kind, self.variant, {"lambda": self.lam, "epsilon": self.epsilon})
+        parameters: dict[str, Any] = {"lambda": self.lam, "epsilon": self.epsilon}
+        if self.profile is not None:
+            parameters["profile"] = dict(self.profile)
+        return Condition(self.kind, self.variant, parameters)
 
     @property
     def condition_id(self) -> str:
@@ -112,15 +124,19 @@ class ConditionSpec:
         return self.condition().executable
 
     def as_dict(self) -> dict[str, Any]:
-        return {"kind": self.kind, "variant": self.variant, "lambda": self.lam, "epsilon": self.epsilon,
-                "condition_id": self.condition_id, "condition_hash": self.condition_hash}
+        value = {"kind": self.kind, "variant": self.variant, "lambda": self.lam, "epsilon": self.epsilon,
+                 "condition_id": self.condition_id, "condition_hash": self.condition_hash}
+        if self.profile is not None:
+            value["profile"] = dict(self.profile)
+        return value
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> ConditionSpec:
-        allowed = {"kind", "variant", "lambda", "epsilon", "condition_id", "condition_hash"}
+        allowed = {"kind", "variant", "lambda", "epsilon", "condition_id", "condition_hash", "profile"}
         if not isinstance(value, Mapping) or set(value) - allowed or not {"kind", "variant"} <= set(value):
             raise ValueError("a condition spec has kind, variant, lambda, and epsilon")
-        spec = cls(value["kind"], value["variant"], value.get("lambda", 0.0), value.get("epsilon", 0.0))
+        spec = cls(value["kind"], value["variant"], value.get("lambda", 0.0), value.get("epsilon", 0.0),
+                   value.get("profile"))
         for name in ("condition_id", "condition_hash"):
             if name in value and value[name] != getattr(spec, name):
                 raise ValueError(f"condition spec {name} does not match its fields")
@@ -186,7 +202,8 @@ class RunConfig:
             raise ValueError("conditions has duplicate ids")
         blocked = [item.condition_id for item in self.conditions if not item.executable]
         if blocked:
-            raise ConditionNotExecutable(f"conditions {blocked} are declared but not executable in part 2 (only clean is)")
+            raise ConditionNotExecutable(f"conditions {blocked} are not executable in part 2 form: declare non-clean "
+                                         "conditions through plumbline.conditions.condition_spec (part 4)")
         if isinstance(self.block_size, bool) or not isinstance(self.block_size, int) or not 1 <= self.block_size <= MAX_BLOCK_SIZE:
             raise ValueError(f"block_size (the frozen episode workers) must be an integer in [1, {MAX_BLOCK_SIZE}]")
         if isinstance(self.order_seed, bool) or not isinstance(self.order_seed, int) or self.order_seed < 0:
@@ -355,8 +372,10 @@ def _check_experiment(config: RunConfig, experiment: Any) -> None:
             raise GridMismatch(f"the experiment manifest's {name} differs from the run config")
 
 
-def expand_grid(config: RunConfig, experiment: Any, suite: Any, *, frozen_sha256: str | None = None) -> GridPlan:
-    """Every declared episode of ``config`` in the balanced order (module docstring)."""
+def expand_grid(config: RunConfig, experiment: Any, suite: Any, *, frozen_sha256: str | None = None,
+                eligibility: Any = None) -> GridPlan:
+    """Every declared episode of ``config`` in the balanced order (module docstring). ``eligibility(key, condition)``
+    returns ``condition:<applicability>`` for an episode whose resolved condition cannot run (part 4)."""
     _check_experiment(config, experiment)
     by_id = suite.by_id()
     missing = [task_id for task_id in config.task_ids if task_id not in by_id]
@@ -375,6 +394,9 @@ def expand_grid(config: RunConfig, experiment: Any, suite: Any, *, frozen_sha256
                 key = experiment.episode_key(task_id, mode, condition_id, trial)
                 eligible = task.eligible(mode)
                 reason = None if eligible else task.ineligible_reasons[mode]
+                if eligible and eligibility is not None and conditions[condition_id].kind != ConditionKind.CLEAN.value:
+                    reason = eligibility(key, experiment.condition(condition_id))
+                    eligible = reason is None
                 spec = EpisodeSpec(key, conditions[condition_id], block.index, len(episodes), eligible, reason)
                 episodes.append(spec)
                 if not eligible:
@@ -385,11 +407,17 @@ def expand_grid(config: RunConfig, experiment: Any, suite: Any, *, frozen_sha256
                      if task.task_id not in declared]
     omitted_modes = [{"mode": mode, "reason": "mode_not_declared"} for mode in PLUMBLINE_MODES if mode not in config.modes]
     full = (not omitted_tasks and not omitted_modes and config.trials.trials >= FULL_MATRIX_TRIALS)
+    conditioned = [item for item in ineligible if str(item["reason"]).startswith("condition:")]
+    if conditioned:
+        listed_conditions = {"condition_ineligible": conditioned}
+    else:
+        listed_conditions = {}
     scope = {"tasks": len(config.task_ids), "suite_tasks": len(suite.tasks), "modes": len(config.modes),
              "conditions": [item.condition_id for item in config.conditions], "trials": config.trials.trials,
              "episodes": len(episodes), "eligible": len(episodes) - len(ineligible), "full_matrix": full,
              "label": "full_matrix" if full else "declared_subset"}
-    listed = {"ineligible": ineligible, "omitted_tasks": omitted_tasks, "omitted_modes": omitted_modes}
+    listed = {"ineligible": ineligible, "omitted_tasks": omitted_tasks, "omitted_modes": omitted_modes,
+              **listed_conditions}
     return GridPlan(config.run_id, experiment.sha256, config.as_dict(), tuple(block.as_dict() for block in blocks),
                     tuple(episodes), listed, scope, frozen_sha256)
 
