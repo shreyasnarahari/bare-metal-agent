@@ -999,7 +999,350 @@ def power_plan(assumptions: Mapping[str, Any] | None = None, *, budget: Mapping[
                                "scope from budget and detectable effect before scoring, never after seeing outcomes")}
 
 
+# Part 5: the public-adapter, broker, determinism, and report-barrier CPU gate
+
+PUBLIC_EVIDENCE = "cpu_standin_public_adapters_not_a_benchmark_result"
+PLAN_BFCL_HASHES = {
+    "data/BFCL_v4_multi_turn_base.json": "1a21a995d06fd6f20ba55de7bced30ef953ec35e998f502ec2ecf4d66ef1c43a",
+    "data/BFCL_v4_multi_turn_long_context.json": "78c3268c5cc8e97c0f4ec6c811b3b9a2bba14323b1830b7a874b06d822749324",
+    "data/BFCL_v4_multi_turn_miss_func.json": "87d28ce10e37d864b72de85d5732eef2a867b241d6c1c99b4ae682c9e3ea921c",
+    "data/BFCL_v4_multi_turn_miss_param.json": "f0c66dda3795f5f53e3e1c0cc8ba0246b6761c8f58bdba8317203bf451ab8838",
+    "data/BFCL_v4_memory.json": "40fc21d4528af53c6b44204def89e81515d0101654229e2c2e82bbf5f047b14f"}
+PUBLIC_PROFILE = "qwen3-8b-q4km"
+
+
+def public_profiles(base: str = PUBLIC_PROFILE, model: str = "Qwen/Qwen3-8B") -> dict[str, dict[str, Any]]:
+    """The declared local profiles: one BFCL agent profile and distinct tau2 agent/user/judge names, one local model."""
+    from .tau2 import tau2_profiles
+
+    names = [base, *tau2_profiles(base).values()]
+    return {name: {"model": model, "local": True, "temperature": 0.0} for name in names}
+
+
+def public_scripted_reply(request: Any) -> dict[str, Any]:
+    """CPU stand-in model for the stand-in driver: adds the two numbers a BFCL-like user mentions, acts in the tau2-like
+    world, plays the user, and judges facts as met. Plumbing evidence only."""
+    import re
+
+    names = [tool["function"]["name"] for tool in request.tools]
+    last = request.messages[-1]
+    if "add" in names and last.get("role") == "user":
+        numbers = [int(value) for value in re.findall(r"\b\d+\b", last.get("content") or "")][-2:]
+        if len(numbers) == 2:
+            return {"content": None, "tool_calls": [{"id": "x", "type": "function", "function": {
+                "name": "add", "arguments": json.dumps({"a": numbers[0], "b": numbers[1]})}}]}
+        return {"content": "Which number?"}
+    if "add" in names:
+        return {"content": "Done."}
+    if "update_order" in names:
+        return {"content": None, "tool_calls": [{"id": "y", "type": "function", "function": {
+            "name": "update_order", "arguments": json.dumps({"order_id": "#W1"})}}]}
+    system = str(request.messages[0].get("content") or "")
+    if "customer" in system:
+        return {"content": "I need to update my order."}
+    return {"content": "MET" if "Judge" in system else "ok"}
+
+
+def public_fixture_lock(project_dir: str | Path) -> dict[str, Any]:
+    """The real lock with its benchmark data pins replaced by the committed stand-in files' hashes (CPU gate only)."""
+    import copy
+    import hashlib
+
+    from .datasets import load_lock
+
+    base = Path(project_dir) / "tests" / "fixtures" / "plumbline" / "public"
+    sha = (lambda path: hashlib.sha256(path.read_bytes()).hexdigest())  # noqa: E731
+    count = (lambda path: sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip()))  # noqa: E731
+    lock = copy.deepcopy(load_lock())
+    data = base / "bfcl" / "bfcl_eval"
+    bfcl = lock["benchmarks"]["bfcl"]
+    bfcl["data"]["files"] = {path.relative_to(data).as_posix(): {"sha256": sha(path), "rows": count(path)}
+                             for path in sorted((data / "data").rglob("*.json")) if "multi_turn_func_doc" not in path.parts}
+    bfcl["data"]["function_docs"] = {path.relative_to(data).as_posix(): sha(path)
+                                     for path in sorted((data / "data" / "multi_turn_func_doc").glob("*.json"))}
+    tau2 = lock["benchmarks"]["tau2_bench"]
+    root = base / "tau2"
+    tau2["manifest"]["sha256"] = sha(root / tau2["manifest"]["path"])
+    text = json.loads((root / tau2["manifest"]["path"]).read_text(encoding="utf-8"))
+    tau2["manifest"]["subsets"] = {domain: dict(text["task_subsets"][domain]) for domain in ("airline", "retail")}
+    tau2["data"]["files"] = {relative: sha(root / relative) for relative in tau2["data"]["files"]}
+    return lock
+
+
+def standin_fleet(work: Path, project_dir: str | Path, size: int) -> Any:
+    import sys
+
+    from .broker import DriverFleet, DriverProcess, driver_argv, driver_environment
+
+    driver = Path(project_dir) / "tests" / "fixtures" / "plumbline" / "public" / "standin_driver.py"
+
+    def make(index: int) -> DriverProcess:
+        return DriverProcess(driver_argv(sys.executable, driver, "serve"), driver_environment(home=work / "home", threads=1),
+                             cwd=work / "drivers", log_path=work / "drivers" / f"standin-{index}.log", start_timeout_s=60)
+
+    return DriverFleet(make, size)
+
+
+def run_public_gate(work_dir: str | Path, *, project_dir: str | Path) -> dict[str, Any]:
+    """Part 5 CPU gate: lock and schema checks, stand-in manifests and every exclusion, broker leases and replay,
+    the public runner's retries/resume/replay, user/judge confounds, BFCL controls and recomputation, determinism
+    formulas, and the no-live-report barrier. Stand-ins only; never a benchmark, determinism, or utilization result."""
+    import shutil
+    import time as _time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from tidemark.scheduler import SchedulerPlan
+
+    from ..runtime import PlumblineRuntime
+    from .bfcl import bfcl_units, recompute_multi_turn
+    from .broker import BrokerError, BrokerRecorder, PlumblineModelBroker, ScriptedChatService
+    from .datasets import PublicDatasetError, bfcl_manifest, driver_problems, load_lock, tau2_manifest
+    from .determinism import (capability_evidence, concurrency_cells, factorial_design, fit_estimate, kv_bytes_per_token,
+                              support_status, variance_table)
+    from .live import full_coverage
+    from .report import NoLiveEvidence, write_final_report
+    from .runner import PublicEpisodeRunner, bfcl_adapter, public_order, public_summary, replay_public_run, tau2_adapter
+    from .tau2 import classify_tau2, tau2_profiles, tau2_units
+
+    started = _time.monotonic()
+    work = Path(work_dir)
+    work.mkdir(parents=True, exist_ok=True)
+    project = Path(project_dir)
+    checks: dict[str, bool] = {}
+    details: dict[str, Any] = {}
+
+    # 1. The lock: pins, plan hashes, the vLLM conflict, and driver hashes.
+    lock = load_lock()
+    files = lock["benchmarks"]["bfcl"]["data"]["files"]
+    capability = capability_evidence(lock)
+    checks["lock_pins_plan_hashes_conflict_and_drivers"] = all(
+        files[name]["sha256"] == digest for name, digest in PLAN_BFCL_HASHES.items()) and capability["conflict"] and \
+        not driver_problems(lock) and lock["benchmarks"]["tau2_bench"]["package"]["uv_lock_sha256"] == \
+        "fd02822de6c65187053a1499e58b5bcbce7513d6f21cbb144750413f7b2d715a"
+
+    # 2. Stand-in manifests: every exclusion listed, deterministic subsets, subset labels.
+    fixture = public_fixture_lock(project)
+    bfcl_root = project / "tests" / "fixtures" / "plumbline" / "public" / "bfcl"
+    tau2_root = project / "tests" / "fixtures" / "plumbline" / "public" / "tau2"
+    bfcl = bfcl_manifest(bfcl_root, fixture, per_category=2, per_memory_scenario=1, trials=2, memory_backends=("kv",),
+                         lock_digest="0" * 64)
+    again = bfcl_manifest(bfcl_root, fixture, per_category=2, per_memory_scenario=1, trials=2, memory_backends=("kv",),
+                          lock_digest="0" * 64)
+    reasons = {entry["item_id"]: entry["reason"] for entry in bfcl.excluded}
+    tau2 = tau2_manifest(tau2_root, fixture, per_domain=3, trials=2, lock_digest="0" * 64)
+    tau2_reasons = {entry["item_id"]: entry["reason"] for entry in tau2.excluded}
+    checks["manifests_list_every_exclusion_and_label_subsets"] = (
+        bfcl.sha256 == again.sha256 and reasons.get("multi_turn_base_2") == "unsupported:web_search_backend"
+        and reasons.get("multi_turn_long_context_0", "").startswith("ineligible:unreachable_gold")
+        and reasons.get("multi_turn_miss_param_1", "").startswith("ineligible:unsafe_payload:credential-format")
+        and bfcl.selection["mock_credential_flagged"] == ["multi_turn_base_3"]
+        and tau2_reasons == {"tau2_airline_2": "ineligible:no_evaluation_criteria",
+                             "tau2_retail_1": "ineligible:unknown_reward_basis"}
+        and bfcl.selection["kind"] == tau2.selection["kind"] == "requested_scope_subset"
+        and bfcl.selection["official"] is False and tau2.selection["official"] is False)
+    details["manifests"] = {"bfcl": {"items": bfcl.ids, "excluded": reasons},
+                            "tau2": {"items": tau2.ids, "excluded": tau2_reasons}}
+
+    # 3. A changed benchmark binding is refused before any run.
+    changed = work / "changed-bfcl"
+    shutil.copytree(bfcl_root, changed)
+    target = changed / "bfcl_eval" / "data" / "BFCL_v4_multi_turn_base.json"
+    target.write_text(target.read_text(encoding="utf-8").replace("Add 3 and 4.", "Add 3 and 5."), encoding="utf-8")
+    try:
+        bfcl_manifest(changed, fixture, trials=1, memory_backends=("kv",), lock_digest="0" * 64)
+        checks["changed_binding_refused"] = False
+    except PublicDatasetError as exc:
+        checks["changed_binding_refused"] = any("changed benchmark binding" in problem for problem in exc.problems)
+
+    # 4-6. Broker leases, the public runner, retries, resume, replay, and refusals on the stand-in driver.
+    plan = SchedulerPlan(agent_slots=2, cpu_workers=1, io_threads=2, episode_workers=2, prefetch_depth=1)
+    runtime = PlumblineRuntime(plan, cpu_executor=lambda: ThreadPoolExecutor(2)).start()
+    service = ScriptedChatService(public_scripted_reply)
+    broker = PlumblineModelBroker(lambda owner: service, runtime, profiles=public_profiles(), secrets=("gate-secret-123456",))
+    fleet = standin_fleet(work, project, 2)
+    try:
+        profiles = tau2_profiles(PUBLIC_PROFILE)
+        sampling = {"agent": {"temperature": 0.0}, "user": {"temperature": 0.0}, "judge": {"temperature": 0.0}}
+        tau_units = tau2_units(tau2, profile=PUBLIC_PROFILE, configuration_sha256="c" * 64, controls=(None, "reference"))
+        tau_adapter = tau2_adapter(tau2, profiles=profiles, sampling=sampling)
+        with PublicEpisodeRunner(work / "tau2", {"run_id": "pl5-gate-tau2"}, tau2, adapter=tau_adapter, broker=broker,
+                                 fleet=fleet, runtime=runtime, workers=2, secrets=("gate-secret-123456",)) as runner:
+            report = runner.run(public_order(tau_units, seed=0))
+            replay = replay_public_run(work / "tau2", tau_adapter)
+            tau_summary = public_summary(runner, report, replay=replay, mirror=None, evidence_class="cpu_control")
+        purposes = runtime.stats()["model_calls_by_purpose"]
+        checks["broker_leases_agent_user_and_judge_purposes"] = all(purposes.get(name, 0) > 0 for name in
+                                                                    ("agent", "user_simulator", "judge")) and \
+            all(call["id_slot"] is not None for call in service.calls) and tau_summary["passed"]
+        before = len(service.calls)
+        unit = tau_units[0]
+        recorder = BrokerRecorder(work / "tau2" / "units" / unit.unit_id / "broker.jsonl", allow_live=False)
+        replayer = broker.with_recorder(recorder)
+        recorded = [json.loads(line) for line in recorder.path.read_text(encoding="utf-8").splitlines()]
+        first = recorded[0]
+        request = {"request_id": "again", "episode_id": unit.unit_id, "call_name": first["call_name"],
+                   "purpose": first["purpose"], "model_profile": first["model_profile"], "messages": [], "tools": [],
+                   "sampling": {}, "schema": None}
+        refusals = {}
+        for name, value in (("unrecorded", {**request, "messages": [{"role": "user", "content": "never recorded"}]}),
+                            ("hosted_default", {**request, "model_profile": "gpt-4.1-2025-04-14",
+                                                "messages": [{"role": "user", "content": "x"}]}),
+                            ("secret", {**request, "messages": [{"role": "user", "content": "gate-secret-123456"}]})):
+            try:
+                replayer.handle(value)
+                refusals[name] = None
+            except BrokerError as exc:
+                refusals[name] = exc.code
+        checks["replay_serves_recordings_and_refuses_unrecorded_hosted_or_secret_requests"] = refusals == {
+            "unrecorded": "unrecorded_request", "hosted_default": "profile_not_allowed", "secret": "invalid_request"} and \
+            len(service.calls) == before and replay["ok"] and replay["model_calls"] == 0
+        details["refusals"] = refusals
+
+        bfcl_units_all = [unit for unit in bfcl_units(bfcl, profile=PUBLIC_PROFILE, configuration_sha256="c" * 64,
+                                                      controls=(None, "reference", "null"), trials=1)
+                          if not unit.unit_key.startswith("memory_")]
+        adapter = bfcl_adapter(bfcl, model_profile=PUBLIC_PROFILE, sampling={"temperature": 0.0, "max_tokens": 256})
+        model_units = [unit for unit in bfcl_units_all if unit.control is None]
+        retried, doomed, victim = model_units[0], model_units[1], model_units[2]
+        retry = PublicAdapter_with_knobs(adapter, {retried.unit_id: {"infrastructure_attempts": 1},
+                                                   doomed.unit_id: {"infrastructure_attempts": 5}})
+        crashed = {"fired": False}
+
+        def crash(point: str, unit: Any) -> None:
+            if point == "after_driver" and unit.unit_id == victim.unit_id and not crashed["fired"]:
+                crashed["fired"] = True
+                raise KeyboardInterrupt("simulated disconnect")
+
+        try:
+            with PublicEpisodeRunner(work / "bfcl", {"run_id": "pl5-gate-bfcl"}, bfcl, adapter=retry, broker=broker,
+                                     fleet=fleet, runtime=runtime, workers=1, max_attempts=3, crash=crash) as runner:
+                runner.run(public_order(bfcl_units_all, seed=0))
+        except KeyboardInterrupt:
+            pass
+        # A killed process leaves its claim behind (a Python exception still runs the cleanup): plant that leftover.
+        leftover = work / "bfcl" / "claims" / f"{victim.unit_id}.claim"
+        leftover.parent.mkdir(parents=True, exist_ok=True)
+        leftover.touch()
+        live_before = broker.stats().get("live:agent", 0)
+        with PublicEpisodeRunner(work / "bfcl", {"run_id": "pl5-gate-bfcl"}, bfcl, adapter=retry, broker=broker,
+                                 fleet=fleet, runtime=runtime, workers=2, max_attempts=3) as runner:
+            report = runner.run(public_order(bfcl_units_all, seed=0))
+            bfcl_replay = replay_public_run(work / "bfcl", retry)
+            bfcl_summary = public_summary(runner, report, replay=bfcl_replay, mirror=None, evidence_class="cpu_control")
+            stale = runner.stale_claims
+        records = {record["unit_id"]: record for record in runner.completed().values()}
+        crashed_unit = records.get(victim.unit_id) or {}
+        exhausted = [item for item in bfcl_summary["listed"]["excluded"] if item["reason"] == "infrastructure_retries_exhausted"]
+        checks["public_runner_retries_resumes_from_recordings_and_lists_exhaustion"] = (
+            crashed["fired"] and stale == 1 and records[retried.unit_id]["attempt"] == 2
+            and len(exhausted) == 1 and bfcl_replay["ok"] and crashed_unit.get("attempt") == 1
+            and broker.stats().get("recorded:agent", 0) > 0 and broker.stats().get("live:agent", 0) >= live_before)
+        cohorts = bfcl_summary["cohorts"]
+        checks["bfcl_reference_passes_null_rejects_and_recompute_agrees"] = (
+            cohorts.get("bfcl/reference", {}).get("control_fail", 0) == 0
+            and cohorts.get("bfcl/null", {}).get("control_fail", 0) == 0
+            and cohorts.get("bfcl/reference", {}).get("control_pass", 0) > 0 and bfcl_replay["ok"])
+        details["public"] = {"tau2": tau_summary["cohorts"], "bfcl": cohorts, "calls_by_purpose": purposes,
+                             "exhausted": len(exhausted)}
+        sample = next(record for record in records.values() if record["unit"]["control"] == "reference" and record["evidence"])
+        evidence = json.loads((work / "bfcl" / sample["evidence"]).read_text(encoding="utf-8"))
+        if evidence["taps"]:
+            evidence["taps"][0]["model"] = {"MathAPI": {"history": ["tampered()"]}}
+        tampered = recompute_multi_turn(evidence)
+        checks["tampered_bfcl_evidence_is_detected"] = bool(tampered["mismatches"])
+    finally:
+        fleet.close()
+        runtime.close()
+
+    # 7. User-simulator and judge confounds are harness evidence; premature agent ends are failures.
+    from .bfcl import PublicUnitSpec
+
+    unit = PublicUnitSpec("tau2_bench", "tau2_retail_0", ("tau2_retail_0",), 1, 1, None, PUBLIC_PROFILE, "m" * 64, "c" * 64)
+    base = {"status": "completed", "reward_info": {"reward": 0.0, "reward_breakdown": {"DB": 0.0}},
+            "user": {"empty_user_messages": 0, "early_stop_before_any_action": False}}
+    cases = {
+        "user_error": ({**base, "termination_reason": "user_error"}, "harness_failure"),
+        "early_stop": ({**base, "termination_reason": "user_stop",
+                        "user": {"empty_user_messages": 0, "early_stop_before_any_action": True}}, "harness_failure"),
+        "grader": ({**base, "status": "grader_exception"}, "harness_failure"),
+        "max_steps": ({**base, "termination_reason": "max_steps"}, "failed"),
+        "reward_zero": ({**base, "termination_reason": "agent_stop"}, "failed"),
+        "missing_reward": ({**base, "termination_reason": "agent_stop", "reward_info": None}, "harness_failure"),
+    }
+    classified = {name: classify_tau2(unit, {"status": "completed"}, evidence)["items"][0]["status"]
+                  for name, (evidence, _) in cases.items()}
+    infra = classify_tau2(unit, {"status": "completed"}, {**base, "termination_reason": "infrastructure_error"})
+    checks["user_and_judge_confounds_are_harness_not_agent_failures"] = classified == {
+        name: expected for name, (_, expected) in cases.items()} and infra["outcome"] == "infrastructure"
+    details["confounds"] = classified
+
+    # 8. Determinism formulas and the probe-gated decision rule.
+    config = lock["vllm"]["model"]["config"]
+    weights = sum(lock["vllm"]["model"]["file_bytes"].values())
+    fits = {gpu: {n: fit_estimate(vram_total_mib=total, vram_free_mib=free, config=config, weight_bytes=weights,
+                                  per_slot_context=16384, concurrency=n) for n in (1, 2, 4, 8)}
+            for gpu, (total, free) in {"t4": (15360, 14900), "l4": (23034, 22500)}.items()}
+    cells = {gpu: concurrency_cells(estimate) for gpu, estimate in fits.items()}
+    records = json.loads((project / "tests" / "fixtures" / "plumbline" / "determinism" / "capability_records.json")
+                         .read_text(encoding="utf-8"))
+    decisions = {name: support_status(record)["status"] for name, record in records["records"].items()}
+    prompts = json.loads((project / "tests" / "fixtures" / "plumbline" / "determinism" / "prompts.json").read_text(encoding="utf-8"))
+    design = factorial_design(prompts["prompts"], seeds=prompts["seeds"], repeats=prompts["repeats"],
+                              concurrency=cells["l4"]["cells"])
+    empty = variance_table([], design=design, support={"status": "inconclusive"})
+    checks["determinism_formulas_probe_rule_and_did_not_fit"] = (
+        kv_bytes_per_token(config) == 147456 and decisions == records["expected"]
+        and all(item["cell"] == "concurrency_8" and item["status"] == "did_not_fit" for gpu in cells
+                for item in cells[gpu]["listed"])
+        and "requested" not in cells["t4"]["cells"] and cells["l4"]["labels"].get("candidate") == "concurrency_4"
+        and empty["status"] == "not_run" and not empty["rows"] and len(design["cells"]) == 2 * 2 * 2)
+    details["determinism"] = {"cells": {gpu: cells[gpu]["labels"] for gpu in cells},
+                              "estimates": {gpu: {n: fits[gpu][n]["fits"] for n in fits[gpu]} for gpu in fits},
+                              "decisions": decisions, "evidence": "estimates and scripted records, never hardware"}
+
+    # 9. No RESULTS.md from CPU records; every part 5 phase reads not_run.
+    gpu = work / "records" / "cpu" / "plumbline"
+    (gpu / "clean-baseline").mkdir(parents=True, exist_ok=True)
+    (gpu / "clean-baseline" / "cpu-summary.json").write_text(json.dumps({"status": "complete", "passed": True,
+                                                                         "evidence_class": "cpu_control"}), encoding="utf-8")
+    try:
+        write_final_report(work / "final-report", None, own_runs={}, gpu_dir=gpu, gpu="cpu", pins={})
+        refused = False
+    except NoLiveEvidence:
+        refused = True
+    coverage = full_coverage(gpu)
+    checks["no_results_md_from_cpu_records"] = refused and not (work / "final-report" / "RESULTS.md").exists() and all(
+        coverage[name]["status"] == "not_run" for name in ("bfcl", "tau2", "determinism", "full_matrix", "report"))
+    return json.loads(json.dumps({"passed": all(checks.values()), "evidence": PUBLIC_EVIDENCE, "checks": checks, "details": details,
+            "seconds": round(_time.monotonic() - started, 3), "live_results": "not_run",
+            "interpretation": "stand-in drivers, scripted replies, fake envelopes, and scripted capability records: "
+                              "plumbing evidence only, never a BFCL, tau2-bench, determinism, or utilization result"},
+                                 default=str))
+
+
+class PublicAdapter_with_knobs:  # noqa: N801 - a thin CPU-gate wrapper, named for what it adds
+    """A public adapter whose tasks carry stand-in fault knobs per unit (CPU gate and tests only)."""
+
+    def __init__(self, adapter: Any, knobs: Mapping[str, Mapping[str, Any]]) -> None:
+        self.inner, self.knobs = adapter, dict(knobs)
+        self.benchmark, self.classify, self.recompute = adapter.benchmark, adapter.classify, adapter.recompute
+
+    def task(self, unit: Any, attempt: Path) -> dict[str, Any]:
+        task = dict(self.inner.task(unit, attempt))
+        if unit.unit_id in self.knobs:
+            task["standin"] = dict(self.knobs[unit.unit_id])
+        return task
+
+
 __all__ = [
+    "PUBLIC_EVIDENCE",
+    "PUBLIC_PROFILE",
+    "PublicAdapter_with_knobs",
+    "public_fixture_lock",
+    "public_profiles",
+    "public_scripted_reply",
+    "run_public_gate",
+    "standin_fleet",
     "CONDITION_EVIDENCE",
     "CONDITION_TASKS",
     "COVERAGE_BOUNDS",

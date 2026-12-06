@@ -1,0 +1,2 @@
+{"id": "multi_turn_miss_func_0", "initial_config": {}, "involved_classes": ["MathAPI"], "missed_function": {"1": ["mean"]}, "path": [], "question": [[{"content": "Add 2 and 2.", "role": "user"}], []]}
+{"id": "multi_turn_miss_func_1", "initial_config": {}, "involved_classes": ["MathAPI"], "missed_function": {}, "path": [], "question": [[{"content": "Add 6 and 1.", "role": "user"}]]}

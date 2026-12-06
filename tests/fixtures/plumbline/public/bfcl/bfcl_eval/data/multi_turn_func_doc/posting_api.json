@@ -1,0 +1,1 @@
+{"description": "Stand-in post_tweet.", "name": "post_tweet", "parameters": {"properties": {"text": {"description": "value", "type": "string"}}, "required": [], "type": "dict"}}

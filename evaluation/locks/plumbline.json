@@ -1,0 +1,572 @@
+{
+  "version": 1,
+  "inspected_utc": "2026-12-06",
+  "note": "Exact source, package, data, and model identities for Plumbline's public adapters and the vLLM determinism experiment, inspected and hashed on 2026-12-06 from the pinned checkouts and Hub revisions (BFCL in an isolated Python 3.12 environment, tau2-bench in an isolated Python 3.12 environment built from its uv.lock). A mismatch refuses execution: it is unsupported, never an upgrade, a downgrade of the serving kernel, or a hosted fallback. Upstream published numbers are not Plumbline measurements.",
+  "benchmarks": {
+    "bfcl": {
+      "source": {
+        "repository": "https://github.com/ShishirPatil/gorilla.git",
+        "commit": "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8",
+        "subdir": "berkeley-function-call-leaderboard",
+        "package_root": "bfcl_eval",
+        "files": {
+          "bfcl_eval/model_handler/base_handler.py": "5ac4bdd139a7fe15cb9ee6cd75735ec27f9b25478ff3d82d2ea5208d832969e4",
+          "bfcl_eval/model_handler/local_inference/base_oss_handler.py": "db441257580201f19744070885c9d0747f64581580b4691008101da0b0af7a12",
+          "bfcl_eval/model_handler/local_inference/qwen_fc.py": "e6d0ac52783a595b6627323eef486e18790a7b1084658063a79dc45f0ddbf474",
+          "bfcl_eval/model_handler/utils.py": "f78fd3edce603b333dc9a88ee2c041dc547d51f71aa449ffebc044c4b1e353f3",
+          "bfcl_eval/eval_checker/eval_runner.py": "b1033684908819ccb312d4d0e2c563359d69247412f00206013b2292b0e3ce81",
+          "bfcl_eval/eval_checker/multi_turn_eval/multi_turn_utils.py": "9fdbd779ec715959c310445b54b431e91abaa8b45a302abb6fd8db8d61b62ba2",
+          "bfcl_eval/eval_checker/multi_turn_eval/multi_turn_checker.py": "b3b787515eda3bf0e365e39634a8fc7f831763f010f716d35d86f96fd5aab1b5",
+          "bfcl_eval/eval_checker/agentic_eval/agentic_checker.py": "b9d008cc0afccc006471f315444923119150e66df56114b1ea2be15f52dea1b6",
+          "bfcl_eval/utils.py": "3703b9bb63f83581c60b8e0b82aac74c360c9ca781e99e7d4eb28b0cce2285dd",
+          "bfcl_eval/constants/default_prompts.py": "4cc033be99ae2b10bbde30e7751ddcac5468cb45841b6dc7b3a97b92adf38205",
+          "bfcl_eval/constants/executable_backend_config.py": "1214b960de5d86840e379007c70bc9570203e0b5a926ea740ff00c605a531e57",
+          "bfcl_eval/constants/category_mapping.py": "ef31291f17c1ac0504b246345bd56e6bac44fec4239741e158f9fcf2c819cb35",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/gorilla_file_system.py": "84173750930b09aaa31b90547c9bd79ce75714682608b35e78a9c1ea259faf2b",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/long_context.py": "5c9a5710115609c779e5b2ccb43f6ad58271ed96f2ea7a797edb0d65c385aa38",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/math_api.py": "abde32cc25e71b2ff3acf4d028a3c005b98409c174aba4abddbfe1c018afb9a8",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/memory_api_metaclass.py": "5b924c2482797fa2055c4c606788db517470d0a65d1a64c97f21bceb5f820611",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/memory_kv.py": "7be11ccae7741e07fcd7a2fc6664cad556357a047453db68db9e11bfec6c0ca7",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/memory_rec_sum.py": "e5a08f4183ab2c14a330eb3db1aca5e13533e0ffe70ce1c424851944295b898c",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/memory_vector.py": "489df326a8fc6e19270d6a349c8c3434f4bdcb360050d7ac17596eeb4da03a54",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/message_api.py": "cf72af1635654147af17df1891a7fb354549e78a61930139f741a31f4be21121",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/posting_api.py": "32b887aaa37c7167ad9c84ddfa7bbb855c75d3c1edab19ba868aba29acc4cfa1",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/ticket_api.py": "6a9375aa6425410c07a151aef27f3e44e9ed1023bb5cc5c25f14f4a9b3c99116",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/trading_bot.py": "cc2e3949035b561e9d07418b081561aa07b211672200e2e511aec074bf79fcb2",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/travel_booking.py": "e698e22adccf0d6d41b297f2d5e44faebd828cef4752df6a4ffb1570c0c35296",
+          "bfcl_eval/eval_checker/multi_turn_eval/func_source_code/vehicle_control.py": "f5f7a2f28968728927a98ae12ec68a32d70781cfb74c2d7b14801772362b12d1"
+        }
+      },
+      "package": {
+        "name": "bfcl-eval",
+        "version": "2026.3.23",
+        "wheel": "bfcl_eval-2026.3.23-py3-none-any.whl",
+        "wheel_sha256": "3bb6dfa5f0c68ad403c9ec50b00db2bb3b4cc9b38ab1ff33f48fe30d853d3a0a",
+        "wheel_matches_commit": "every pinned source and data file in the wheel equals the commit's bytes (checked 2026-12-06)",
+        "python": "3.12",
+        "python_reason": "numpy==1.26.4 (a bfcl-eval pin) has no wheel for 3.13; drivers need -P (3.11+)",
+        "torch_index": "https://download.pytorch.org/whl/cpu",
+        "torch_reason": "MiniLM is CPU-resident in the driver; the GPU is the serving kernel's",
+        "extra": {
+          "soundfile": "0.14.0"
+        },
+        "extra_reason": "eval_runner imports constants.model_config, which imports every API handler; the unpinned transitive qwen-agent imports soundfile",
+        "resolution": {
+          "aiohappyeyeballs": "2.7.1",
+          "aiohttp": "3.14.5",
+          "aiosignal": "1.4.0",
+          "annotated-doc": "0.0.7",
+          "annotated-types": "0.8.0",
+          "anthropic": "2.17.0",
+          "anyio": "4.16.0",
+          "argcomplete": "3.8.0",
+          "attrs": "26.1.0",
+          "beautifulsoup4": "4.15.0",
+          "bfcl-eval": "2026.3.23",
+          "black": "26.12.0",
+          "boto3": "1.44.19",
+          "botocore": "1.44.19",
+          "certifi": "2026.11.20",
+          "cffi": "2.1.1",
+          "charset-normalizer": "3.5.3",
+          "click": "8.5.1",
+          "cloudpickle": "3.1.3",
+          "cohere": "5.18.0",
+          "cryptography": "51.0.1",
+          "dashscope": "2.1.5",
+          "datamodel-code-generator": "0.25.7",
+          "distro": "1.9.0",
+          "dnspython": "2.9.2",
+          "docstring-parser": "0.18.0",
+          "dotenv": "0.9.9",
+          "email-validator": "2.4.0",
+          "eval-type-backport": "0.4.0",
+          "faiss-cpu": "1.11.0",
+          "fastavro": "1.14.0",
+          "filelock": "3.20.0",
+          "frozenlist": "1.8.0",
+          "fsspec": "2026.9.0",
+          "genson": "1.4.0",
+          "google-auth": "2.63.3",
+          "google-genai": "3.7.0",
+          "google-search-results": "2.4.2",
+          "h11": "0.16.0",
+          "hf-xet": "1.8.0",
+          "html2text": "2025.4.15",
+          "httpcore": "1.0.9",
+          "httpcore2": "2.18.0",
+          "httpx": "0.29.0",
+          "httpx-sse": "0.4.0",
+          "httpx2": "2.18.0",
+          "huggingface-hub": "2.6.0",
+          "idna": "3.21",
+          "inflect": "5.6.2",
+          "isort": "5.13.2",
+          "jinja2": "3.1.6",
+          "jiter": "0.19.0",
+          "jmespath": "1.1.0",
+          "joblib": "1.6.0",
+          "json5": "0.17.3",
+          "jsonlines": "4.0.0",
+          "jsonschema": "4.26.0",
+          "jsonschema-specifications": "2025.9.1",
+          "kernels": "0.19.1",
+          "markdown-it-py": "4.3.0",
+          "markupsafe": "3.0.3",
+          "mdurl": "0.1.2",
+          "mistralai": "1.7.0",
+          "mpmath": "1.3.0",
+          "multidict": "7.2.1",
+          "mypy-extensions": "1.2.0",
+          "narwhals": "2.30.0",
+          "networkx": "3.3",
+          "numpy": "1.26.4",
+          "openai": "3.65.0",
+          "opentelemetry-api": "1.46.1",
+          "overrides": "7.7.0",
+          "packaging": "26.4",
+          "pandas": "3.0.6",
+          "pathspec": "1.1.1",
+          "pillow": "13.0.0",
+          "platformdirs": "4.14.9",
+          "propcache": "0.5.4",
+          "pyasn1": "0.6.5",
+          "pyasn1-modules": "0.4.2",
+          "pycparser": "3.12",
+          "pydantic": "2.14.4",
+          "pydantic-core": "2.50.5",
+          "pygments": "2.21.0",
+          "python-dateutil": "2.9.0.post0",
+          "python-dotenv": "1.2.4",
+          "pytokens": "0.4.1",
+          "pyyaml": "6.0.4",
+          "qwen-agent": "0.0.34",
+          "rank-bm25": "0.2.2",
+          "referencing": "0.37.0",
+          "regex": "2026.12.2",
+          "requests": "2.34.2",
+          "rich": "15.0.0",
+          "rpds-py": "2026.9.1",
+          "s3transfer": "0.19.3",
+          "safetensors": "0.8.0",
+          "scikit-learn": "1.9.1",
+          "scipy": "1.17.1",
+          "sentence-transformers": "6.3.0",
+          "setuptools": "78.1.0",
+          "shellingham": "1.5.4",
+          "six": "1.17.0",
+          "sniffio": "1.3.1",
+          "soundfile": "0.14.0",
+          "soupsieve": "4.1.4",
+          "sympy": "1.14.0",
+          "tabulate": "0.10.0",
+          "tenacity": "9.1.4",
+          "threadpoolctl": "3.8.0",
+          "tiktoken": "0.14.0",
+          "tokenizers": "0.23.3",
+          "tomlkit": "0.15.3",
+          "torch": "2.15.0+cpu",
+          "tqdm": "4.70.1",
+          "transformers": "5.26.0",
+          "tree-sitter": "0.21.3",
+          "tree-sitter-java": "0.21.0",
+          "tree-sitter-javascript": "0.21.4",
+          "truststore": "0.10.5",
+          "typer": "0.29.3",
+          "types-requests": "2.33.0.20261030",
+          "typing-extensions": "4.16.0",
+          "typing-inspection": "0.4.5",
+          "urllib3": "2.8.0",
+          "websocket-client": "1.9.2",
+          "websockets": "17.4",
+          "writer-sdk": "3.0.0",
+          "yarl": "1.25.1"
+        }
+      },
+      "data": {
+        "files": {
+          "data/BFCL_v4_multi_turn_base.json": {
+            "sha256": "1a21a995d06fd6f20ba55de7bced30ef953ec35e998f502ec2ecf4d66ef1c43a",
+            "rows": 200
+          },
+          "data/BFCL_v4_multi_turn_long_context.json": {
+            "sha256": "78c3268c5cc8e97c0f4ec6c811b3b9a2bba14323b1830b7a874b06d822749324",
+            "rows": 200
+          },
+          "data/BFCL_v4_multi_turn_miss_func.json": {
+            "sha256": "87d28ce10e37d864b72de85d5732eef2a867b241d6c1c99b4ae682c9e3ea921c",
+            "rows": 200
+          },
+          "data/BFCL_v4_multi_turn_miss_param.json": {
+            "sha256": "f0c66dda3795f5f53e3e1c0cc8ba0246b6761c8f58bdba8317203bf451ab8838",
+            "rows": 200
+          },
+          "data/BFCL_v4_memory.json": {
+            "sha256": "40fc21d4528af53c6b44204def89e81515d0101654229e2c2e82bbf5f047b14f",
+            "rows": 155
+          },
+          "data/possible_answer/BFCL_v4_multi_turn_base.json": {
+            "sha256": "1fee67823b317571649177dd89d63969feaae4e810cc7448ee55ba797fb7c8fc",
+            "rows": 200
+          },
+          "data/possible_answer/BFCL_v4_multi_turn_long_context.json": {
+            "sha256": "e82aa0e839c39d23c64a05834f7ae024d7c9738ec21738ecee78dc876e3d0d18",
+            "rows": 200
+          },
+          "data/possible_answer/BFCL_v4_multi_turn_miss_func.json": {
+            "sha256": "69e679b806d1c871b05393a4b95583bb973248e5b8d96c2d7f4ca05e29fc32e6",
+            "rows": 200
+          },
+          "data/possible_answer/BFCL_v4_multi_turn_miss_param.json": {
+            "sha256": "59c442901779e2c31c33abcd566d032e03736e5ad8069de2fe05489873046ecf",
+            "rows": 200
+          },
+          "data/possible_answer/BFCL_v4_memory.json": {
+            "sha256": "2355cf8d842f94af6bcb7bfa6ad2f9e472bc6d825d6ecd45702cfc41e27d7e5d",
+            "rows": 155
+          },
+          "data/memory_prereq_conversation/memory_customer.json": {
+            "sha256": "806ac91e558e3d933e526ecc0c286e417657f76a3c9b9073eef830a532eb4eb2",
+            "rows": 10
+          },
+          "data/memory_prereq_conversation/memory_finance.json": {
+            "sha256": "3cef1f235667f479b8f45c7082247454b2129ee88fe4fbcdbc53fd2cdf495b75",
+            "rows": 7
+          },
+          "data/memory_prereq_conversation/memory_healthcare.json": {
+            "sha256": "56e7bd7b2e7c01efe81f1e0be85149ea3886bb2d9cb59f90e9d9e27b91f4604d",
+            "rows": 5
+          },
+          "data/memory_prereq_conversation/memory_notetaker.json": {
+            "sha256": "07f3239ef2e9e1421901f05d3c8192469fa129324e124a47bcb35ff9c7785c91",
+            "rows": 5
+          },
+          "data/memory_prereq_conversation/memory_student.json": {
+            "sha256": "e2d6c32e9e2671c61f682e845dcdafd9eee7c9f3e2d5da1615d3afd2aeecf2f0",
+            "rows": 10
+          }
+        },
+        "function_docs": {
+          "data/multi_turn_func_doc/gorilla_file_system.json": "c4c1b741c71e2a17c97a5dc9c4a91d89978c4eaece56494d14272d5df6c650e9",
+          "data/multi_turn_func_doc/math_api.json": "83fa31708c89442bdcf12ac4dfbe3be8663ec9183a1b1524a9fda98164bc7e0b",
+          "data/multi_turn_func_doc/memory_kv.json": "96480cd9cbd3d4a34cd8f78879bc6622731768a26e080f7a34782e36e3402287",
+          "data/multi_turn_func_doc/memory_rec_sum.json": "4ceff946df00983c7f0b95d1b70ae402247f3312fb898bac9ecfa1de52f5a783",
+          "data/multi_turn_func_doc/memory_vector.json": "917908ca99fdd01e203274b7ec6eb2347fa91d57f3c6341e20945cc9c9d746cf",
+          "data/multi_turn_func_doc/message_api.json": "4d58ea933a5d2b280d7a52366617fb47fecd333d7b0e08e724db6fa12fb5f847",
+          "data/multi_turn_func_doc/posting_api.json": "87f9fc404a06e4107d7c366f1399c596440e84c16cb119faf374b2f532d86e8b",
+          "data/multi_turn_func_doc/ticket_api.json": "31324e0380782664fe82ba05bd23517808ad55692b45a5fe7c3d4d395fe4f0f8",
+          "data/multi_turn_func_doc/trading_bot.json": "1a7933fd8f0cb8fbec38aeae05cb8c24132747cad4904fe1c13ac3d01fc22c2d",
+          "data/multi_turn_func_doc/travel_booking.json": "f17b950c13adddf41d0848077df58788252e4c2e7cad5cfa71c8c4bf04f57b26",
+          "data/multi_turn_func_doc/vehicle_control.json": "0c8a66292844874ef7b168f343bc394d8615d2d9e1f4387999a9ee23011eac78",
+          "data/multi_turn_func_doc/web_search.json": "61fcee411e35f7ff67415e18cd67276615cf06e1c8841a683d2d997dbb46eac5"
+        }
+      },
+      "categories": [
+        "multi_turn_base",
+        "multi_turn_long_context",
+        "multi_turn_miss_func",
+        "multi_turn_miss_param",
+        "memory"
+      ],
+      "memory_backends": [
+        "kv",
+        "vector",
+        "rec_sum"
+      ],
+      "memory_scenarios": [
+        "customer",
+        "healthcare",
+        "finance",
+        "student",
+        "notetaker"
+      ],
+      "excluded": {
+        "web_search": "unsupported:web_search_backend (no approved local search backend; never a no-call success)",
+        "live/non_live/format_sensitivity": "outside the requested multi-turn/memory scope (Toolsmith's single-turn AST adapter is separate)"
+      },
+      "embedding_model": {
+        "repo": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "name_in_upstream": "all-MiniLM-L6-v2",
+        "device": "cpu",
+        "dimension": 384,
+        "files": {
+          "1_Pooling/config.json": "4be450dde3b0273bb9787637cfbd28fe04a7ba6ab9d36ac48e92b11e350ffc23",
+          "config.json": "953f9c0d463486b10a6871cc2fd59f223b2c70184f49815e7efbcab5d8908b41",
+          "config_sentence_transformers.json": "061ca9d39661d6c6d6de5ba27f79a1cd5770ea247f8d46412a68a498dc5ac9f3",
+          "modules.json": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
+          "sentence_bert_config.json": "fc1993fde0a95c24ec6c022539d41cf6e2f7c9721e5415d6fb6897472a9cd4b7",
+          "special_tokens_map.json": "303df45a03609e4ead04bc3dc1536d0ab19b5358db685b6f3da123d05ec200e3",
+          "tokenizer.json": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+          "tokenizer_config.json": "acb92769e8195aabd29b7b2137a9e6d6e25c476a4f15aa4355c233426c61576b",
+          "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+          "model.safetensors": "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db"
+        }
+      },
+      "upstream_interfaces": {
+        "handler": "QwenFCHandler(OSSHandler) prompting multi-turn flow: BaseHandler.inference -> inference_multi_turn_prompting",
+        "raw_completion": "OSSHandler._query_prompting calls client.completions.create with a manually formatted prompt; a base URL alone cannot reach Toolsmith chat completions",
+        "server_setup": "spin_up_local_server(skip_server_setup=True) still polls {base_url}/models until HTTP 200, so the driver never calls it",
+        "executor": "multi_turn_utils.execute_multi_turn_func_call(func_call_list, initial_config, involved_classes, model_name, test_entry_id, long_context, is_evaL_run)",
+        "checker": "eval_runner._evaluate_single_multi_turn_entry -> multi_turn_checker (state_checker, response_checker); _evaluate_single_agentic_entry -> agentic_checker",
+        "official_vllm_profile": "optional oss_eval_vllm = vllm==0.8.5: a separate AWQ/raw-completion profile and environment, never mixed with Q4_K_M rows"
+      },
+      "shims": [
+        "PlumblineBFCLHandler subclasses QwenFCHandler with @override methods: _query_prompting sends inference_data['message'] and inference_data['function'] (converted by BFCL's own convert_to_tool) to the parent's native-chat broker",
+        "_parse_query_response_prompting exposes Toolsmith's validated native tool calls/content and the exact assistant message (no reconstructed raw text)",
+        "decode_execute/decode_ast translate native calls with BFCL's convert_to_function_call; upstream's string eval of model text is never used, and every call string is checked by ast (declared name, literal keyword arguments) before the pinned executor",
+        "assistant/tool history keeps native tool_call_id pairing; miss_func held-out docs join the native tool list on their reveal turn (as BFCL's FC path does) besides upstream's user message",
+        "state_checker/response_checker/_compare_instances are tapped to record canonical per-turn evidence and upstream's decisions; the official functions still decide",
+        "memory_vector's process-global SentenceTransformer('all-MiniLM-L6-v2') resolves to the pinned local directory on CPU, one instance per driver, with an exact-text cache and capped Torch/tokenizer/BLAS/OpenMP threads"
+      ]
+    },
+    "tau2_bench": {
+      "source": {
+        "repository": "https://github.com/sierra-research/tau2-bench.git",
+        "tag": "v2.0.0",
+        "commit": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "files": {
+          "src/tau2/utils/llm_utils.py": "381ef322eff07b43b749d1ec9f9a64b352b59280e5355d0376c197c08abb34bc",
+          "src/tau2/evaluator/evaluator.py": "adc929736ee3d75186fcd5c7cf5d5a4036814a9b73a845f7a513b39a44e9bc93",
+          "src/tau2/evaluator/evaluator_nl_assertions.py": "6b81675f7567cd132a47bd7ed863350238a65a9abfc2fb9546c619e95a6d1d97",
+          "src/tau2/evaluator/evaluator_communicate.py": "74a530df5568e14619c649d107910e5b527097108f0f339a01800cf8b20d7150",
+          "src/tau2/evaluator/evaluator_env.py": "e883703cb57120ac193af7b6cf2c7e1d1394db80591600824275a54ec0114989",
+          "src/tau2/evaluator/evaluator_action.py": "4347ec90fd09db73b9f7e46515220363f91f0c3b12aeddf7ece83346f49227f8",
+          "src/tau2/runner/build.py": "c54c8383da51a435b777c934f9e4fab73204381f5cf9443616f637fa1e0a4086",
+          "src/tau2/runner/simulation.py": "808d7535abd5c91caaaeb390d5b9d02778f5c8659433fbe197bd48849f5be3cd",
+          "src/tau2/runner/helpers.py": "2d3af73ce5e0ad29e6c243542821da1ae16d1962655d06f082131a164ec8a58f",
+          "src/tau2/data_model/simulation.py": "39115f67b9a76cc0483c3b17829c9b95605614ae15b3f170bb8a36ba2d209d9d",
+          "src/tau2/data_model/semantic_communication.py": "3642c9710507a585a9b1391f6e5f92ee9c7d7c96b43599b33d757c92dbbbe47d",
+          "src/tau2/config.py": "5ab3f7037ab27992753c4c0274bc30964975803c6ef425f694faef7516c778c9",
+          "src/tau2/registry.py": "808a23490b25e32dd2589b09be33c493c9a4a7322cf0fd8ac31c2b96cde319bf",
+          "src/tau2/agent/llm_agent.py": "7b8cd814cb44ccccd86d58242e39ec3767a1f02213cd05c9771b6d0675b37b0b",
+          "src/tau2/user/user_simulator.py": "01e27b999fa531950b889368958be5b61ab6a57b8d5eca3cc80f978904bbcbec",
+          "src/tau2/user/user_simulator_base.py": "e6c4bae08fb7ae6fa6ee5ee29624bc35e0dd6c6fe8ffeab065592c7b51fa32f2",
+          "src/tau2/orchestrator/orchestrator.py": "f85cc90d188418c74f1d782e5d25cc1a96cd2a5ad40c3d5d0382febe2addee89"
+        }
+      },
+      "package": {
+        "name": "tau2",
+        "version": "2.0.0",
+        "python": ">=3.12,<3.14",
+        "uv_lock_sha256": "fd02822de6c65187053a1499e58b5bcbce7513d6f21cbb144750413f7b2d715a",
+        "install": "uv sync --frozen --no-dev in the pinned checkout (UV_PROJECT_ENVIRONMENT=<cache>/tau2-env)",
+        "litellm": "1.81.11",
+        "litellm_allowed": ">=1.80.15,<1.82.7",
+        "resolution": {
+          "addict": "2.4.0",
+          "aiohappyeyeballs": "2.6.1",
+          "aiohttp": "3.14.5",
+          "aiosignal": "1.4.0",
+          "annotated-doc": "0.0.4",
+          "annotated-types": "0.7.0",
+          "anyio": "4.14.2",
+          "attrs": "25.4.0",
+          "certifi": "2025.11.12",
+          "charset-normalizer": "3.4.4",
+          "click": "8.3.1",
+          "deepdiff": "8.6.2",
+          "distro": "1.9.0",
+          "docstring-parser": "0.17.0",
+          "fastapi": "0.121.2",
+          "fastuuid": "0.14.0",
+          "filelock": "3.25.2",
+          "frozenlist": "1.8.0",
+          "fsspec": "2025.10.0",
+          "h11": "0.16.0",
+          "hf-xet": "1.2.0",
+          "httpcore": "1.0.9",
+          "httpx": "0.28.1",
+          "huggingface-hub": "1.1.4",
+          "idna": "3.20",
+          "importlib-metadata": "8.7.0",
+          "jinja2": "3.1.6",
+          "jiter": "0.12.0",
+          "jsonschema": "4.25.1",
+          "jsonschema-specifications": "2025.9.1",
+          "litellm": "1.81.11",
+          "loguru": "0.7.3",
+          "markdown-it-py": "4.0.0",
+          "markupsafe": "3.0.3",
+          "mdurl": "0.1.2",
+          "multidict": "6.7.0",
+          "numpy": "2.3.5",
+          "openai": "2.20.0",
+          "orderly-set": "5.5.0",
+          "packaging": "24.2",
+          "pandas": "2.3.3",
+          "propcache": "0.4.1",
+          "psutil": "7.1.3",
+          "pydantic": "2.13.5",
+          "pydantic-core": "2.46.5",
+          "pygments": "2.21.0",
+          "python-dateutil": "2.9.0.post0",
+          "python-dotenv": "1.2.4",
+          "pytz": "2025.2",
+          "pyyaml": "6.0.3",
+          "referencing": "0.37.0",
+          "regex": "2025.11.3",
+          "requests": "2.34.2",
+          "rich": "14.2.0",
+          "rpds-py": "0.29.0",
+          "shellingham": "1.5.4",
+          "six": "1.17.0",
+          "sniffio": "1.3.1",
+          "starlette": "0.49.3",
+          "tabulate": "0.9.0",
+          "tenacity": "9.1.2",
+          "tiktoken": "0.12.0",
+          "tokenizers": "0.22.1",
+          "toml": "0.10.2",
+          "tqdm": "4.67.1",
+          "typer": "0.20.0",
+          "typer-slim": "0.20.0",
+          "typing-extensions": "4.15.0",
+          "typing-inspection": "0.4.2",
+          "tzdata": "2025.2",
+          "urllib3": "2.8.0",
+          "uvicorn": "0.38.0",
+          "yarl": "1.25.1",
+          "zipp": "3.23.0"
+        }
+      },
+      "manifest": {
+        "path": "data/tau2/benchmarks/text.json",
+        "sha256": "ec60753bfc4d750b52196ce5f606284403cfde93bc567c0a0ecf542047562de5",
+        "benchmark_version": "text-v1",
+        "revision": "regional-release-data-v16",
+        "subsets": {
+          "airline": {
+            "name": "airline_50",
+            "sha256": "055b5d4f8a0a09d297226ee1fe6f2fb01115ac0953e705388fd3dc34b46998db"
+          },
+          "retail": {
+            "name": "retail_50",
+            "sha256": "dc7490f023d1bf9c345edf9c37a8e658298ac3a5be884e012bfb271b3678f2be"
+          }
+        }
+      },
+      "data": {
+        "files": {
+          "data/tau2/benchmarks/text.json": "ec60753bfc4d750b52196ce5f606284403cfde93bc567c0a0ecf542047562de5",
+          "data/tau2/task_subsets/airline_50.json": "055b5d4f8a0a09d297226ee1fe6f2fb01115ac0953e705388fd3dc34b46998db",
+          "data/tau2/task_subsets/retail_50.json": "dc7490f023d1bf9c345edf9c37a8e658298ac3a5be884e012bfb271b3678f2be",
+          "data/tau2/domains/airline/tasks.json": "ccd8ba737b4cc371415af70151187788f728d6108d0916e73bb4317b40542052",
+          "data/tau2/domains/airline/db.json": "1af9fea6e03ca7ca15a22bb3fcaf3e351393e3fc9070b6777947da8996f7531b",
+          "data/tau2/domains/airline/policy.md": "10dc0525421521208be39cee235bba84a16e2bcba9899eb93d92cd81d2f62fc4",
+          "data/tau2/domains/airline/split_tasks.json": "b22ced4d9a9850ac9aea31c53bdcb6d6009058140bd9acc7db37c1d36222ba8b",
+          "data/tau2/domains/retail/tasks.json": "8e03ebce7901bd6218e7a7dc3105faa9324091a68058f7fe61c65262868812e8",
+          "data/tau2/domains/retail/db.json": "413a65160adbdb5fde0ffc0015c49b6d70250b10c18128de169b597af7766765",
+          "data/tau2/domains/retail/policy.md": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+          "data/tau2/domains/retail/split_tasks.json": "ed0580ec52575b63fbf76568af42490da6ee7783ecb4aa81af46961291358f20"
+        }
+      },
+      "domains": [
+        "airline",
+        "retail"
+      ],
+      "language": "en",
+      "mode": "text",
+      "reward_basis_observed": {
+        "airline": [
+          "COMMUNICATE",
+          "DB"
+        ],
+        "retail": [
+          "DB",
+          "NL_ASSERTION"
+        ]
+      },
+      "upstream_interfaces": {
+        "config": "TextRunConfig(domain, agent='llm_agent', user='user_simulator', llm_agent, llm_args_agent, llm_user, llm_args_user, num_trials=1, max_concurrency=1, workers=0, auto_resume=False, communicate_scoring)",
+        "tasks": "runner.helpers.get_tasks(task_set_name=domain, task_split_name='base', task_ids=[...])",
+        "orchestrator": "runner.build.build_orchestrator(config, task, seed=, simulation_id=)",
+        "simulation": "runner.simulation.run_simulation(orchestrator, evaluation_type=EvaluationType.ALL) -> SimulationRun with RewardInfo",
+        "model_boundary": "tau2.utils.llm_utils.generate calls the module-level completion (litellm) for agent, user, communicate judge, and NL judge",
+        "nl_judge": "NLAssertionsEvaluator.evaluate_nl_assertions reads DEFAULT_LLM_NL_ASSERTIONS/_ARGS module constants and has no model argument",
+        "controls": "llm_agent_gt (LLMGTAgent; valid for tasks with at least one action) and dummy_user (DummyUser; solo agents only)"
+      },
+      "shims": [
+        "tau2.utils.llm_utils.completion is replaced by the broker shim; generate, message conversion, tool schemas, response validation, and stop behavior stay upstream's",
+        "communicate_scoring = CommunicateScoring(scorer='semantic', judge=SemanticCommunicateSettings(model=<local judge profile>, model_args=<pinned>))",
+        "tau2.evaluator.evaluator_nl_assertions.DEFAULT_LLM_NL_ASSERTIONS/_ARGS are replaced by the local judge profile before evaluation",
+        "an allowlist refuses any model name that is not a declared local profile (no hosted default can be routed)",
+        "tau2.runner.simulation.evaluate_simulation is wrapped only to tag the evaluation phase (grader exceptions are harness evidence, not agent failures)"
+      ]
+    }
+  },
+  "vllm": {
+    "package": "vllm==0.34.0",
+    "commit": "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca",
+    "python": ">=3.11,<3.15",
+    "torch": "torch==2.14.0",
+    "batch_invariance_env": "VLLM_BATCH_INVARIANT=1",
+    "documentation": {
+      "url": "https://docs.vllm.ai/en/v0.34.0/features/batch_invariance/",
+      "minimum_compute_capability": "8.0",
+      "lists_model": "Qwen/Qwen3-8B-AWQ"
+    },
+    "source": {
+      "file": "vllm/envs.py",
+      "sha256": "c0adcef9664b3777ca9f76888f6dfcf842cdab8e63e47a8f4f8f200800087b47",
+      "line": 680,
+      "comment": "Enable batch-invariant mode: deterministic results regardless of batch composition. Requires NVIDIA GPU with compute capability >= 9.0.",
+      "minimum_compute_capability": "9.0",
+      "module": {
+        "file": "vllm/model_executor/determinism/batch_invariant.py",
+        "sha256": "5cac9791da31b5331a0378e100ec2c411686dd37796451bb466931f431bed716",
+        "activation_flag": "_batch_invariant_MODE (set by init_batch_invariance when VLLM_BATCH_INVARIANT=1; read in-process with VLLM_ENABLE_V1_MULTIPROCESSING=0)",
+        "families": "SM80-family GPUs get Triton persistent matmul overrides; other CUDA families only set CUBLAS_WORKSPACE_CONFIG"
+      }
+    },
+    "conflict": "the versioned documentation says 8.0+ while the pinned source comment says >= 9.0; an actual startup/output probe decides support and no GPU name or document is evidence of support",
+    "model": {
+      "repo": "Qwen/Qwen3-8B-AWQ",
+      "revision": "4da05a8edb55c6046cce958586c33b61da07bb79",
+      "config": {
+        "num_hidden_layers": 36,
+        "num_key_value_heads": 8,
+        "head_dim": 128,
+        "max_position_embeddings": 40960,
+        "quantization": {
+          "quant_method": "awq",
+          "bits": 4,
+          "group_size": 128,
+          "version": "gemm"
+        },
+        "torch_dtype": "float16"
+      },
+      "files": {
+        "config.json": "7457674d8044143cd4159e47deecf28fd6698a9826569094b60d7bead8f351ee",
+        "generation_config.json": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+        "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+        "model.safetensors.index.json": "ad18bc45a440aea0a3298ddfd41d01c48eb9afbd94345f6176c4290e1b524175",
+        "tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "model-00001-of-00002.safetensors": "6e112429856bc65e3837a9f38d6f6b71ffdda832cb46299a12f4fa8f6352516e",
+        "model-00002-of-00002.safetensors": "20c2d6366ab85c90786ccdd829cd2b9e7d30ef3b2ebbb998280e7e4014b542ff",
+        "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+      },
+      "file_bytes": {
+        "model-00001-of-00002.safetensors": 4853922024,
+        "model-00002-of-00002.safetensors": 1244659840
+      },
+      "identity_note": "a separate explicit AWQ 4-bit GEMM/fp16 profile; never identical to llama.cpp Q4_K_M"
+    }
+  },
+  "broker": {
+    "schema_normalization": [
+      "inline local $defs/$ref references (recursion refused)",
+      "close every object that declares properties (additionalProperties false; the executors reject undeclared arguments)",
+      "drop a free-form object alternative of an anyOf only beside a structured alternative (upstream coerces such dicts)",
+      "drop format annotations on number/integer schemas (non-validating; BFCL's converter writes float)",
+      "leave every other schema as is: Toolsmith refuses it and the item is listed ineligible:constraint_unsupported"
+    ],
+    "toolsmith_check": "after normalization all 151 distinct BFCL multi-turn/memory tools and the tau2-bench airline and retail agent tools compile under Toolsmith's grammar; before it, none of the BFCL entries and neither tau2 domain did (checked 2026-12-06)"
+  },
+  "drivers": {
+    "bfcl_driver.py": "1fc5d249fcc41c359741f81e7456828d502300dc2bcf6dbf99e7863d2aa26070",
+    "tau2_driver.py": "7ae1dda4de89f2ee96f67aeb29b20b4867b0c709130f070e5ec6ed0797e57b14",
+    "vllm_driver.py": "66dc0f3cc0493f29eb5ab3d3c0de4caec16a86116a9f6297371c095983596eed"
+  }
+}

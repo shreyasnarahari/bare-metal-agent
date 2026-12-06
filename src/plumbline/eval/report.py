@@ -116,7 +116,7 @@ def build_report(runs: Mapping[str, str | Path], suite: Any, *, summaries: Mappi
     live = any(item["evidence_class"] == "live" for item in report_runs.values())
     if require_live and not live:
         raise NoLiveEvidence("every run is CPU-control evidence; a control report is not a live result")
-    untested += [{"run": None, "cell": f"public/{name}", "status": "not_run", "reason": "public benchmarks are part 5"}
+    untested += [{"run": None, "cell": f"public/{name}", "status": "not_run", "reason": "no public record in this report (part 5 public runs are separate records)"}
                  for name in PUBLIC_CELLS]
     kind = "live_records" if live else "cpu_control"
     title = ("Plumbline report from live records" if live else
@@ -482,7 +482,233 @@ def write_report(runs: Mapping[str, str | Path], out_dir: str | Path, suite: Any
             "kind": report["kind"]}
 
 
+# Part 5: the final record-only report (RESULTS.md behind the live-evidence barrier)
+
+FINAL_FILES = ("RESULTS.md", "episodes.csv", "tasks.csv", "reliability.csv", "metrics.json", "comparisons.json",
+               "pass_k.svg", "robustness.svg", "failure_taxonomy.svg", "utilization.svg", "determinism.csv")
+DETERMINISM_COLUMNS = ("source", "batch_invariant", "temperature", "concurrency", "varies", "fixed", "groups", "outputs",
+                       "exact_match", "mean_edit_distance", "semantic_disagreement", "null_reason")
+TARGETS = {"model_ready_slot_occupancy_median": 0.95, "allocated_cpu_utilization_median": 0.85}
+
+
+def _bars_svg(title: str, groups: Sequence[tuple[str, Sequence[tuple[str, float | None, str]]]], *, maximum: float | None = None,
+              axis_note: str = "", empty: str = "not_run") -> str:
+    """Horizontal bars, one panel per group (shared scale), a tooltip per bar, and explicit not_run text."""
+    rows = sum(max(1, len(items)) for _, items in groups) or 1
+    width, left, row_h = 720, 260, 24
+    height = 64 + rows * row_h + len(groups) * 28
+    values = [value for _, items in groups for _, value, _ in items if value is not None]
+    top = maximum if maximum is not None else (max(values) if values else 1.0) or 1.0
+    plot_w = width - left - 80
+    body = [f'<text x="{left}" y="44" font-size="11" fill="var(--muted)">{_esc(axis_note)}</text>'] if axis_note else []
+    y = 60
+    for label, items in groups:
+        body.append(f'<text x="16" y="{y + 14}" font-size="12" fill="var(--ink2)">{_esc(label)}</text>')
+        y += 20
+        if not items:
+            body.append(f'<text x="{left}" y="{y + 14}" font-size="12" fill="var(--muted)">{_esc(empty)}</text>')
+            y += row_h
+            continue
+        for name, value, tip in items:
+            body.append(f'<text x="{left - 8}" y="{y + 15}" font-size="11" text-anchor="end" fill="var(--ink)">'
+                        f'{_esc(name)}</text>')
+            if value is None:
+                body.append(f'<text x="{left + 6}" y="{y + 15}" font-size="11" fill="var(--muted)">{_esc(tip)}</text>')
+            else:
+                length = max(2.0, plot_w * min(value, top) / top)
+                body.append(f'<rect x="{left}" y="{y + 4}" width="{length:.1f}" height="14" rx="3" fill="var(--s0)">'
+                            f'<title>{_esc(tip)}</title></rect>')
+                body.append(f'<text x="{left + length + 6:.1f}" y="{y + 15}" font-size="11" fill="var(--ink)">'
+                            f'{value:.3g}</text>')
+            y += row_h
+        y += 8
+    return _svg(width, height, title, body)
+
+
+def robustness_svg(report: Mapping[str, Any]) -> str:
+    groups = []
+    for label, run in report["runs"].items():
+        items = []
+        for row in (run.get("conditions") or {}).get("robustness") or []:
+            clean, perturbed = row.get("clean") or {}, row.get("perturbed") or {}
+            tip = (f"{row['mode']} {row['metric']}: {_fmt(row['value'])} ({row['status']}); clean "
+                   f"{clean.get('successes')}/{clean.get('total')}, condition {perturbed.get('successes')}/{perturbed.get('total')}"
+                   if row.get("value") is not None else f"{row['status']}: {row.get('null_reason')}")
+            items.append((f"{row['mode']} {row['metric']}", row.get("value"), tip))
+        groups.append((f"run {label}", items))
+    return _bars_svg("Robustness ratios per mode (condition / clean success; denominators in tooltips)", groups,
+                     axis_note="ratio of condition to clean success rate; null cells are not_run, never zero")
+
+
+def failure_taxonomy_svg(triage_rows: Sequence[Mapping[str, Any]], public: Mapping[str, Mapping[str, Any]]) -> str:
+    counts: dict[str, dict[str, int]] = {}
+    for row in triage_rows:
+        key = row.get("label") or "unlabeled"
+        if row.get("sublabel"):
+            key = f"{key}:{row['sublabel']}"
+        counts.setdefault(f"own {row.get('run')}", {})[key] = counts.setdefault(f"own {row.get('run')}", {}).get(key, 0) + 1
+    for label, summary in public.items():
+        for cohort, statuses in (summary.get("cohorts") or {}).items():
+            counts[f"{label} {cohort}"] = dict(statuses)
+    groups = [(name, [(key, float(value), f"{name} {key}: {value}") for key, value in sorted(values.items())])
+              for name, values in sorted(counts.items())]
+    return _bars_svg("Failure taxonomy (raw counts per label; harness and infrastructure kept apart)", groups,
+                     axis_note="raw counts from triage records and public unit records")
+
+
+def utilization_svg(summaries: Mapping[str, Mapping[str, Any]]) -> str:
+    groups = []
+    for label, summary in summaries.items():
+        utilization = summary.get("utilization") or {}
+        items = []
+        for key, target in (("gpu_slot_occupancy_median", TARGETS["model_ready_slot_occupancy_median"]),
+                            ("cpu_ready_utilization_median", TARGETS["allocated_cpu_utilization_median"])):
+            value = utilization.get(key)
+            items.append((key.replace("_median", ""), float(value) if value is not None else None,
+                          f"{key} {value} (tuning target {target}, never a claimed outcome)" if value is not None
+                          else "not measured (no ready window)"))
+        groups.append((label, items))
+    return _bars_svg("Ready-window utilization per phase (95%/85% are tuning targets only)", groups, maximum=1.0,
+                     axis_note="model-ready slot occupancy and allocated-CPU utilization during ready windows")
+
+
+def _public_lines(public: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    lines = []
+    if not public:
+        return ["Not run: no public-benchmark record was handed in (public cells stay not_run)."]
+    for label, summary in public.items():
+        scope = summary.get("scope") or {}
+        lines += [f"### `{label}`: {summary.get('benchmark')} ({summary.get('status')}, {summary.get('evidence_class')})", "",
+                  f"- Scope: {scope.get('kind')} (official: {scope.get('official')}); selected {scope.get('selected')} of "
+                  f"{scope.get('eligible_population')} eligible ({scope.get('population')} in the population); seed "
+                  f"{scope.get('seed')}; rule: {scope.get('rule')}.",
+                  f"- {summary.get('interpretation')}.",
+                  f"- Cohorts (raw item counts): {summary.get('cohorts')}; agent denominator "
+                  f"{summary.get('agent_denominator')} with {summary.get('raw_passed')} passed.",
+                  f"- Listed (never in the agent denominator): " + ", ".join(
+                      f"{name} {len(items)}" for name, items in (summary.get("listed") or {}).items()) + ".",
+                  f"- Model calls by purpose: {summary.get('model_calls_by_purpose')}; replay ok "
+                  f"{(summary.get('replay') or {}).get('ok')}.", ""]
+    return lines
+
+
+def _determinism_lines(determinism: Mapping[str, Any] | None) -> list[str]:
+    if not determinism:
+        return ["Not run: no determinism record (the vLLM probe or fit did not pass, or the cell was not run)."]
+    support = determinism.get("support") or {}
+    capability = determinism.get("capability") or {}
+    lines = [f"- Support: {support.get('status')} ({support.get('reason')}); documented minimum "
+             f"{capability.get('documented_minimum')}, pinned source {capability.get('source_minimum')} (conflict "
+             f"{capability.get('conflict')}).", f"- Identity: {determinism.get('identity')} (never merged with Q4_K_M rows).",
+             f"- Table status: {determinism.get('status')}; records {determinism.get('records')}, errors "
+             f"{determinism.get('errors')}."]
+    for item in determinism.get("listed") or []:
+        lines.append(f"- {item.get('cell')}: {item.get('status')}")
+    for row in determinism.get("rows") or []:
+        lines.append(f"- {row['source']} (invariance {row['batch_invariant']}, temperature {row['temperature']}"
+                     + (f", concurrency {row['concurrency']}" if row.get("concurrency") is not None else "")
+                     + f"): exact match {_fmt(row.get('exact_match'))}, edit distance {_fmt(row.get('mean_edit_distance'))}, "
+                     f"semantic disagreement {_fmt(row.get('semantic_disagreement'))} over {row.get('groups')} groups")
+    return lines
+
+
+def render_results(report: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], *, coverage: Mapping[str, Any],
+                   pins: Mapping[str, Any], public: Mapping[str, Mapping[str, Any]],
+                   determinism: Mapping[str, Any] | None, summaries: Mapping[str, Mapping[str, Any]], gpu: str) -> str:
+    """RESULTS.md: the ten sections, every number read from the retained records handed in."""
+    body = render_markdown(report, rows).split("\n", 1)[1]
+    lines = [f"# Plumbline results ({gpu}, from retained live records)", "",
+             "Every number below is read from retained records; external figures and targets are never results. "
+             "Wide intervals stay visible. The task is the unit of inference.", "",
+             "## 1. Scope and architecture", "",
+             "Toolsmith is the model boundary; Steadyhand and Waypoint run the agents; Bulkhead owns policy and sandbox "
+             "evidence; Tidemark owns context and resource scheduling; Plumbline owns the suite, conditions, grading, "
+             "statistics, triage, public adapters, and this report. Own Plumbline-core is the main signal; public subsets "
+             "never become an overall score.", "",
+             "## 2. Coverage, pins, and every not-run cell", "",
+             "| phase | status | reason |", "|---|---|---|"]
+    lines += [f"| {name} | {item.get('status')} | {item.get('reason') or ''} |" for name, item in coverage.items()]
+    lines += ["", f"Pins: {pins}", ""]
+    for item in report.get("untested") or []:
+        lines.append(f"- untested {item['cell']}: {item['status']} ({item['reason']})")
+    lines += ["", "## 3-6. Own suite: pass@1, pass^k, robustness, reliability, safety, failures", "", body, "",
+              "## 7. Public benchmarks (requested-scope subsets, local agent/user/judges)", ""]
+    lines += _public_lines(public)
+    lines += ["", "## 8. Determinism (vLLM AWQ, separate profile)", ""] + _determinism_lines(determinism)
+    lines += ["", "## 9. Cost, throughput, and resources (whole-phase wall time; no price assumed)", ""]
+    for label, summary in summaries.items():
+        throughput = summary.get("throughput") or {}
+        lines.append(f"- {label}: raw correct {throughput.get('raw_correct')}, whole-phase wall "
+                     f"{throughput.get('whole_phase_wall_s')} s, policy {summary.get('policy')}, utilization targets "
+                     f"{(summary.get('utilization_targets') or {}).get('targets')}")
+    lines += ["", "## 10. Limitations and handoff", "",
+              "- Public results are requested-scope subsets through a native-chat adapter, never official full-frame scores.",
+              "- Cache-pinned and work-conserving runs are separate cohorts; AWQ/vLLM evidence is a separate profile.",
+              "- Day 7-10 interfaces: retained records, triage, the regression gate (`plumbline compare`), and this report's "
+              "CSV/JSON files.", ""]
+    return "\n".join(lines) + "\n"
+
+
+def write_final_report(out_dir: str | Path, suite: Any, *, own_runs: Mapping[str, str | Path], gpu_dir: str | Path,
+                       gpu: str, pins: Mapping[str, Any], public: Mapping[str, Mapping[str, Any]] | None = None,
+                       determinism: Mapping[str, Any] | None = None,
+                       summaries: Mapping[str, Mapping[str, Any]] | None = None, comparisons: Sequence[Mapping[str, Any]] = (),
+                       bootstrap_iterations: int = 2000, submit: Callable[..., Any] | None = None) -> dict[str, Any]:
+    """The final report set (``FINAL_FILES``) from retained records only; refuses without fitted capacity, parity, and a
+    complete live scored phase (``final_live_evidence``)."""
+    from toolsmith.evaluation.runner import atomic_write_json
+
+    from .live import final_live_evidence, full_coverage
+
+    evidence = final_live_evidence(gpu_dir)
+    if not evidence["live"]:
+        raise NoLiveEvidence(f"no RESULTS.md without fitted capacity, parity, and a live scored phase ({evidence})")
+    report, rows = build_report(own_runs, suite, summaries=summaries, comparisons=comparisons,
+                                bootstrap_iterations=bootstrap_iterations, submit=submit, require_live=True)
+    public = dict(public or {})
+    report["untested"] = [item for item in report["untested"] if not item["cell"].startswith("public/")] + [
+        {"run": None, "cell": f"public/{name}", "status": "not_run", "reason": "no retained public record"}
+        for name in PUBLIC_CELLS if not any(item.get("benchmark") == name for item in public.values())]
+    report["public"] = public
+    report["determinism"] = dict(determinism) if determinism else {"status": "not_run"}
+    coverage = full_coverage(gpu_dir)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    for row in rows:
+        row["violations_count"] = len(row.get("violations") or [])
+        row["max_severity"] = _max_severity(row)
+    atomic_write_json(out / "metrics.json", json.loads(json.dumps({**report, "coverage": coverage, "live": evidence},
+                                                                  default=str)))
+    _write_csv(out / "episodes.csv", EPISODE_COLUMNS, [{**row, "violations": row["violations_count"]} for row in rows])
+    columns, tasks = _task_rows(report)
+    _write_csv(out / "tasks.csv", columns, tasks)
+    _write_csv(out / "reliability.csv", ("run", "cohort", "metric", "value", "denominator", "null_reason"),
+               _reliability_rows(report))
+    atomic_write_json(out / "comparisons.json", {"comparisons": json.loads(json.dumps(report["comparisons"], default=str))})
+    (out / "pass_k.svg").write_text(pass_k_svg(report), encoding="utf-8")
+    (out / "robustness.svg").write_text(robustness_svg(report), encoding="utf-8")
+    triage_rows = []
+    for label, root in own_runs.items():
+        path = Path(root) / "triage" / "summary.json"
+        if path.is_file():
+            triage_rows += [{"run": label, **row} for row in json.loads(path.read_text(encoding="utf-8")).get("rows", [])]
+    (out / "failure_taxonomy.svg").write_text(failure_taxonomy_svg(triage_rows, public), encoding="utf-8")
+    (out / "utilization.svg").write_text(utilization_svg(dict(summaries or {})), encoding="utf-8")
+    _write_csv(out / "determinism.csv", DETERMINISM_COLUMNS, list((determinism or {}).get("rows") or []))
+    (out / "RESULTS.md").write_text(render_results(report, rows, coverage=coverage, pins=pins, public=public,
+                                                   determinism=determinism, summaries=dict(summaries or {}), gpu=gpu),
+                                    encoding="utf-8")
+    return {"report": report, "paths": {name: out / name for name in FINAL_FILES}, "live": evidence}
+
+
 __all__ = [
+    "DETERMINISM_COLUMNS",
+    "FINAL_FILES",
+    "failure_taxonomy_svg",
+    "render_results",
+    "robustness_svg",
+    "utilization_svg",
+    "write_final_report",
     "CONDITION_FILES",
     "NoLiveEvidence",
     "REPORT_FILES",

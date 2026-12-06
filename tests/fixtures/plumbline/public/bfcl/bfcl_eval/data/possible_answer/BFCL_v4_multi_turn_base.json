@@ -1,0 +1,4 @@
+{"ground_truth": [["add(a=1, b=2)"], ["mean(numbers=[1.0, 2.0])"]], "id": "multi_turn_base_0"}
+{"ground_truth": [["add(a=3, b=4)"]], "id": "multi_turn_base_1"}
+{"ground_truth": [["search_engine_query(text='fact')"]], "id": "multi_turn_base_2"}
+{"ground_truth": [["add(a=5, b=6)"]], "id": "multi_turn_base_3"}

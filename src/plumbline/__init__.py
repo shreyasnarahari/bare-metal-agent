@@ -36,6 +36,17 @@ reviewed model-facing environment transforms with replayable traces
 suspicious flags (``plumbline.triage``), the hand-label audit and condition
 report tables (``plumbline.eval.audit``), and the condition/triage CPU gates.
 
+Part 5 adds strict public/own manifests over the pinned lock
+(``plumbline.eval.datasets``), the slot-leased recording model broker and
+bounded driver IPC (``plumbline.eval.broker``), the BFCL V4 multi-turn/memory
+and tau2-bench 2.0 adapters with isolated drivers and model-free verdict
+recomputation (``plumbline.eval.bfcl``, ``plumbline.eval.tau2``,
+``plumbline.eval.drivers``), the probe-gated vLLM determinism experiment
+(``plumbline.eval.determinism``), the durable public unit runner and powered
+full matrix (``plumbline.eval.runner``), public phases and environments
+(``plumbline.eval.live``), the final record-only report
+(``plumbline.eval.report``), and the public CPU gate. There is no part 6.
+
 Importing this package has no side effects: it starts no thread, pool, server,
 or sandbox, and reads no file. Submodules are imported explicitly.
 """

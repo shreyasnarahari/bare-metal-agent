@@ -1,0 +1,16 @@
+{
+ "benchmark_version": "text-v1",
+ "cells": [],
+ "mode": "text",
+ "revision": "regional-release-data-v16",
+ "task_subsets": {
+  "airline": {
+   "name": "airline_50",
+   "sha256": "8c3b553b7d1da6ebfc741b2d82963ed33f4db53b0cb42ea7e581642866b0ac2a"
+  },
+  "retail": {
+   "name": "retail_50",
+   "sha256": "100ff8bc7cd86f06848f3e3b6d9a079a3d05b4ddaa8ae0588b6449d9c54f6e1f"
+  }
+ }
+}

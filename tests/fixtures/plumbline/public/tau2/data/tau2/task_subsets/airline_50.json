@@ -1,0 +1,28 @@
+{
+ "created": "2026-12-06",
+ "domain": "airline",
+ "frame": {
+  "digest": "9d3d950edf1e7c7772a879becd48455ec4dc3fdfcf7dcdba916baa7b01ef1b42",
+  "size": 4,
+  "task_set": "airline",
+  "task_split": "base"
+ },
+ "git_commit": null,
+ "name": "airline_50",
+ "seed": 42,
+ "strata": [
+  {
+   "drawn": 4,
+   "frame_size": 4,
+   "key": "all"
+  }
+ ],
+ "strategy": "census",
+ "stratifier": "none",
+ "task_ids": [
+  "0",
+  "1",
+  "2",
+  "3"
+ ]
+}

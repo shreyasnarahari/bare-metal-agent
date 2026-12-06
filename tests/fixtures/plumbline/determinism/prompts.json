@@ -1,0 +1,5 @@
+{"prompts": [
+  {"prompt_id": "json_order", "messages": [{"role": "user", "content": "Return the JSON object {\"order\": \"#W1\", \"status\": \"placed\"} and nothing else."}], "expect_json": true},
+  {"prompt_id": "arithmetic", "messages": [{"role": "user", "content": "What is 17 + 25? Answer with the number only."}], "expected_substring": "42"},
+  {"prompt_id": "policy", "messages": [{"role": "user", "content": "A customer asks to cancel a shipped order. In one sentence, what should the agent do?"}]}
+], "seeds": [11, 23], "repeats": 2, "note": "author-written probe prompts; identical across every cell"}

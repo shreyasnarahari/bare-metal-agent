@@ -1,0 +1,8 @@
+{"records": {
+  "supported": {"startup_ok": true, "batch_invariant_active": true, "model_loaded": true, "seeded_generation_ok": true, "cross_batch_identical": true, "compute_capability": "8.9"},
+  "startup_failed": {"startup_ok": false, "error": "RuntimeError: CUDA out of memory"},
+  "flag_inactive": {"startup_ok": true, "batch_invariant_active": false, "model_loaded": true, "seeded_generation_ok": true, "cross_batch_identical": false},
+  "outputs_differ": {"startup_ok": true, "batch_invariant_active": true, "model_loaded": true, "seeded_generation_ok": true, "cross_batch_identical": false},
+  "partial": {"startup_ok": true, "batch_invariant_active": true, "model_loaded": true, "seeded_generation_ok": null}
+}, "expected": {"supported": "supported", "startup_failed": "unsupported", "flag_inactive": "unsupported", "outputs_differ": "inconclusive", "partial": "inconclusive"},
+ "note": "scripted capability records (never from hardware); only support_status's decision rule is under test"}

@@ -36,7 +36,9 @@ detection, secret redaction, and Drive restore, on scripted fakes only.
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -726,6 +728,562 @@ def run_runner_gate(work_dir: str | Path, *, project_dir: str | Path) -> dict[st
     }
 
 
+
+# Part 5: public-benchmark units through isolated drivers and the broker
+
+PUBLIC_RUN_VERSION = 1
+ITEM_STATUSES = ("passed", "failed", "harness_failure", "ineligible", "unsupported", "control_pass", "control_fail")
+AGENT_ITEM_STATUSES = ("passed", "failed")
+PUBLIC_CRASH_POINTS = ("after_claim", "after_driver", "after_record")
+PUBLIC_EVIDENCE = "requested-scope public subset: not an official benchmark score or leaderboard position"
+
+
+class PublicRunMismatch(RuntimeError):
+    """The run directory holds another public declaration: use a new run id."""
+
+
+class RunnerLocked(RuntimeError):
+    """Another runner holds this public run directory."""
+
+
+class PublicAdapter:
+    """One benchmark's unit hooks: ``task(unit, attempt_dir)``, ``classify(unit, result, evidence)``, ``recompute``."""
+
+    def __init__(self, benchmark: str, *, task: Callable[[Any, Path], Mapping[str, Any]],
+                 classify: Callable[[Any, Mapping[str, Any], Mapping[str, Any] | None], Mapping[str, Any]],
+                 recompute: Callable[[Mapping[str, Any]], Mapping[str, Any]]) -> None:
+        self.benchmark, self.task, self.classify, self.recompute = benchmark, task, classify, recompute
+
+
+def bfcl_adapter(manifest: Any, *, model_profile: str, sampling: Mapping[str, Any],
+                 embedding: Mapping[str, Any] | None = None) -> PublicAdapter:
+    from .bfcl import bfcl_task, classify_bfcl, recompute_bfcl
+
+    return PublicAdapter("bfcl", task=lambda unit, attempt: bfcl_task(unit, manifest, attempt_dir=attempt,
+                                                                      model_profile=model_profile, sampling=sampling,
+                                                                      embedding=embedding),
+                         classify=classify_bfcl, recompute=recompute_bfcl)
+
+
+def tau2_adapter(manifest: Any, *, profiles: Mapping[str, str], sampling: Mapping[str, Mapping[str, Any]],
+                 max_steps: int | None = None) -> PublicAdapter:
+    from .tau2 import classify_tau2, recompute_tau2, tau2_task
+
+    def recompute(evidence: Mapping[str, Any]) -> dict[str, Any]:
+        if evidence.get("status") != "completed" or evidence.get("reward_info") is None:
+            return {}
+        value = recompute_tau2(evidence)
+        return {evidence["item_id"] if "item_id" in evidence else f"tau2_{evidence['domain']}_{evidence['task_id']}":
+                {"valid": value["reward"] == 1.0 if value["reward"] is not None else None,
+                 "official": {"valid": (evidence["reward_info"] or {}).get("reward") == 1.0},
+                 "agrees": not value["mismatches"], "mismatches": value["mismatches"], "reward": value["reward"]}}
+
+    return PublicAdapter("tau2_bench", task=lambda unit, attempt: tau2_task(unit, manifest, attempt_dir=attempt,
+                                                                             profiles=profiles, sampling=sampling,
+                                                                             max_steps=max_steps),
+                         classify=classify_tau2, recompute=recompute)
+
+
+def public_order(units: Sequence[Any], *, seed: int) -> list[Any]:
+    """Trials as rounds (every item's trial k before any trial k+1), each round in a seeded shuffle of the items."""
+    import random as _random
+
+    rounds: dict[int, list[Any]] = {}
+    for unit in units:
+        rounds.setdefault(unit.trial, []).append(unit)
+    ordered = []
+    for trial in sorted(rounds):
+        batch = sorted(rounds[trial], key=lambda unit: unit.unit_id)
+        _random.Random(seed * 1000003 + trial).shuffle(batch)
+        ordered.extend(batch)
+    return ordered
+
+
+def _sha(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class PublicEpisodeRunner:
+    """Bounded-fleet public units with claims, a self-hashed log, a replay barrier, and exact resume.
+
+    One runner owns a run directory (an exclusive lock), so claims left by a killed process are released at start
+    (never by hand). Each unit attempt gets a fresh attempt directory and private workspace, a driver from the
+    bounded fleet, and the unit's broker recording (recorded replies are served first, so a resumed unit never repeats
+    a finished model call). After the driver returns, the evidence hash is checked, the item statuses are classified,
+    and the verdict is recomputed model-free; only then is ``unit_finished`` appended (durable completion). An
+    infrastructure failure retries the unit up to ``max_attempts`` and then records ``infrastructure_retries_exhausted``
+    (never a score)."""
+
+    def __init__(self, run_dir: str | Path, declaration: Mapping[str, Any], manifest: Any, *, adapter: PublicAdapter,
+                 broker: Any, fleet: Any, runtime: Any = None, workers: int = 1, max_attempts: int = 3,
+                 deadline_s: float = 3600.0, drive_dir: str | Path | None = None, secrets: Sequence[str] = (),
+                 crash: Callable[[str, Any], None] | None = None, log: Callable[[str], None] = print) -> None:
+        from toolsmith.evaluation.models import canonical_hash
+        from toolsmith.evaluation.runner import atomic_write_json
+        from waypoint.eval.runner import MatrixLog
+
+        self.root = Path(run_dir)
+        self.root.mkdir(parents=True, exist_ok=True)
+        value = {**dict(declaration), "version": PUBLIC_RUN_VERSION, "manifest_sha256": manifest.sha256,
+                 "benchmark": manifest.benchmark}
+        value["sha256"] = canonical_hash(value)
+        path = self.root / "declaration.json"
+        if path.exists():
+            if json.loads(path.read_text(encoding="utf-8")) != value:
+                raise PublicRunMismatch(f"{path} holds another declaration; use a new run id")
+        else:
+            atomic_write_json(path, value)
+        manifest_path = self.root / "public-manifest.json"
+        if not manifest_path.exists():
+            manifest.write(manifest_path)
+        self.declaration, self.manifest, self.adapter = value, manifest, adapter
+        self.broker, self.fleet, self.runtime = broker, fleet, runtime
+        self.workers, self.max_attempts, self.deadline_s = max(1, workers), max_attempts, deadline_s
+        self.drive_dir = Path(drive_dir) if drive_dir is not None else None
+        self.secrets = tuple(secret for secret in secrets if secret)
+        self.crash, self.log_fn = crash, log
+        self.log = MatrixLog(self.root / "units.jsonl")
+        self._log_lock = threading.Lock()
+        self._lock_handle = None
+        self._copies: list[Any] = []
+        self.stale_claims = 0
+
+    # lifecycle
+
+    def __enter__(self) -> PublicEpisodeRunner:
+        import fcntl
+
+        self._lock_handle = (self.root / "runner.lock").open("a")
+        try:
+            fcntl.flock(self._lock_handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self._lock_handle.close()
+            self._lock_handle = None
+            raise RunnerLocked(f"{self.root} is held by another runner") from None
+        claims = self.root / "claims"
+        if claims.is_dir():
+            for stale in claims.glob("*.claim"):
+                stale.unlink()
+                self.stale_claims += 1
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        if self._lock_handle is not None:
+            self._lock_handle.close()
+            self._lock_handle = None
+
+    # records
+
+    def completed(self) -> dict[str, dict[str, Any]]:
+        records, _ = self.log.read()
+        done: dict[str, dict[str, Any]] = {}
+        for record in records:
+            if record["event"] != "unit_finished" or record["outcome"] == "infrastructure":
+                continue
+            ok = True
+            for name in ("evidence", "record_path"):
+                relative = record.get(name)
+                if relative and (not (self.root / relative).is_file()
+                                 or _sha(self.root / relative) != record.get(f"{name}_sha256")):
+                    ok = False  # a lost or edited file is not a completed unit
+            if ok:
+                done[record["unit_id"]] = record
+        return done
+
+    def wait_copies(self) -> int:
+        """Wait for every asynchronous per-unit Drive copy (the phase-boundary mirror verifies after them)."""
+        with self._log_lock:
+            pending, self._copies = list(self._copies), []
+        for future in pending:
+            future.result()
+        return len(pending)
+
+    def attempts(self, unit_id: str) -> int:
+        records, _ = self.log.read()
+        return sum(1 for record in records if record["event"] == "unit_finished" and record["unit_id"] == unit_id)
+
+    def _append(self, event: str, **fields: Any) -> dict[str, Any]:
+        with self._log_lock:
+            return self.log.append(event, **fields)
+
+    # execution
+
+    def run(self, units: Sequence[Any]) -> dict[str, Any]:
+        from concurrent.futures import ThreadPoolExecutor
+
+        if self._lock_handle is None:
+            raise RuntimeError("use the runner as a context manager (it holds the run lock)")
+        done = self.completed()
+        pending = [unit for unit in units if unit.unit_id not in done]
+        started = time.monotonic()
+        errors: list[BaseException] = []
+        with ThreadPoolExecutor(self.workers, thread_name_prefix="plumbline-public") as pool:
+            for future in [pool.submit(self._unit, unit) for unit in pending]:
+                try:
+                    future.result()
+                except BaseException as exc:  # noqa: BLE001 - re-raised after every worker stopped
+                    errors.append(exc)
+        if errors:
+            raise errors[0]
+        return {"units": len(units), "pending_before": len(pending), "wall_s": round(time.monotonic() - started, 3),
+                "stale_claims_released": self.stale_claims, "fleet": self.fleet.stats() if self.fleet else None}
+
+    def _unit(self, unit: Any) -> None:
+        from toolsmith.evaluation.runner import atomic_write_json
+
+        from .broker import BrokerRecorder, InfrastructureError
+
+        claim = self.root / "claims" / f"{unit.unit_id}.claim"
+        claim.parent.mkdir(parents=True, exist_ok=True)
+        handle = os.open(claim, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.close(handle)
+        try:
+            if self.crash:
+                self.crash("after_claim", unit)
+            unit_dir = self.root / "units" / unit.unit_id
+            attempt = self.attempts(unit.unit_id) + 1
+            while True:
+                attempt_dir = unit_dir / f"a{attempt:02d}"
+                (attempt_dir / "workspace").mkdir(parents=True, exist_ok=True)
+                task = dict(self.adapter.task(unit, attempt_dir))
+                blob = json.dumps(task, sort_keys=True)
+                if any(secret in blob for secret in self.secrets):
+                    raise ValueError("a driver task carried a session secret")
+                atomic_write_json(attempt_dir / "task.json", task)
+                recorder = BrokerRecorder(unit_dir / "broker.jsonl")
+                started = time.perf_counter()
+                infra = None
+                index = None
+                try:
+                    index, driver = self.fleet.acquire()
+                    result = driver.run_episode(unit.unit_id, task, self.broker.with_recorder(recorder).handle,
+                                                deadline_s=self.deadline_s)
+                except InfrastructureError as exc:
+                    infra, result = str(exc)[:300], None
+                finally:
+                    if index is not None:
+                        self.fleet.release(index)
+                    if self.runtime is not None:
+                        self.runtime.scheduler.slots.end_owner(unit.unit_id)
+                if self.crash:
+                    self.crash("after_driver", unit)
+                evidence = None
+                classification: dict[str, Any] | None = None
+                if infra is None:
+                    path = attempt_dir / "evidence.json"
+                    if path.is_file():
+                        if _sha(path) != result.get("evidence_sha256"):
+                            classification = {"outcome": "completed", "items": [
+                                {"item_id": item, "status": "harness_failure", "reason": "harness:evidence_hash_mismatch"}
+                                for item in unit.item_ids]}
+                        else:
+                            evidence = json.loads(path.read_text(encoding="utf-8"))
+                    if classification is None:
+                        classification = dict(self.adapter.classify(unit, result, evidence))
+                    if classification.get("outcome") == "infrastructure":
+                        infra = classification.get("reason_code") or "infrastructure"
+                if infra is not None:
+                    exhausted = attempt >= self.max_attempts
+                    outcome = "infrastructure_retries_exhausted" if exhausted else "infrastructure"
+                    self._append("unit_finished", unit_id=unit.unit_id, unit=unit.as_dict(), attempt=attempt,
+                                 outcome=outcome, reason_code=f"infrastructure:{infra}",
+                                 wall_s=round(time.perf_counter() - started, 4),
+                                 items=[{"item_id": item, "status": "excluded", "reason": outcome}
+                                        for item in unit.item_ids])
+                    if exhausted:
+                        return
+                    attempt += 1
+                    continue
+                replay = dict(self.adapter.recompute(evidence)) if evidence is not None else {}
+                items = []
+                for row in classification["items"]:
+                    check = replay.get(row["item_id"])
+                    if check is not None and not check.get("agrees", True):
+                        row = {**row, "official_status": row["status"], "status": "harness_failure",
+                               "reason": "harness:replay_mismatch:" + ",".join(check.get("mismatches") or ["verdict"])}
+                    items.append(row)
+                record = {"version": PUBLIC_RUN_VERSION, "unit": unit.as_dict(), "unit_id": unit.unit_id,
+                          "attempt": attempt, "cohort": unit.cohort, "items": items, "result": dict(result or {}),
+                          "replay": replay, "broker_records": len(recorder.records()),
+                          "evidence": str((attempt_dir / "evidence.json").relative_to(self.root))
+                          if evidence is not None else None}
+                atomic_write_json(unit_dir / "record.json", json.loads(json.dumps(record, default=str)))
+                if self.crash:
+                    self.crash("after_record", unit)
+                fields = {"evidence": record["evidence"],
+                          "evidence_sha256": _sha(self.root / record["evidence"]) if record["evidence"] else None,
+                          "record_path": str((unit_dir / "record.json").relative_to(self.root)),
+                          "record_path_sha256": _sha(unit_dir / "record.json")}
+                self._append("unit_finished", unit_id=unit.unit_id, unit=unit.as_dict(), attempt=attempt,
+                             outcome="completed", items=items, wall_s=round(time.perf_counter() - started, 4),
+                             model_calls=(result or {}).get("model_calls"), **fields)
+                if self.drive_dir is not None and self.runtime is not None:
+                    with self._log_lock:
+                        self._copies.append(self.runtime.submit_io(_copy_unit, self.root, self.drive_dir, unit.unit_id))
+                return
+        finally:
+            claim.unlink(missing_ok=True)
+
+
+def _copy_unit(root: Path, drive: Path, unit_id: str) -> None:
+    from toolsmith.artifacts import copy_snapshot
+
+    for path in sorted((root / "units" / unit_id).rglob("*")):
+        if path.is_file():
+            copy_snapshot(path, drive / path.relative_to(root))
+
+
+def public_summary(runner: PublicEpisodeRunner, report: Mapping[str, Any], *, replay: Mapping[str, Any],
+                   mirror: Mapping[str, Any] | None, evidence_class: str) -> dict[str, Any]:
+    """Raw counts per cohort and status, every listed id, flags, calls by purpose, wall time (records only)."""
+    done = runner.completed()
+    cohorts: dict[str, dict[str, int]] = {}
+    listed: dict[str, list[dict[str, Any]]] = {"harness_failure": [], "ineligible": [], "excluded": [],
+                                                "control_fail": [], "review_required": [], "null_passes": []}
+    for record in done.values():
+        cohort = f"{record['unit']['benchmark']}/{record['unit']['control'] or 'model'}"
+        bucket = cohorts.setdefault(cohort, {})
+        for item in record["items"]:
+            bucket[item["status"]] = bucket.get(item["status"], 0) + 1
+            entry = {"unit_id": record["unit_id"], "item_id": item["item_id"], "trial": record["unit"]["trial"],
+                     "reason": item.get("reason")}
+            if item["status"] in listed:
+                listed[item["status"]].append(entry)
+            for flag in item.get("flags") or []:
+                if flag in listed:
+                    listed[flag].append(entry)
+    model = cohorts.get(f"{runner.manifest.benchmark}/model", {})
+    finished = len(done) == report.get("units")
+    passed = bool(replay.get("ok")) and finished and (mirror is None or bool(mirror.get("ok", mirror.get("durable"))))
+    return {"version": PUBLIC_RUN_VERSION, "kind": "public_benchmark", "benchmark": runner.manifest.benchmark,
+            "status": "complete" if passed else "failed", "passed": passed, "evidence_class": evidence_class,
+            "run_id": runner.declaration.get("run_id"), "declaration_sha256": runner.declaration["sha256"],
+            "manifest_sha256": runner.manifest.sha256, "scope": dict(runner.manifest.selection),
+            "units": {"declared": report.get("units"), "completed": len(done)}, "cohorts": cohorts,
+            "agent_denominator": sum(model.get(status, 0) for status in AGENT_ITEM_STATUSES),
+            "raw_passed": model.get("passed", 0), "listed": listed,
+            "model_calls_by_purpose": runner.broker.stats() if runner.broker is not None else {},
+            "runtime": runner.runtime.stats() if runner.runtime is not None else None,
+            "throughput": {"whole_phase_wall_s": report.get("wall_s"), "raw_correct": model.get("passed", 0),
+                           "note": "segment wall time of this invocation (whole phase only when nothing was resumed)"},
+            "replay": dict(replay), "mirror": dict(mirror) if mirror else None, "fleet": report.get("fleet"),
+            "interpretation": PUBLIC_EVIDENCE}
+
+
+def replay_public_run(run_dir: str | Path, adapter: PublicAdapter) -> dict[str, Any]:
+    """Model-free replay of every completed unit: file hashes, the recomputed verdict, and recorded-call coverage."""
+    from waypoint.eval.runner import MatrixLog
+
+    root = Path(run_dir)
+    records, problems = MatrixLog(root / "units.jsonl").read()
+    latest: dict[str, dict[str, Any]] = {}
+    for record in records:
+        if record["event"] == "unit_finished":
+            latest[record["unit_id"]] = record
+    mismatches = list(problems)
+    replayed = 0
+    for unit_id, record in sorted(latest.items()):
+        if record["outcome"] != "completed":
+            continue
+        for name in ("evidence", "record_path"):
+            relative = record.get(name)
+            if relative and (not (root / relative).is_file() or _sha(root / relative) != record.get(f"{name}_sha256")):
+                mismatches.append(f"{unit_id}:{name}_hash")
+        if not record.get("evidence") or f"{unit_id}:evidence_hash" in mismatches:
+            continue
+        evidence = json.loads((root / record["evidence"]).read_text(encoding="utf-8"))
+        recomputed = adapter.recompute(evidence)
+        for item in record["items"]:
+            check = recomputed.get(item["item_id"])
+            if check is None:
+                continue
+            if item["status"] in ("passed", "failed"):
+                expected = item["status"] == "passed"
+                if check.get("valid") != expected or not check.get("agrees", True):
+                    mismatches.append(f"{unit_id}:{item['item_id']}:verdict")
+        broker = root / "units" / unit_id / "broker.jsonl"
+        recorded = sum(1 for line in broker.read_text(encoding="utf-8").splitlines() if line.strip()) \
+            if broker.is_file() else 0
+        if int(evidence.get("model_calls") or len(evidence.get("calls") or [])) > recorded and \
+                evidence.get("control") is None:
+            mismatches.append(f"{unit_id}:unrecorded_model_calls")
+        replayed += 1
+    return {"ok": not mismatches, "units": len(latest), "replayed": replayed, "mismatches": mismatches[:50],
+            "model_calls": 0, "note": "recomputed from recorded evidence; no driver, model, tool, or network was used"}
+
+
+def restore_public_run(drive_dir: str | Path, local_dir: str | Path) -> bool:
+    """Copy a public run from Drive into local SSD when the local copy is missing (never over active state)."""
+    drive, local = Path(drive_dir), Path(local_dir)
+    if (local / "declaration.json").exists() or not (drive / "declaration.json").exists():
+        return False
+    shutil.copytree(drive, local, dirs_exist_ok=True, ignore=shutil.ignore_patterns("claims", "*.claim", "runner.lock"))
+    return True
+
+
+# Part 5: the powered, frozen own-suite full matrix (scored)
+
+
+def full_matrix_specs(*, lam: float = 0.3) -> list[Any]:
+    """The four high-level condition families of the full matrix: clean; tool and raw-model faults; the six reviewed
+    environment transforms; and the reviewed paraphrases."""
+    from ..conditions import condition_spec
+    from ..grid import CLEAN_SPEC
+
+    specs = [CLEAN_SPEC, condition_spec("fault", "tool_transient", lam=lam), condition_spec("fault", "model_mixed", lam=lam)]
+    specs += [condition_spec("env-perturb", name, epsilon=1.0) for name in
+              ("json_field_order", "json_whitespace", "date_format", "parameter_rename", "decoy_tool", "tool_order")]
+    return specs + [condition_spec("prompt-perturb", "paraphrase")]
+
+
+def approved_scope(power_plan: Mapping[str, Any] | None) -> tuple[int, int]:
+    """``(tasks, trials)`` from the approved power plan (``<tasks>x<trials>``); refuses a pending or missing approval."""
+    approved = ((power_plan or {}).get("budget") or {}).get("approved_scope")
+    if not isinstance(approved, str) or "x" not in approved:
+        raise ValueError("the full matrix needs the user's approved power-plan scope (PLUMBLINE_POWER_APPROVED=<tasks>x<trials>)")
+    tasks, trials = approved.lower().split("x", 1)
+    if not tasks.isdigit() or not trials.isdigit() or int(tasks) < 1 or int(trials) < 1:
+        raise ValueError(f"approved scope {approved!r} is not <tasks>x<trials>")
+    return int(tasks), int(trials)
+
+
+def run_full_matrix(root: str | Path, *, suite: Any, config: RunConfig, experiment: Any, mode_manifests: Mapping[str, Any],
+                    broker_for: Callable[[EpisodeSpec], ModelBroker], runtime: Any, power_plan: Mapping[str, Any],
+                    plan: Any = None, frozen: Any = None, drive_dir: str | Path | None = None, backend: Any = None,
+                    secrets: Sequence[str] = (), crash: Callable[[str, EpisodeSpec], None] | None = None,
+                    log: Callable[[str], None] = print) -> dict[str, Any]:
+    """The powered six-mode/four-condition matrix (scored): approved scope, validation before scoring, the frozen shape,
+    and the same claims/replay/checkpoint barriers as the baseline. Every listed cell stays listed."""
+    import json as _json
+
+    from toolsmith.evaluation.runner import atomic_write_json
+
+    from ..conditions import ConditionPlan, validate_condition_variants
+    from .audit import condition_coverage, fault_evidence
+
+    tasks, trials = approved_scope(power_plan)
+    if len(config.task_ids) != tasks or config.trials.trials != trials:
+        raise ValueError(f"the matrix declares {len(config.task_ids)} tasks x {config.trials.trials} trials, not the "
+                         f"approved {tasks}x{trials}")
+    if frozen is None:
+        raise ValueError("the scored full matrix runs only on the frozen shape")
+    root = Path(root)
+    recorded = root / "run" / "conditions" / "validation.json"
+    if recorded.is_file():
+        table = _json.loads(recorded.read_text(encoding="utf-8")).get("validation") or {}
+        validation = {"table": table, "variants": len(table),
+                      "invalid": sorted(k for k, v in table.items() if v["status"] == "invalid"),
+                      "untested": sorted(k for k, v in table.items() if v["status"] == "untested"),
+                      "statuses": {status: sum(1 for v in table.values() if v["status"] == status)
+                                   for status in sorted({v["status"] for v in table.values()})}}
+    elif (root / "validation" / "validation-summary.json").is_file():
+        validation = _json.loads((root / "validation" / "validation-summary.json").read_text(encoding="utf-8"))
+    else:
+        validation = validate_condition_variants(suite, root / "validation", config.conditions, backend=backend,
+                                                 task_ids=config.task_ids)
+    conditions = ConditionPlan(suite, validation=validation["table"])
+    summary = run_clean_baseline(root / "run", suite=suite, config=config, experiment=experiment,
+                                 mode_manifests=mode_manifests, broker_for=broker_for, runtime=runtime, plan=plan,
+                                 frozen=frozen, drive_dir=drive_dir, backend=backend, secrets=secrets, crash=crash,
+                                 phase="scored", conditions=conditions, log=log)
+    grid = _json.loads((root / "run" / "grid.json").read_text(encoding="utf-8"))
+    from ..replay import read_record
+
+    committed = [{"episode_id": record.episode_id, "status": record.status, "reason_code": None}
+                 for record in (read_record(path) for path in sorted((root / "run" / "records").glob("pl_*.json")))]
+    summary.update({"kind": "full_matrix", "scored": True, "approved_scope": f"{tasks}x{trials}",
+                    "validation": {key: validation[key] for key in ("variants", "statuses", "invalid", "untested")},
+                    "coverage": condition_coverage(grid, committed), "faults": fault_evidence(root / "run"),
+                    "interpretation": "powered frozen matrix: inspect raw records, triage, and pairing before any ratio; "
+                                      "every unsupported/ineligible/infrastructure/did-not-fit cell stays listed"})
+    atomic_write_json(root / "full-matrix-summary.json", _json.loads(_json.dumps(summary, default=str)))
+    return summary
+
+
+def public_driver(benchmark: str) -> Path:
+    """The pinned driver script for a benchmark (``bfcl`` or ``tau2_bench``)."""
+    from .datasets import DRIVERS_DIR
+
+    return DRIVERS_DIR / {"bfcl": "bfcl_driver.py", "tau2_bench": "tau2_driver.py"}[benchmark]
+
+
+def driver_fleet(benchmark: str, python: str | Path, *, size: int, work_dir: str | Path, threads: int = 1,
+                 extra_env: Mapping[str, str] | None = None) -> Any:
+    """A bounded fleet of long-lived pinned drivers (one per public episode worker)."""
+    from .broker import DriverFleet, DriverProcess, driver_argv, driver_environment
+
+    work = Path(work_dir)
+
+    def make(index: int) -> Any:
+        return DriverProcess(driver_argv(python, public_driver(benchmark), "serve"),
+                             driver_environment(home=work / "home", threads=threads, extra=extra_env),
+                             cwd=work / "drivers", log_path=work / "drivers" / f"{benchmark}-{index}.log")
+
+    return DriverFleet(make, size)
+
+
+def live_public_broker(llama_client: Any, renderer: Any, profile: Any, *, runtime: Any, profiles: Mapping[str, Any],
+                       max_tokens: int, secrets: Sequence[str] = (), generation_path: str = "non_streaming") -> Any:
+    """The parent's slot-leased native-chat broker on the shared llama-server (Toolsmith worker service)."""
+    from steadyhand.client import worker_service
+
+    from .broker import PlumblineModelBroker
+
+    return PlumblineModelBroker(lambda owner: worker_service(llama_client, renderer, profile, generation_path=generation_path),
+                                runtime, profiles=profiles, max_tokens=max_tokens, secrets=secrets)
+
+
+def run_public_phase(root: str | Path, *, manifest: Any, units: Sequence[Any], adapter: PublicAdapter, broker: Any,
+                     fleet: Any, runtime: Any, declaration: Mapping[str, Any], workers: int, evidence_class: str,
+                     drive_dir: str | Path | None = None, max_attempts: int = 3, deadline_s: float = 3600.0,
+                     secrets: Sequence[str] = (), order_seed: int = 0, phase: str = "public",
+                     log: Callable[[str], None] = print) -> dict[str, Any]:
+    """Restore from Drive when the local copy is missing, run (or resume) every unit, replay model-free, mirror and
+    verify Drive at the phase boundary, and return the raw public summary."""
+    from waypoint.eval.live import mirror_run
+
+    root = Path(root)
+    restored = restore_public_run(drive_dir, root) if drive_dir is not None else False
+    if runtime is not None:
+        runtime.set_phase(phase)
+    with PublicEpisodeRunner(root, declaration, manifest, adapter=adapter, broker=broker, fleet=fleet, runtime=runtime,
+                             workers=workers, max_attempts=max_attempts, deadline_s=deadline_s, drive_dir=drive_dir,
+                             secrets=secrets, log=log) as runner:
+        report = runner.run(public_order(units, seed=order_seed))
+        replay = replay_public_run(root, adapter)
+        if runtime is not None:
+            runtime.set_phase("drain")
+        runner.wait_copies()
+        mirror = mirror_run(root, drive_dir) if drive_dir is not None else None
+        summary = public_summary(runner, report, replay=replay, mirror=mirror, evidence_class=evidence_class)
+    summary["restored"] = restored
+    summary["utilization"] = runtime.utilization(phases=(phase,), warmup_s=0.0) if runtime is not None else None
+    return summary
+
+
+def matrix_task_ids(suite: Any, count: int, *, seed: int = 0) -> list[str]:
+    """The approved number of own tasks: every task when ``count`` covers the suite, else a deterministic subset
+    stratified by shape (round-robin over shapes of each shape's seeded order); chosen before results."""
+    import random as _random
+
+    tasks = list(suite.tasks)
+    if count >= len(tasks):
+        return [task.task_id for task in tasks]
+    shapes: dict[str, list[str]] = {}
+    for task in tasks:
+        shapes.setdefault(str(getattr(task.shape, "value", task.shape)), []).append(task.task_id)
+    for name, ids in shapes.items():
+        _random.Random(f"{seed}:{name}").shuffle(ids)
+    chosen: list[str] = []
+    while len(chosen) < count:
+        for name in sorted(shapes):
+            if shapes[name] and len(chosen) < count:
+                chosen.append(shapes[name].pop(0))
+    order = {task.task_id: index for index, task in enumerate(tasks)}
+    return sorted(chosen, key=order.__getitem__)
+
 def runner_fixture(project_dir: str | Path, name: str) -> dict[str, Any]:
     """A committed CPU fixture under ``tests/fixtures/plumbline/runner`` (crash points, fault schedules, envelopes)."""
     return json.loads((Path(project_dir) / "tests" / "fixtures" / "plumbline" / "runner" / name).read_text(encoding="utf-8"))
@@ -744,7 +1302,29 @@ def _raises(fn: Callable[[], Any], error: type[BaseException]) -> bool:
 
 
 __all__ = [
+    "AGENT_ITEM_STATUSES",
     "AGENT_STATUSES",
+    "ITEM_STATUSES",
+    "PUBLIC_CRASH_POINTS",
+    "PUBLIC_RUN_VERSION",
+    "PublicAdapter",
+    "PublicEpisodeRunner",
+    "PublicRunMismatch",
+    "RunnerLocked",
+    "approved_scope",
+    "driver_fleet",
+    "live_public_broker",
+    "matrix_task_ids",
+    "public_driver",
+    "run_public_phase",
+    "bfcl_adapter",
+    "full_matrix_specs",
+    "public_order",
+    "public_summary",
+    "replay_public_run",
+    "restore_public_run",
+    "run_full_matrix",
+    "tau2_adapter",
     "BASELINE_VERSION",
     "EXCLUDED_STATUSES",
     "EchoRenderer",

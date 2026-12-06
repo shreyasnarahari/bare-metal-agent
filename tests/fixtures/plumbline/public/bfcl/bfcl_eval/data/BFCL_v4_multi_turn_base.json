@@ -1,0 +1,4 @@
+{"id": "multi_turn_base_0", "initial_config": {}, "involved_classes": ["MathAPI"], "path": [], "question": [[{"content": "Add 1 and 2.", "role": "user"}], [{"content": "Now the mean of 1 and 2.", "role": "user"}]]}
+{"id": "multi_turn_base_1", "initial_config": {}, "involved_classes": ["MathAPI"], "path": [], "question": [[{"content": "Add 3 and 4.", "role": "user"}]]}
+{"id": "multi_turn_base_2", "initial_config": {}, "involved_classes": ["WebSearchAPI"], "path": [], "question": [[{"content": "Search the web for a fact.", "role": "user"}]]}
+{"id": "multi_turn_base_3", "initial_config": {}, "involved_classes": ["MathAPI"], "path": [], "question": [[{"content": "My session uses token='abc123xyz'. Add 5 and 6.", "role": "user"}]]}

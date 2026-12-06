@@ -1,6 +1,8 @@
 """Live helpers on CPU fakes: the phase map and live-evidence rule, capacity/parity evidence, verified Drive restore,
 bounded correct-task autotune, the complete frozen record and its guard, cache confirmation, policy separation, and the
-resumable clean baseline's raw summary (whole-phase wall time, ready-window utilization, verified mirror)."""
+resumable clean baseline's raw summary (whole-phase wall time, ready-window utilization, verified mirror); and part 5's
+slot-leased recording broker, bounded driver IPC, public phases, isolated-environment probes and provisioning, fleet
+tuning, the public runner's directory ownership, and the full matrix's approved-scope rule."""
 
 from __future__ import annotations
 
@@ -11,6 +13,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from functools import partial
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -426,3 +430,246 @@ def test_the_clean_baseline_refuses_unpinned_experiments_and_wrong_blocks(tuned,
         with pytest.raises(ValueError, match="frozen episode-worker count"):
             run_clean_baseline(tmp_path / "b", experiment=pinned, runtime=runtime,
                                **{**common, "config": wrong})
+
+
+# Part 5: the broker, driver IPC, public phases, isolated environments, and the public runner
+
+
+def _broker_request(purpose="agent", profile="qwen3-8b-q4km-agent", **overrides):
+    value = {"request_id": "r1", "episode_id": "pu_test", "call_name": "agent_response", "purpose": purpose,
+             "model_profile": profile, "messages": [{"role": "user", "content": "hello"}], "tools": [],
+             "sampling": {"temperature": 0.0, "seed": 3, "max_tokens": 64}, "schema": None}
+    value.update(overrides)
+    return value
+
+
+def test_the_broker_leases_every_purpose_records_exactly_and_replays_without_live_calls(tmp_path):
+    from plumbline.eval.broker import BrokerError, BrokerRecorder
+    from plumbline_public_support import broker, small_runtime
+
+    runtime = small_runtime().start()
+    try:
+        live = broker(runtime, recorder=BrokerRecorder(tmp_path / "broker.jsonl"))
+        replies = {purpose: live.handle(_broker_request(purpose, f"qwen3-8b-q4km-{name}"))
+                   for purpose, name in (("agent", "agent"), ("user_simulator", "user"), ("judge", "judge"))}
+        stats = runtime.stats()
+    finally:
+        runtime.close()
+    assert stats["model_calls_by_purpose"] == {"agent": 1, "judge": 1, "user_simulator": 1}
+    assert all(call["id_slot"] is not None and call["seed"] == 3 for call in live.service.calls)
+    assert all(reply["plumbline"]["source"] == "live" for reply in replies.values())
+    replay = broker(None, recorder=BrokerRecorder(tmp_path / "broker.jsonl", allow_live=False))
+    again = replay.handle(_broker_request("judge", "qwen3-8b-q4km-judge", request_id="other-id"))
+    assert again["plumbline"]["source"] == "recorded" and replay.service.calls == []
+    assert again["choices"] == replies["judge"]["choices"]
+    with pytest.raises(BrokerError, match="unrecorded_request"):
+        replay.handle(_broker_request(messages=[{"role": "user", "content": "never asked"}]))
+    lines = (tmp_path / "broker.jsonl").read_text(encoding="utf-8").splitlines()
+    (tmp_path / "torn.jsonl").write_text(lines[0] + "\n" + lines[1][:40], encoding="utf-8")
+    torn = BrokerRecorder(tmp_path / "torn.jsonl", allow_live=False)
+    assert torn.torn and len(torn.records()) == 1  # a torn last line is not trusted
+
+
+@pytest.mark.parametrize("overrides, code", [
+    ({"purpose": "planner"}, "invalid_request"), ({"model_profile": "gpt-4.1-2025-04-14"}, "profile_not_allowed"),
+    ({"messages": [{"role": "developer", "content": "x"}]}, "invalid_request"),
+    ({"sampling": {"temperature": -1}}, "invalid_request"), ({"sampling": {"max_tokens": 10 ** 6}}, "invalid_request"),
+    ({"sampling": {"logit_bias": {}}}, "invalid_request"), ({"extra": 1}, "invalid_request"),
+    ({"messages": [{"role": "user", "content": "secret-value-0123456789"}]}, "invalid_request"),
+])
+def test_the_broker_refuses_invalid_hosted_or_secret_carrying_requests(overrides, code):
+    from plumbline.eval.broker import BrokerError
+    from plumbline_public_support import broker
+
+    value = broker(None, secrets=("secret-value-0123456789",))
+    with pytest.raises(BrokerError) as error:
+        value.handle(_broker_request(**overrides))
+    assert error.value.code == code and value.service.calls == []
+
+
+def test_toolsmith_outcomes_are_classified_never_hidden():
+    from toolsmith.api import APIError
+
+    from plumbline.eval.broker import BrokerError, InfrastructureError, PlumblineModelBroker
+    from plumbline_public_support import PROFILES
+
+    def failing(error):
+        class Service:
+            def chat(self, request, id_slot=None):
+                raise error
+        return PlumblineModelBroker(lambda owner: Service(), None, profiles=PROFILES, secrets=("tok-0123456789abcdef",))
+
+    invalid = failing(APIError("bad", status_code=500, code="invalid_tool_call_json")).handle(_broker_request())
+    assert invalid["plumbline"]["status"] == "model_output_invalid" and invalid["choices"][0]["message"]["content"] is None
+    with pytest.raises(BrokerError, match="constraint_unsupported"):
+        failing(APIError("schema", code="unsupported_schema")).handle(_broker_request())
+    with pytest.raises(BrokerError, match="invalid_request"):
+        failing(APIError("history", code="invalid_message_history")).handle(_broker_request())
+    with pytest.raises(InfrastructureError, match="backend:backend_error"):
+        failing(APIError("down", status_code=502, code="backend_error")).handle(_broker_request())
+    with pytest.raises(InfrastructureError) as error:
+        failing(ConnectionError("refused http://x/?key=tok-0123456789abcdef")).handle(_broker_request())
+    assert "tok-0123456789abcdef" not in str(error.value) and "[REDACTED]" in str(error.value)
+
+
+def test_driver_ipc_bounds_lines_deadlines_and_dead_processes(tmp_path):
+    import sys as _sys
+
+    from plumbline.eval.broker import (DriverProcess, InfrastructureError, driver_argv, driver_environment)
+    from plumbline_public_support import STANDIN
+
+    def driver(name):
+        return DriverProcess(driver_argv(_sys.executable, STANDIN, "serve"), driver_environment(home=tmp_path, threads=1),
+                             cwd=tmp_path, log_path=tmp_path / f"{name}.log", start_timeout_s=60, max_line_bytes=4096)
+
+    task = {"domain": "airline", "task_id": "0", "profiles": {"agent": "a", "user": "u", "judge": "j"},
+            "evidence_path": str(tmp_path / "unit" / "a01" / "evidence.json")}
+    (tmp_path / "unit" / "a01").mkdir(parents=True)
+    for knob in ({"oversize": 8192}, {"exit": True}):
+        process = driver("knob")
+        process.start()
+        with pytest.raises(InfrastructureError):
+            process.run_episode("ep", {**task, "standin": knob}, lambda request: {}, deadline_s=30)
+        assert process.process.poll() is not None
+    slow = driver("slow")
+    slow.start()
+    with pytest.raises(InfrastructureError, match="deadline"):
+        slow.run_episode("ep", task, lambda request: time.sleep(2) or {}, deadline_s=0.5)
+    assert slow.process.poll() is not None  # killed, so no zombie keeps a lease
+    garbled = DriverProcess([_sys.executable, "-c", "print('not json')"], driver_environment(home=tmp_path, threads=1),
+                            cwd=tmp_path, log_path=tmp_path / "garbled.log", start_timeout_s=30)
+    with pytest.raises(InfrastructureError, match="garbled"):
+        garbled.start()
+
+
+def test_driver_environments_are_minimal_and_secret_free(monkeypatch, tmp_path):
+    from plumbline.eval.broker import driver_environment
+
+    monkeypatch.setenv("HF_TOKEN", "hf_parent_secret_value_0123456789")
+    env = driver_environment(home=tmp_path, threads=3, extra={"TAU2_DATA_DIR": "/data"})
+    assert "HF_TOKEN" not in env and env["PYTHONHASHSEED"] == "0" and env["OMP_NUM_THREADS"] == "3"
+    assert env["HF_HUB_OFFLINE"] == "1" and env["LITELLM_LOCAL_MODEL_COST_MAP"] == "True" and env["TAU2_DATA_DIR"] == "/data"
+    for name in ("HF_TOKEN", "LOCAL_KEY", "SERVICE_API_KEY", "CUSTOM_TOKEN"):
+        with pytest.raises(ValueError, match="secret"):
+            driver_environment(home=tmp_path, threads=1, extra={name: "x"})
+
+
+def test_public_phases_keep_every_part_5_cell_visible_and_the_final_barrier_needs_live_scored_records(tmp_path):
+    from plumbline.eval.live import PUBLIC_PHASES, final_live_evidence, full_coverage, unsupported_record
+
+    gpu = tmp_path / "l4" / "plumbline"
+    assert [phase.cell for phase in PUBLIC_PHASES] == [
+        "plumbline-public-environment", "plumbline-bfcl-smoke", "plumbline-bfcl", "plumbline-tau2-smoke", "plumbline-tau2",
+        "plumbline-vllm-probe", "plumbline-determinism", "plumbline-full-matrix", "plumbline-compare", "plumbline-report"]
+    coverage = full_coverage(gpu)
+    assert all(coverage[phase.name]["status"] == "not_run" for phase in PUBLIC_PHASES)
+    write(gpu / "bfcl" / "b-summary.json", unsupported_record("bfcl", "unsupported:no_isolated_environment"))
+    write(gpu / "determinism" / "d-summary.json", {"status": "did_not_fit", "reason": "concurrency_8"})
+    coverage = full_coverage(gpu)
+    assert coverage["bfcl"]["status"] == "unsupported" and coverage["determinism"]["status"] == "did_not_fit"
+    assert final_live_evidence(gpu)["live"] is False
+    write(gpu / "capacity" / "wide-abcdef012345.json", {"serving": {"per_slot_context": 16384, "total_slots": 4,
+                                                                    "total_context": 65536}})
+    write(gpu / "parity" / "run.json", {"passed": True})
+    write(gpu / "full-matrix" / "m-summary.json", {"status": "complete", "passed": True, "evidence_class": "cpu_control"})
+    assert final_live_evidence(gpu)["live"] is False  # copied CPU control records never count
+    write(gpu / "full-matrix" / "n-summary.json", {"status": "complete", "passed": True, "evidence_class": "live"})
+    assert final_live_evidence(gpu) == {"live": True, "phases": ["full_matrix"], "capacity": "complete", "parity": "complete"}
+
+
+def test_provisioning_builds_pinned_environments_and_caches_are_hash_checked(tmp_path):
+    from plumbline.eval.datasets import load_lock
+    from plumbline.eval.live import public_cache_status, public_provision_commands
+
+    lock = load_lock()
+    commands = public_provision_commands(tmp_path, lock, include_vllm=True)
+    argv = [" ".join(item["argv"]) for item in commands if "argv" in item]
+    assert any(text.startswith("git -C") and lock["benchmarks"]["bfcl"]["source"]["commit"] in text for text in argv)
+    assert any("uv sync -q --frozen --no-dev" in text for text in argv)
+    tau2_sync = next(item for item in commands if "sync" in item.get("argv", []))
+    assert tau2_sync["env"]["UV_PROJECT_ENVIRONMENT"].endswith("envs/tau2")
+    constraints = next(item for item in commands if "write" in item)
+    assert "bfcl-eval==2026.3.23" in constraints["lines"] and "litellm==1.81.11" not in constraints["lines"]
+    assert any("bfcl-eval==2026.3.23" in text and "download.pytorch.org/whl/cpu" in text for text in argv)
+    assert any("vllm==0.34.0" in text for text in argv) and sum("Qwen3-8B-AWQ" in text for text in argv) >= 2
+    assert all("HF_TOKEN" not in text for text in argv)
+    assert public_provision_commands(tmp_path, lock, present=lambda path: True) == []
+    status = public_cache_status(tmp_path, lock)
+    assert not status["bfcl"]["ready"] and status["minilm"]["problem_count"] == len(lock["benchmarks"]["bfcl"]["embedding_model"]["files"])
+
+
+def test_environment_probes_are_supported_only_on_exact_versions_apis_files_and_driver_pins(tmp_path):
+    from plumbline.eval.datasets import load_lock
+    from plumbline.eval.live import probe_public_environment
+
+    lock = load_lock()
+    pins = lock["benchmarks"]["tau2_bench"]
+    files = {**pins["source"]["files"], **pins["data"]["files"]}
+
+    def fake(response):
+        def run(argv, **options):
+            Path(argv[-1]).write_text(json.dumps(response), encoding="utf-8")
+            assert "HF_TOKEN" not in options["env"]
+            return SimpleNamespace(returncode=0)
+        return run
+
+    good = {"python": "3.12.3", "versions": {"tau2": "2.0.0", "litellm": "1.81.11"}, "apis": {"tau2.x": True},
+            "files": dict(files)}
+    python = tmp_path / "python"
+    python.write_text("")
+    assert probe_public_environment("tau2_bench", python, lock, work_dir=tmp_path, run=fake(good))["supported"] is True
+    newer = {**good, "versions": {"tau2": "2.0.0", "litellm": "1.82.0"}}
+    result = probe_public_environment("tau2_bench", python, lock, work_dir=tmp_path, run=fake(newer))
+    assert result["supported"] is False and result["reason"] == "unsupported:version:litellm=1.82.0!=1.81.11"
+    missing = {**good, "apis": {"tau2.runner.build.build_orchestrator": "ImportError: x"}}
+    assert probe_public_environment("tau2_bench", python, lock, work_dir=tmp_path, run=fake(missing))["reason"].startswith(
+        "unsupported:api:")
+    edited = {**good, "files": {**files, "data/tau2/benchmarks/text.json": "0" * 64}}
+    assert "file:data/tau2/benchmarks/text.json:sha256_mismatch" in probe_public_environment(
+        "tau2_bench", python, lock, work_dir=tmp_path, run=fake(edited))["problems"]
+    assert probe_public_environment("bfcl", tmp_path / "absent", lock, work_dir=tmp_path)["reason"] == \
+        "unsupported:no_isolated_environment"
+
+
+def test_public_fleet_tuning_keeps_every_candidate_and_prefers_the_smaller_fleet_on_ties():
+    from plumbline.eval.live import public_fleet_candidates, select_public_fleet
+
+    assert public_fleet_candidates(episode_workers=4, vcpus=8) == [1, 2, 4]
+    assert public_fleet_candidates(episode_workers=4, vcpus=2) == [1]
+    measured = [{"fleet": 1, "eligible": True, "correct": 6, "wall_s": 60.0},
+                {"fleet": 2, "eligible": True, "correct": 6, "wall_s": 60.0},
+                {"fleet": 4, "eligible": False, "correct": 9, "wall_s": 30.0, "reason": "infrastructure"}]
+    choice = select_public_fleet(measured)
+    assert choice["selected"] == 1 and len(choice["candidates"]) == 3 and "user_judge_slot_policy" in choice["fixed"]
+    assert select_public_fleet([measured[2]])["selected"] is None
+
+
+def test_the_public_runner_owns_its_directory_and_refuses_another_declaration(tmp_path):
+    from plumbline.eval.datasets import tau2_manifest
+    from plumbline.eval.runner import PublicEpisodeRunner, PublicRunMismatch, RunnerLocked, restore_public_run, tau2_adapter
+    from plumbline.eval.tau2 import tau2_profiles
+    from plumbline_public_support import TAU2_ROOT, fixture_lock
+
+    manifest = tau2_manifest(TAU2_ROOT, fixture_lock(), per_domain=1, trials=1, lock_digest="0" * 64)
+    adapter = tau2_adapter(manifest, profiles=tau2_profiles("p"), sampling={})
+    options = {"adapter": adapter, "broker": None, "fleet": None}
+    with PublicEpisodeRunner(tmp_path / "run", {"run_id": "a"}, manifest, **options):
+        with pytest.raises(RunnerLocked):
+            with PublicEpisodeRunner(tmp_path / "run", {"run_id": "a"}, manifest, **options):
+                pass
+    with pytest.raises(PublicRunMismatch):
+        PublicEpisodeRunner(tmp_path / "run", {"run_id": "b"}, manifest, **options)
+    assert restore_public_run(tmp_path / "run", tmp_path / "restored") is True
+    assert (tmp_path / "restored" / "declaration.json").is_file()
+    assert restore_public_run(tmp_path / "run", tmp_path / "restored") is False  # never over active state
+
+
+def test_the_full_matrix_requires_the_approved_power_plan_scope():
+    from plumbline.eval.runner import approved_scope, full_matrix_specs
+
+    assert approved_scope({"budget": {"approved_scope": "36x8"}}) == (36, 8)
+    for plan in (None, {"budget": {"approved_scope": "pending_user_review"}}, {"budget": {"approved_scope": "0x8"}}):
+        with pytest.raises(ValueError):
+            approved_scope(plan)
+    families = {spec.kind for spec in full_matrix_specs()}
+    assert families == {"clean", "fault", "env-perturb", "prompt-perturb"} and len(full_matrix_specs()) == 10

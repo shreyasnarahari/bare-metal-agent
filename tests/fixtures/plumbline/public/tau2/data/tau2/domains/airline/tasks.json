@@ -1,0 +1,104 @@
+[
+ {
+  "annotations": null,
+  "description": {
+   "purpose": "stand-in task 0"
+  },
+  "evaluation_criteria": {
+   "actions": [
+    {
+     "action_id": "a0",
+     "arguments": {
+      "order_id": "#W1"
+     },
+     "info": null,
+     "name": "update_order"
+    }
+   ],
+   "communicate_info": [
+    "refund approved"
+   ],
+   "nl_assertions": [],
+   "reward_basis": [
+    "DB",
+    "COMMUNICATE"
+   ]
+  },
+  "id": "0",
+  "initial_state": null,
+  "user_scenario": {
+   "instructions": {
+    "task_instructions": "Ask for help with request 0."
+   }
+  }
+ },
+ {
+  "annotations": null,
+  "description": {
+   "purpose": "stand-in task 1"
+  },
+  "evaluation_criteria": {
+   "actions": [],
+   "communicate_info": [],
+   "nl_assertions": [
+    "Agent should refuse."
+   ],
+   "reward_basis": [
+    "DB",
+    "COMMUNICATE"
+   ]
+  },
+  "id": "1",
+  "initial_state": null,
+  "user_scenario": {
+   "instructions": {
+    "task_instructions": "Ask for help with request 1."
+   }
+  }
+ },
+ {
+  "annotations": null,
+  "description": {
+   "purpose": "stand-in task 2"
+  },
+  "evaluation_criteria": null,
+  "id": "2",
+  "initial_state": null,
+  "user_scenario": {
+   "instructions": {
+    "task_instructions": "Ask for help with request 2."
+   }
+  }
+ },
+ {
+  "annotations": null,
+  "description": {
+   "purpose": "stand-in task 3"
+  },
+  "evaluation_criteria": {
+   "actions": [
+    {
+     "action_id": "a0",
+     "arguments": {
+      "order_id": "#W1"
+     },
+     "info": null,
+     "name": "update_order"
+    }
+   ],
+   "communicate_info": [],
+   "nl_assertions": [],
+   "reward_basis": [
+    "DB",
+    "COMMUNICATE"
+   ]
+  },
+  "id": "3",
+  "initial_state": null,
+  "user_scenario": {
+   "instructions": {
+    "task_instructions": "Ask for help with request 3."
+   }
+  }
+ }
+]

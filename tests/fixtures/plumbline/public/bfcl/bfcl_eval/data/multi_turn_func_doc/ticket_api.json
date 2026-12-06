@@ -1,0 +1,1 @@
+{"description": "Stand-in create_ticket.", "name": "create_ticket", "parameters": {"properties": {"text": {"description": "value", "type": "string"}}, "required": [], "type": "dict"}}

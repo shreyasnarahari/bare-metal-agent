@@ -1,0 +1,1 @@
+{"description": "Stand-in get_stock_info.", "name": "get_stock_info", "parameters": {"properties": {"text": {"description": "value", "type": "string"}}, "required": [], "type": "dict"}}

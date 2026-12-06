@@ -1,0 +1,2 @@
+{"description": "Add two integers.", "name": "add", "parameters": {"properties": {"a": {"description": "first", "type": "integer"}, "b": {"description": "second", "type": "integer"}}, "required": ["a", "b"], "type": "dict"}}
+{"description": "Mean of numbers.", "name": "mean", "parameters": {"properties": {"numbers": {"description": "values", "items": {"type": "float"}, "type": "array"}}, "required": ["numbers"], "type": "dict"}}

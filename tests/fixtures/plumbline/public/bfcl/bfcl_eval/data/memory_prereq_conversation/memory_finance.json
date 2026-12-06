@@ -1,0 +1,2 @@
+{"id": "memory_prereq_0-finance-0", "involved_classes": ["MemoryAPI"], "question": [[{"content": "Remember fact 0 about me.", "role": "user"}]], "scenario": "finance", "topic": "intro"}
+{"id": "memory_prereq_1-finance-1", "involved_classes": ["MemoryAPI"], "question": [[{"content": "Remember fact 1 about me.", "role": "user"}]], "scenario": "finance", "topic": "intro"}

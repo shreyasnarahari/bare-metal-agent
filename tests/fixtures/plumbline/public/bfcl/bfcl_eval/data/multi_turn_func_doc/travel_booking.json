@@ -1,0 +1,1 @@
+{"description": "Stand-in book_flight.", "name": "book_flight", "parameters": {"properties": {"text": {"description": "value", "type": "string"}}, "required": [], "type": "dict"}}

@@ -1,0 +1,3 @@
+{"id": "memory_0-customer-0", "involved_classes": ["MemoryAPI"], "question": [[{"content": "What is my first name?", "role": "user"}]], "scenario": "customer"}
+{"id": "memory_1-customer-1", "involved_classes": ["MemoryAPI"], "question": [[{"content": "Which city do I live in?", "role": "user"}]], "scenario": "customer"}
+{"id": "memory_2-student-0", "involved_classes": ["MemoryAPI"], "question": [[{"content": "What is my major?", "role": "user"}]], "scenario": "student"}

@@ -38,6 +38,7 @@ CELL_IDS = [
     "plumbline-stats-gate",
     "plumbline-condition-gate",
     "plumbline-triage-gate",
+    "plumbline-public-gate",
     "plumbline-power-plan",
     "plumbline-live-notes",
     "plumbline-capacity-probe",
@@ -49,6 +50,16 @@ CELL_IDS = [
     "plumbline-regression-gate",
     "plumbline-condition-smoke",
     "plumbline-triage-report",
+    "plumbline-public-environment",
+    "plumbline-bfcl-smoke",
+    "plumbline-bfcl",
+    "plumbline-tau2-smoke",
+    "plumbline-tau2",
+    "plumbline-vllm-probe",
+    "plumbline-determinism",
+    "plumbline-full-matrix",
+    "plumbline-compare",
+    "plumbline-report",
     "steadyhand-server-stop",
     "cleanup",
 ]
@@ -56,7 +67,10 @@ PART1_LIVE_CELLS = ("plumbline-capacity-probe", "plumbline-tokenizer-probe", "pl
 PART2_LIVE_CELLS = ("plumbline-autotune", "plumbline-clean-baseline")
 PART3_LIVE_CELLS = ("plumbline-baseline-report", "plumbline-regression-gate")
 PART4_LIVE_CELLS = ("plumbline-condition-smoke", "plumbline-triage-report")
-LIVE_CELLS = (*PART1_LIVE_CELLS, *PART2_LIVE_CELLS, *PART3_LIVE_CELLS, *PART4_LIVE_CELLS)
+PART5_LIVE_CELLS = ("plumbline-public-environment", "plumbline-bfcl-smoke", "plumbline-bfcl", "plumbline-tau2-smoke",
+                    "plumbline-tau2", "plumbline-vllm-probe", "plumbline-determinism", "plumbline-full-matrix",
+                    "plumbline-compare", "plumbline-report")
+LIVE_CELLS = (*PART1_LIVE_CELLS, *PART2_LIVE_CELLS, *PART3_LIVE_CELLS, *PART4_LIVE_CELLS, *PART5_LIVE_CELLS)
 PLUMBLINE_MODULES = {"plumbline", "plumbline.types", "plumbline.suite", "plumbline.snapshots", "plumbline.oracles",
                      "plumbline.adapters", "plumbline.manifest", "plumbline.replay", "plumbline.eval",
                      "plumbline.eval.controls",  # part 1
@@ -65,7 +79,9 @@ PLUMBLINE_MODULES = {"plumbline", "plumbline.types", "plumbline.suite", "plumbli
                      "plumbline.grading", "plumbline.stats", "plumbline.reliability", "plumbline.compare", "plumbline.cli",
                      "plumbline.eval.metrics", "plumbline.eval.report", "plumbline.eval.gates",  # part 3
                      "plumbline.conditions", "plumbline.faults", "plumbline.perturbations", "plumbline.paraphrases",
-                     "plumbline.triage", "plumbline.eval.audit"}  # part 4; no later part
+                     "plumbline.triage", "plumbline.eval.audit",  # part 4
+                     "plumbline.eval.datasets", "plumbline.eval.bfcl", "plumbline.eval.tau2", "plumbline.eval.broker",
+                     "plumbline.eval.determinism"}  # part 5; there is no part 6
 FAKE_HF, FAKE_LOCAL = "hf-fake-token-0123456789", "local-fake-key-0123456789"
 
 
@@ -114,7 +130,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb", "05_waypoint.ipynb",
     ))
     assert "Plumbline/Handoff.md" in intro and "tests/test_notebook_06.py" in intro
-    assert "Parts 1–4 are implemented on CPU" in intro and "src/plumbline/" in intro and "Part 5 is pending" in intro
+    assert "Parts 1–5 are implemented on CPU" in intro and "src/plumbline/" in intro and "Part 5 is pending" not in intro
+    assert "plumbline-public-gate" in intro and "slot-leased recording broker" in intro and "τ²-bench 2.0" in intro
     assert "plumbline-condition-gate" in intro and "plumbline-triage-gate" in intro and "raw-model faults" in intro
     assert "50 reviewed CPU synthetic failures" in intro
     assert "SQLite episode queue" in intro and "plumbline-runner-gate" in intro
@@ -126,8 +143,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("plumbline-plan")
     assert all(f"{part}." in plan for part in range(1, 6))
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 4
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 1
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 5
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 0
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -137,7 +154,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
     assert "Unrelated dirty files" in plan
 
     notes = notebook_source("plumbline-live-notes")
-    assert "Part 5 and all live benchmarks are pending" in notes and all(cell_id in notes for cell_id in LIVE_CELLS)
+    assert "All live benchmarks are pending" in notes and all(cell_id in notes for cell_id in LIVE_CELLS)
+    assert "unsupported:web_search_backend" in notes and "requested-scope subset" in notes and "never with reduced context" in notes
     assert "plumbing only" in notes and "never infrastructure" in notes and "PLUMBLINE_HAND_LABELS" in notes
     assert "never manufactures run B" in notes and "record-only" in notes and "not_run" in notes
     assert "unscored" in notes and "scored" in notes and "never called the full matrix" in notes
@@ -250,7 +268,7 @@ def gated(tmp_path_factory):
     try:
         for cell_id in ("plumbline-settings", "plumbline-cpu-gate", "plumbline-suite-gate", "plumbline-runner-gate",
                         "plumbline-grader-gate", "plumbline-stats-gate", "plumbline-condition-gate",
-                        "plumbline-triage-gate", "plumbline-power-plan"):
+                        "plumbline-triage-gate", "plumbline-public-gate", "plumbline-power-plan"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -266,7 +284,7 @@ def test_the_real_cpu_gate_executes_only_existing_components(gated):
     status = gated["PLUMBLINE_STATUS"]
     assert status["passed"] is True
     assert status["implementation_present"] is True
-    assert status["implementation_status"] == "part_4_conditions_triage_and_human_audit"
+    assert status["implementation_status"] == "part_5_public_adapters_determinism_and_evaluation"
     assert status["existing_suite"]["tasks"] == 60
     assert status["golden_replays"] == 3
     assert status["existing_scripted_baseline"] == {
@@ -364,6 +382,19 @@ def test_the_part_4_cpu_gates_validate_conditions_and_audit_triage_on_cpu_record
     assert json.loads((records / "triage-gate.json").read_text(encoding="utf-8")) == triage
 
 
+def test_the_part_5_public_gate_checks_adapters_broker_determinism_and_the_report_barrier_on_stand_ins(gated):
+    records = gated["_tmp"] / "records" / "t4" / "plumbline"
+    gate = gated["PLUMBLINE_PUBLIC_GATE"]
+    assert gate["passed"] is True and gate["evidence"] == "cpu_standin_public_adapters_not_a_benchmark_result"
+    assert len(gate["checks"]) == 11 and all(gate["checks"].values()) and gate["live_results"] == "not_run"
+    assert gate["details"]["refusals"] == {"unrecorded": "unrecorded_request", "hosted_default": "profile_not_allowed",
+                                           "secret": "invalid_request"}
+    assert gate["details"]["manifests"]["bfcl"]["excluded"]["multi_turn_base_2"] == "unsupported:web_search_backend"
+    assert gate["details"]["determinism"]["cells"]["t4"] == {"single": "concurrency_1", "candidate": "concurrency_2"}
+    assert "never a BFCL, tau2-bench, determinism, or utilization result" in gate["interpretation"]
+    assert json.loads((records / "public-gate.json").read_text(encoding="utf-8")) == gate
+
+
 def _sandbox_reason():
     from waypoint_support import sandbox_probe
 
@@ -387,12 +418,35 @@ def test_the_suite_gate_runs_sandbox_references_behind_a_proven_backend(tmp_path
 
 def test_the_live_cells_follow_the_part_1_and_part_2_contracts():
     ids = [item["id"] for item in load()["cells"]]
-    assert ids[ids.index("plumbline-live-notes") + 1:ids.index("plumbline-live-notes") + 10] == list(LIVE_CELLS)
+    start = ids.index("plumbline-live-notes") + 1
+    assert ids[start:start + len(LIVE_CELLS)] == list(LIVE_CELLS)
     assert ids.index("plumbline-suite-gate") == ids.index("plumbline-cpu-gate") + 1
     assert ids.index("plumbline-runner-gate") == ids.index("plumbline-suite-gate") + 1
-    assert ids[ids.index("plumbline-runner-gate") + 1:ids.index("plumbline-runner-gate") + 6] == [
+    assert ids[ids.index("plumbline-runner-gate") + 1:ids.index("plumbline-runner-gate") + 7] == [
         "plumbline-grader-gate", "plumbline-stats-gate", "plumbline-condition-gate", "plumbline-triage-gate",
-        "plumbline-power-plan"]
+        "plumbline-public-gate", "plumbline-power-plan"]
+    assert ids.index("plumbline-public-environment") == ids.index("plumbline-triage-report") + 1
+    assert ids.index("plumbline-full-matrix") > ids.index("plumbline-autotune") > ids.index("plumbline-power-plan")
+    environment = notebook_source("plumbline-public-environment")
+    assert "probe_public_environment(" in environment and "public_provision_commands(" in environment
+    assert "REMOTE_OPENAI_BASE_URL" in environment and "HF_TOKEN" not in environment
+    for cell_id in ("plumbline-bfcl-smoke", "plumbline-bfcl", "plumbline-tau2-smoke", "plumbline-tau2"):
+        source = notebook_source(cell_id)
+        assert "unsupported_record(" in source and "PLUMBLINE_PUBLIC_ENV[" in source
+    smoke = notebook_source("plumbline-bfcl-smoke")
+    assert "FrozenShapeViolation" in smoke and "select_public_fleet(" in smoke and "secrets=(HF_TOKEN, LOCAL_KEY)" in smoke
+    assert "live_public_broker(" in smoke and "run_public_phase(" in smoke and "UNSCORED" in smoke
+    probe = notebook_source("plumbline-vllm-probe")
+    assert ".stop(timeout=30)" in probe and "plumbline_restart(PLUMBLINE_PLAN)" in probe and "support_status(" in probe
+    assert "concurrency_cells(" in probe and "PLUMBLINE_FROZEN.require(" in probe
+    determinism = notebook_source("plumbline-determinism")
+    assert "run_design(" in determinism and "variance_table(" in determinism and "plumbline_restart(PLUMBLINE_PLAN)" in determinism
+    matrix = notebook_source("plumbline-full-matrix")
+    assert "approved_scope(" in matrix and "run_full_matrix(" in matrix and "full_matrix_specs(" in matrix
+    assert "PLUMBLINE_MODES" in matrix and "restore_checkpoint(" in matrix and "FrozenShapeViolation" in matrix
+    assert "run B is never manufactured" in notebook_source("plumbline-compare")
+    final = notebook_source("plumbline-report")
+    assert "write_final_report(" in final and "NoLiveEvidence" in final and "replay_triage(" in final
     assert ids.index("plumbline-condition-smoke") == ids.index("plumbline-regression-gate") + 1
     assert ids.index("plumbline-triage-report") == ids.index("plumbline-condition-smoke") + 1
     smoke_cell = notebook_source("plumbline-condition-smoke")
@@ -817,6 +871,103 @@ def test_the_part_2_live_cells_autotune_freeze_and_resume_the_clean_baseline_on_
     assert {"conditions.json", "triage.csv", "report.md"} <= {path.name for path in out.iterdir()}
     assert not (out / "RESULTS.md").exists() and "Conditions and triage" in (out / "report.md").read_text()
     for path in [*records.rglob("*"), *out.rglob("*")]:
+        if path.is_file():
+            data = path.read_bytes()
+            assert FAKE_HF.encode() not in data and FAKE_LOCAL.encode() not in data, path
+
+    # Part 5 on a session without isolated environments: every public/determinism cell records unsupported (never a
+    # score), the matrix is not_run without an approved scope, compare reports insufficient evidence, and the final
+    # report is written only because the clean baseline is a complete live scored phase.
+    monkeypatch.setenv("PLUMBLINE_PUBLIC_PROVISION", "0")
+    monkeypatch.setenv("PLUMBLINE_EVAL_CACHE", str(live["PLUMBLINE_LOCAL"].parent / "eval-cache"))
+    live["PLUMBLINE_POWER_PLAN"] = {"budget": {"approved_scope": "pending_user_review"}}
+    for cell_id in PART5_LIVE_CELLS:
+        run_cell(cell_id, live)
+    assert live["PLUMBLINE_PUBLIC_ENVIRONMENT"]["status"] == "unsupported"
+    assert live["PLUMBLINE_PUBLIC_ENV"]["bfcl"]["reason"] == "unsupported:no_isolated_environment"
+    for name in ("PLUMBLINE_BFCL_SMOKE", "PLUMBLINE_BFCL", "PLUMBLINE_TAU2_SMOKE", "PLUMBLINE_TAU2"):
+        assert live[name]["status"] == "unsupported" and live[name]["results"] is None
+    assert live["PLUMBLINE_VLLM_PROBE"]["status"] == "unsupported"
+    assert live["PLUMBLINE_VLLM_PROBE"]["capability"]["conflict"] is True
+    assert live["PLUMBLINE_DETERMINISM"]["rows"] == [] and live["PLUMBLINE_DETERMINISM"]["status"] == "unsupported"
+    assert live["PLUMBLINE_FULL_MATRIX"]["status"] == "not_run" and "approved" in live["PLUMBLINE_FULL_MATRIX"]["reason"]
+    assert live["PLUMBLINE_COMPARE"]["status"] == "insufficient_evidence"
+    final = live["PLUMBLINE_FINAL_SUMMARY"]
+    assert final["status"] == "complete" and final["live"]["phases"] == ["clean_baseline"]
+    final_out = project / "results" / "plumbline" / "final-t4"
+    text = (final_out / "RESULTS.md").read_text(encoding="utf-8")
+    assert "| bfcl | unsupported |" in text and "| full_matrix | not_run |" in text and "| determinism | unsupported |" in text
+    assert (records / "final-report" / "t4" / "RESULTS.md").read_bytes() == (final_out / "RESULTS.md").read_bytes()
+    from plumbline.eval.live import full_coverage
+
+    coverage = full_coverage(records)
+    assert coverage["public_environment"]["status"] == "unsupported" and coverage["report"]["status"] == "complete"
+    for path in [*records.rglob("*"), *final_out.rglob("*")]:
+        if path.is_file():
+            data = path.read_bytes()
+            assert FAKE_HF.encode() not in data and FAKE_LOCAL.encode() not in data, path
+    live["stop_steadyhand_runtime"]()
+
+
+def test_the_part_5_public_cells_run_the_supported_path_through_stand_in_drivers(live, monkeypatch, tmp_path):
+    """Fake-backed supported environments: the stand-in driver (same IPC) instead of the pinned upstream packages, the
+    fake llama client behind the real broker, and stand-in BFCL/tau2 data. Wiring evidence only, never a score."""
+    import sys
+
+    import plumbline.eval.datasets
+    import plumbline.eval.live
+    import plumbline.eval.runner
+    from plumbline.eval.gates import public_fixture_lock
+
+    lock = public_fixture_lock(ROOT)
+    environment = tmp_path / "env" / "bin"
+    environment.mkdir(parents=True)
+    (environment / "python").symlink_to(sys.executable)
+    public = ROOT / "tests" / "fixtures" / "plumbline" / "public"
+    layout = {"bfcl_source": public / "bfcl", "tau2_checkout": public / "tau2", "bfcl_env": tmp_path / "env",
+              "tau2_env": tmp_path / "env", "vllm_env": tmp_path / "missing", "minilm": tmp_path / "minilm",
+              "awq": tmp_path / "awq", "bfcl_checkout": public, "constraints": tmp_path / "c"}
+    monkeypatch.setattr(plumbline.eval.datasets, "load_lock", lambda path=None: lock)
+    monkeypatch.setattr(plumbline.eval.live, "public_cache_layout", lambda cache, lock: dict(layout))
+    monkeypatch.setattr(plumbline.eval.live, "public_cache_status", lambda cache, lock, include_vllm=False: {
+        name: {"ready": True, "problems": [], "problem_count": 0} for name in ("bfcl", "tau2_bench", "minilm")})
+    monkeypatch.setattr(plumbline.eval.live, "probe_public_environment", lambda benchmark, python, lock, **kw: {
+        "benchmark": benchmark, "supported": True, "reason": None, "python": "3.13", "versions": {}})
+    monkeypatch.setattr(plumbline.eval.runner, "public_driver", lambda benchmark: public / "standin_driver.py")
+    monkeypatch.setenv("PLUMBLINE_PUBLIC_PROVISION", "0")
+    monkeypatch.setenv("PLUMBLINE_PUBLIC_TRIALS", "2")
+    monkeypatch.setenv("PLUMBLINE_TAU2_PER_DOMAIN", "2")
+    monkeypatch.setenv("PLUMBLINE_BFCL_MEMORY_BACKENDS", "kv")
+    monkeypatch.setenv("PLUMBLINE_AUTOTUNE_TASKS", "wp_lin_status_01")
+    monkeypatch.setenv("PLUMBLINE_AUTOTUNE_MODES", "react")
+    monkeypatch.setenv("PLUMBLINE_AUTOTUNE_CANDIDATES", "1")
+    for cell_id in ("plumbline-capacity-probe", "plumbline-tokenizer-probe", "plumbline-agent-smoke", "plumbline-autotune"):
+        run_cell(cell_id, live)
+    before = len(FakeLlamaClient.calls)
+    for cell_id in ("plumbline-public-environment", "plumbline-bfcl-smoke", "plumbline-bfcl", "plumbline-tau2-smoke",
+                    "plumbline-tau2"):
+        run_cell(cell_id, live)
+    public_calls = FakeLlamaClient.calls[before:]
+    records = live["PLUMBLINE_RECORDS"]
+    smoke = live["PLUMBLINE_BFCL_SMOKE"]
+    assert smoke["status"] == "complete" and smoke["scored"] is False and smoke["fleet"]["selected"] == 1
+    bfcl = live["PLUMBLINE_BFCL"]
+    assert bfcl["kind"] == "public_benchmark" and bfcl["evidence_class"] == "live" and bfcl["replay"]["ok"]
+    assert bfcl["mirror"]["durable"] and bfcl["frozen_sha256"] == live["PLUMBLINE_FROZEN"].sha256
+    assert bfcl["cohorts"]["bfcl/reference"].get("control_fail", 0) == 0 and bfcl["scope"]["official"] is False
+    assert bfcl["model_calls_by_purpose"].get("live:agent", 0) > 0
+    tau2 = live["PLUMBLINE_TAU2"]
+    assert tau2["status"] == "complete" and tau2["replay"]["ok"]
+    assert {"live:agent", "live:user_simulator"} <= set(tau2["model_calls_by_purpose"])
+    assert (records / "tau2" / f"{live['PLUMBLINE_TAU2_ID']}-summary.json").is_file()
+    restored = json.loads((records / "bfcl" / f"{live['PLUMBLINE_BFCL_ID']}-summary.json").read_text(encoding="utf-8"))
+    assert restored["cohorts"] == bfcl["cohorts"]
+    shutil.rmtree(live["PLUMBLINE_LOCAL"] / "bfcl")  # a fresh runtime restores from Drive and resumes without calls
+    run_cell("plumbline-bfcl", live)
+    assert live["PLUMBLINE_BFCL"]["restored"] is True and live["PLUMBLINE_BFCL"]["cohorts"] == bfcl["cohorts"]
+    assert public_calls and all(call["id_slot"] is not None for call in public_calls)  # every public call slot-leased
+    assert bfcl["runtime"]["model_calls_by_purpose"]["agent"] > 0
+    for path in records.rglob("*"):
         if path.is_file():
             data = path.read_bytes()
             assert FAKE_HF.encode() not in data and FAKE_LOCAL.encode() not in data, path

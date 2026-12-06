@@ -1,0 +1,28 @@
+{
+ "created": "2026-12-06",
+ "domain": "retail",
+ "frame": {
+  "digest": "2965d24b80b4f692ecd619cf932ebd8bcefbf39e062b0fbb079eaa01b0e2b00a",
+  "size": 5,
+  "task_set": "retail",
+  "task_split": "base"
+ },
+ "git_commit": null,
+ "name": "retail_50",
+ "seed": 42,
+ "strata": [
+  {
+   "drawn": 4,
+   "frame_size": 5,
+   "key": "all"
+  }
+ ],
+ "strategy": "census",
+ "stratifier": "none",
+ "task_ids": [
+  "0",
+  "1",
+  "2",
+  "3"
+ ]
+}
