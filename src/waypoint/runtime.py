@@ -298,9 +298,12 @@ class WaypointRuntime:
             return True
 
     @contextmanager
-    def leased(self, owner: str, purpose: Purpose | str = Purpose.AGENT, *, cap: Any = _RUNTIME_CAP) -> Iterator[SlotLease]:
+    def leased(self, owner: str, purpose: Purpose | str = Purpose.AGENT, *, cap: Any = _RUNTIME_CAP,
+               priority: int = 1) -> Iterator[SlotLease]:
         """Admit one model call (raising ``ModelCallCap`` past the owner's cap), wait for the purpose's concurrency
-        limit if one is set, and hold a slot lease of the purpose's kind for the whole block."""
+        limit if one is set, and hold a slot lease of the purpose's kind for the whole block. ``priority`` is the slot
+        pool's waiter priority (0 before the default 1, arrival order within one); callers other than Switchboard's
+        lead/verifier admission leave it at the default, so their behavior is unchanged."""
         purpose = Purpose(purpose)
         limit = self.model_call_cap if cap is _RUNTIME_CAP else cap
         if not self.admit_call(owner, purpose, limit):
@@ -309,7 +312,7 @@ class WaypointRuntime:
         if gate is not None:
             gate.acquire()
         try:
-            with self.scheduler.slots.lease(owner, SLOT_KIND_FOR_PURPOSE[purpose]) as lease:
+            with self.scheduler.slots.lease(owner, SLOT_KIND_FOR_PURPOSE[purpose], priority=priority) as lease:
                 self.note_lease(lease)
                 yield lease
         finally:

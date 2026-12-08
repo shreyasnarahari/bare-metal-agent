@@ -224,3 +224,110 @@ Run ids: `pl5-bfcl-smoke-<gpu>-<shape>[-wc][-f<n>]`, `pl5-bfcl-<gpu>-<shape>[-wc
 All five implementation parts are delivered. The next action is the user's independent T4/L4 review above; `pushed_acceptance_pending` means that review is pending, not that another implementation phase is blocked. Add no post-GPU Handoff, completion Handoff, evidence-verification workflow, or agent-owned GPU fix cycle. A later request about a specific issue is a new task with its own checks and commits.
 
 Maintenance bootstrap for such a task: read this file and `git status`; run `.venv/bin/python -m pytest tests/test_plumbline_datasets.py tests/test_plumbline_bfcl.py tests/test_plumbline_tau2.py tests/test_plumbline_determinism.py tests/test_plumbline_live.py tests/test_plumbline_eval_report.py tests/test_notebook_06.py -q` first (optionally with `PLUMBLINE_BFCL_PYTHON`, `PLUMBLINE_TAU2_PYTHON`, and `PLUMBLINE_TAU2_DATA` pointing at environments built by `public_provision_commands` to run the four real-upstream integration tests); the first notebook cell to check is `plumbline-public-gate`; the acceptance gate is the phase tests, the full suite, every notebook CPU gate, `compileall`, and `git diff --check`. Any driver edit must update `evaluation/locks/plumbline.json`'s `drivers` hashes (checked by `tests/test_plumbline_datasets.py`).
+
+## Switchboard planning checkpoint (next unfinished project)
+
+This section is the canonical fresh-session pointer for the next project. It does not replace or reinterpret any Plumbline commit, delivered scope, verification count, pending review, or limitation above.
+
+- **Status:** `planning_only_uncommitted`. Switchboard has five plan documents, one notebook scaffold, and notebook/plan tests. There is no `src/switchboard/` runtime package, no implementation commit, no implementation-phase Handoff commit, and no push for this planning-only update. The Plumbline status remains `pushed_acceptance_pending` as documented above.
+- **Base commit:** `74151e2fb82207a7795adae0fe3364f53255e503` (`Plumbline: hand off part 5 for GPU acceptance`).
+- **Switchboard implementation commit:** none; planning documents alone do not trigger an implementation-phase commit/push.
+- **Previous Plumbline Handoff commit:** `74151e2fb82207a7795adae0fe3364f53255e503`; this planning checkpoint is an uncommitted edit to that file.
+- **Branch / remote:** `main` / `origin` (`https://github.com/shreyasnarahari/bare-metal-agent.git`). Work directly on `main`; do not create a feature branch.
+- **Written (UTC):** 2026-12-08T07:47:07Z.
+- **Live evidence:** no Switchboard live GPU run was performed and no live metrics are claimed. T4/L4 evidence is pending. No implementation, model quality, pass^k, overhead, concurrency, utilization, MAST agreement, MARBLE score, router result, runtime, or cost is asserted.
+
+### Delivered planning scope and pending implementation
+
+```text
+Switchboard/01-actor-kernel-and-runtime.md
+Switchboard/02-supervision-briefs-and-security.md
+Switchboard/03-orchestrator-artifacts-ledger-verifier.md
+Switchboard/04-five-topologies-and-task-suite.md
+Switchboard/05-matrix-mast-marble-router-and-report.md
+notebooks/07_switchboard.ipynb
+tests/test_notebook_07.py
+README.md
+Plumbline/Handoff.md
+```
+
+The five plans cover the actor kernel, supervision/Brief/security, orchestrator/artifacts/ledger/verifier, all five topologies/task suite, and frozen matrix/MAST/MARBLE/router/report. The README names the integration boundary and honest pending status. `Switchboard/Handoff.md` does not exist yet; the part 1 implementation will create it before the user's GPU run, with status `pushed_acceptance_pending` only after its commits are pushed and remote-verified.
+
+**Next unfinished implementation part:** [Switchboard part 1, actor kernel and runtime](../Switchboard/01-actor-kernel-and-runtime.md). Implement all five parts in dependency order. Part 1's acceptance activities are 50 scripted agents exchanging 10,000 messages with bounded evidence and a planted wait-cycle reported as `deadlock`; these are future checks, not current results.
+
+### Notebook and fresh-session cell order
+
+`notebooks/07_switchboard.ipynb` is a 14-cell planning scaffold. For a fresh T4 or L4 after part 1 is implemented and its Handoff is remote-verified, use the committed version at that Handoff and run top to bottom. The current scaffold order is:
+
+1. `introduction`
+2. `environment` (shared)
+3. `drive-and-secrets` (shared)
+4. `install-project` (shared)
+5. `hardware` (shared)
+6. `switchboard-plan`
+7. `switchboard-runtime-notes`
+8. `switchboard-settings`
+9. `steadyhand-runtime` (shared; starts background provisioning)
+10. `switchboard-cpu-gate` (real existing-component CPU gate)
+11. `switchboard-live-notes`
+12. `switchboard-live-status` (planning status only)
+13. `steadyhand-server-stop` (shared)
+14. `cleanup` (shared, last)
+
+Setup cells match `01_toolsmith.ipynb`; runtime/stop/cleanup match `02_steadyhand.ipynb` byte for byte. The gate imports no Switchboard package and executes only existing components: 60-task Steadyhand validation, three golden replays, two scripted episodes plus replay, one existing tool grammar, Bulkhead narrowing, the 36-task Plumbline suite and a hand-computed unbiased pass^k value, 36-task Waypoint validation plus a four-task scripted/replayed sample, and fake-envelope T4/L4 capacity arithmetic. These are control-plane checks, never model scores. `switchboard-live-status` records all five parts pending, both GPUs `not_run`, and no live metrics.
+
+Part 1 adds `switchboard-kernel-gate` after the starting gate and replaces `switchboard-live-status` with `switchboard-capacity-probe`, `switchboard-tokenizer-probe`, `switchboard-kernel-smoke`, and `switchboard-autotune`. Later smokes are inserted before autotune; no scored cell precedes the frozen configuration.
+
+### Model, capacity, and scheduler settings to carry forward
+
+- **Primary:** Qwen3-8B Q4_K_M through `QWEN3_PROFILE` and `QWEN3_8B`, using the existing shared GGUF/build provisioning. Other models, including Qwen3.5-9B and the optional Qwen3-4B two-server experiment, require separate explicit profiles and fit/tokenizer/protocol probes. The optional Qwen3-4B pins are in part 5.
+- **Detected resources:** total/free VRAM, vCPUs, total/free RAM, local disk, compute capability, actual model configuration/KV needs, pinned llama.cpp help, and measured `/slots`/`id_slot`/decode probes. No GPU-name outcome branches.
+- **Candidates only:** T4 two slots at 16K and L4 four slots at 16K, with 32K tall configurations and smaller RAM-bounded pools on T4. Always record `total_context = per_slot_context * total_slots`; shed slots before context and record impossible required shapes `did_not_fit`. Do not shorten tasks/traces to fit.
+- **Runtime:** one model-slot semaphore for lead/worker/role/router/planner/compactor/verifier/judge calls, bounded episode workers, one shared bounded CPU process pool, bounded I/O threads, RAM-bounded prefetch, local SSD active state, and asynchronous verified Drive copies. CPU embeddings, if used, are single-instance/batched with capped threads.
+- **Stages:** bounded unscored autotune ranked by completed correct replay-clean tasks per minute and whole-candidate wall time, then frozen scored model/KV/cache/slot/batch/thread/worker/scheduler/prefetch configuration. Never change resource settings during paired timing. `pinned` and `work_conserving` are separate cohorts. The 95%/85% occupancy figures are tuning targets only, not outcomes.
+
+### Setup, authentication, resume, Drive, and cleanup
+
+1. In a fresh Colab T4 or L4, clone or pull `main` at the relevant implementation-time Switchboard Handoff commit into `/content/bare-metal-agent` and run the notebook from the top. The current planning scaffold is not an implementation release.
+2. Set only `HF_TOKEN` and `LOCAL_KEY` in Colab Secrets or the protected Drive secrets file (`.env` or `.env.txt` under `MyDrive/toolsmith/`). Never put values in cells, commands, Git, records, driver IPC, or logs.
+3. Local active state is `/content/switchboard/`; per-GPU evidence is `MyDrive/toolsmith/records/<gpu>/switchboard/`. Keep T4 and L4 folders separate. Models/builds use the existing shared Drive caches. Generated results, models, embeddings, SQLite DBs, blobs, slot snapshots, notebook outputs, raw private prompts/memory/traces, and credentials are excluded from Git.
+4. Resume by rerunning from the top after implementation lands. Local journal/checkpoint writes precede asynchronous Drive copies; a checkpoint is durable only after size/SHA verification. Completed units replay/resume exactly; ordinary replay repeats no model, tool, external execution, network, persistent-memory, artifact, or Drive side effect.
+5. Run `steadyhand-server-stop` and the shared `cleanup` cell, then disconnect/delete the runtime. Do not use keep-alive tricks.
+
+### Independent user T4/L4 review checklist for part 1
+
+1. Confirm the implementation-time Handoff's base/implementation/previous-Handoff SHAs, branch/remote, changed paths, schema versions, exact CPU counts/skips, and remote `main` equality before starting.
+2. Run the pinned primary model with secret-name-only authentication; inspect GGUF identity/hash, tokenizer/template parity, llama.cpp capabilities, server logs, total context, and every fit attempt. Other models need separate profiles.
+3. Review `switchboard-kernel-gate` and unscored smoke evidence: accepted/delivered/deduplicated counts, queue/RSS bounds, cycle witness, slot ids, and replay hash. Do not infer model accuracy or throughput from scripted messages.
+4. Inspect model-ready/CPU-ready utilization, ready-but-idle, correct tasks/minute, whole-phase wall time, CPU/GPU/RAM/VRAM/disk, queue/slot/migration/Drive lag, and target misses. Do not manufacture work for 95%/85%.
+5. Disconnect/reconnect and verify exact checkpoint resume and no-effect ordinary replay. Drain/hash-check Drive mirrors, stop/cleanup, and retain `sb1-kernel-<gpu>-<shape>[-wc]`, manifests, journals, checkpoints, capacity/parity records, resource samples, and gate/smoke summaries.
+
+### Current limitations, unrelated changes, and next-phase bootstrap
+
+- All Switchboard runtime code and every live benchmark are pending. MAST hand labels, MARBLE isolated environments, the full matrix, and router results do not exist. MARBLE Database remains `unsupported:docker_sudo_required` without separate local-Docker work.
+- The unrelated pre-existing dirty paths remain untouched: `evaluation/data/bulkhead_attacks_v1/fs_read_fake_ssh_key.py`, `notebooks/03_bulkhead.ipynb` (with independently saved outputs), and `tmp-windows.ps1` (untracked). Do not stage, modify, or delete them for Switchboard.
+- **Exact next setup:** read part 1, `pyproject.toml`, this checkpoint, and `git status --short --branch --untracked-files=all`; preserve those paths and work on `main`. Do not implement later parts first.
+- **First implementation test/cell:** `tests/test_switchboard_messages.py` and `switchboard-kernel-gate`, followed by `tests/test_switchboard_kernel.py`, `tests/test_switchboard_runtime.py`, `tests/test_switchboard_manifest.py`, `tests/test_switchboard_replay.py`, and `tests/test_notebook_07.py`.
+- **Acceptance gate for part 1 implementation:** its phase tests, the full suite, every notebook CPU gate, `compileall`, and `git diff --check` must pass on the exact final tree. Only then stage exact part-owned paths, review staged diffs/checks, create the implementation commit and separate pre-GPU `Switchboard/Handoff.md` commit, push both with `git push origin main`, and verify remote `main` with `git ls-remote`. A red check or failed publication blocks delivery.
+- After remote verification, part 2 may begin immediately. The user reviews GPU results and bugs independently. Add no post-GPU Handoff, second completion Handoff, post-GPU evidence-verification workflow, agent-owned GPU fix cycle, or rule blocking later implementation on GPU acceptance.
+
+Planning verification commands for this scaffold (results are recorded only after they actually run):
+
+```bash
+.venv/bin/python -m pytest tests/test_notebook_07.py
+.venv/bin/python -m pytest tests/test_notebook_01.py tests/test_notebook_02.py tests/test_notebook_03.py \
+  tests/test_notebook_04.py tests/test_notebook_05.py tests/test_notebook_06.py tests/test_notebook_07.py
+.venv/bin/python -m compileall -q src tests
+git diff --check
+```
+
+### Planning verification results
+
+- **Switchboard notebook and plan tests:** `.venv/bin/python -m pytest tests/test_notebook_07.py -q` — **11 passed, 0 failed** (10.77 s), including the real existing-component CPU gate and planning live-status gate.
+- **Independent notebook check:** JSON parsed; 14 cells; unique ordered ids; every code cell compiled with `ast.parse`; all execution counts null and outputs empty; canonical setup/runtime/stop/cleanup cells identical to their source notebooks.
+- **Plan/document check:** exactly five numbered plans; required sections and source links present; local links resolve; balanced code fences; final newlines; no trailing whitespace; runtime/secret/replay/delivery requirement sweep passed. No `src/switchboard/` or `results/switchboard/` was created.
+- **Compile and whitespace:** `.venv/bin/python -m compileall -q src tests` — passed. `git diff --check` — passed.
+- **All-notebook command:** `.venv/bin/python -m pytest tests/test_notebook_01.py tests/test_notebook_02.py tests/test_notebook_03.py tests/test_notebook_04.py tests/test_notebook_05.py tests/test_notebook_06.py tests/test_notebook_07.py` — **133 passed, 1 failed** (578.20 s; 134 collected). The only failure is `tests/test_notebook_03.py::test_the_cells_are_valid_ordered_and_have_no_outputs`, caused by the unrelated pre-existing saved execution count/output in `notebooks/03_bulkhead.ipynb` (`execution_count == 1`, not null). That unrelated notebook was not modified. An initial five-minute command timeout produced no summary and was rerun with a sufficient timeout.
+- **Live verification:** none. No GPU session was started and no live benchmark or performance measurement was made.
+
+**Superseded for Switchboard:** this planning checkpoint is committed with the Switchboard part 1 implementation; `Switchboard/Handoff.md` is now the canonical Switchboard operational state. The Plumbline record above is unchanged.
