@@ -130,6 +130,13 @@ def _check_kind_payload(kind: MessageKind, payload: Mapping[str, Any], causation
         if set(payload) != {"reason"}:
             raise MessageError("a cancel payload is exactly {reason}", field="payload")
         check_text(payload["reason"], "payload/reason", nullable=False)
+    elif kind in (MessageKind.BRIEF, MessageKind.RESULT) and {"version", "brief_id"} <= set(payload):
+        from .briefs import Brief, BriefError, Result
+
+        try:
+            (Brief if kind is MessageKind.BRIEF else Result)(payload)
+        except BriefError as exc:
+            raise MessageError(exc.message, field="payload" + (exc.field or "/")) from None
     elif kind is MessageKind.FAILURE:
         if set(payload) != {"agent_id", "code", "reason"}:
             raise MessageError("a failure payload is exactly {agent_id, code, reason}", field="payload")

@@ -379,6 +379,8 @@ class GBNFCompiler:
         self,
         tools: Sequence[Tool],
         tool_choice: ToolChoiceValue = "auto",
+        *,
+        final_schema: Mapping[str, Any] | None = None,
     ) -> CompiledGrammar | None:
         """A grammar for a response under ``tool_choice``, or ``None`` when there are no tools.
 
@@ -398,7 +400,7 @@ class GBNFCompiler:
             )
         normalized = resolve_tool_choice(tools, tool_choice)
         if not tools:
-            return None
+            return self.compile_schema(final_schema) if final_schema is not None else None
 
         builder = _RuleBuilder(self.max_rules)
         selected = (
@@ -411,6 +413,8 @@ class GBNFCompiler:
             for tool in selected:
                 call_rules.append(self._compile_tool(builder, tool))
 
+        if normalized.mode == "none" and final_schema is not None:
+            return self.compile_schema(final_schema)
         if normalized.mode == "none":
             self._add_plain_text(builder)
             builder.add("root", RuleRef("plain-text"))
@@ -428,8 +432,14 @@ class GBNFCompiler:
                 ),
             )
             if normalized.mode == "auto":
-                self._add_plain_text(builder)
-                builder.add("root", choice(RuleRef("plain-text"), RuleRef("tool-calls")))
+                if final_schema is None:
+                    self._add_plain_text(builder)
+                    answer = RuleRef("plain-text")
+                else:
+                    self._check_schema(final_schema)
+                    rule = self._compile_node(builder, final_schema, "", 0)
+                    answer = sequence(_WS, RuleRef(rule), _WS)
+                builder.add("root", choice(answer, RuleRef("tool-calls")))
             else:
                 builder.add("root", RuleRef("tool-calls"))
         limitations = (
@@ -514,6 +524,8 @@ class GBNFCompiler:
                 allowed = _OBJECT_KEYWORDS
             elif schema_type == "array":
                 allowed = _ARRAY_KEYWORDS
+                if schema.get("maxItems") == 0:
+                    allowed |= {"maxItems"}
         for keyword in schema:
             if keyword not in allowed:
                 raise SchemaNotSupportedError(
@@ -770,6 +782,8 @@ class GBNFCompiler:
         pointer: str,
         depth: int,
     ) -> str:
+        if schema.get("maxItems") == 0:
+            return builder.add(builder.name("empty-array"), sequence(Literal("["), _WS, Literal("]")))
         if "items" not in schema:
             raise SchemaNotSupportedError(
                 "Arrays require an inline items schema",

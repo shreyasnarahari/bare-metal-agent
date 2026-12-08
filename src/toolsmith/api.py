@@ -156,6 +156,7 @@ class _PreparedRequest:
     grammar: CompiledGrammar | None
     validator: ToolCallValidator
     structured_validator: StructuredOutputValidator | None
+    structured_with_tools: bool = False
 
 
 @dataclass(frozen=True)
@@ -229,6 +230,8 @@ class ToolsmithService:
         *,
         id_slot: int | None = None,
         allowed_tool_names: Sequence[str] | None = None,
+        final_schema: Mapping[str, Any] | None = None,
+        generate: Callable[..., _Generation] | None = None,
     ) -> dict[str, Any]:
         """A complete chat completion, with up to ``max_repairs`` repair attempts.
 
@@ -236,7 +239,7 @@ class ToolsmithService:
         ``allowed_tool_names`` restricts the grammar and validation to a subset of
         the request's tools without changing the rendered prompt.
         """
-        prepared = self._prepare(request, allowed_tool_names=allowed_tool_names)
+        prepared = self._prepare(request, allowed_tool_names=allowed_tool_names, final_schema=final_schema)
         messages = prepared.messages
         total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
         attempts: list[dict[str, Any]] = []
@@ -249,7 +252,14 @@ class ToolsmithService:
                 else self._render(request, prepared, messages)
             )
             started = time.perf_counter()
-            generation = self._generate(prompt, request, prepared.grammar, id_slot)
+            if generate is None:
+                generation = self._generate(prompt, request, prepared.grammar, id_slot)
+            else:
+                def run(cap: int, slot: int, timeout: float | None = None) -> _Generation:
+                    bounded = request.model_copy(update={"max_tokens": cap})
+                    return self._generate(prompt, bounded, prepared.grammar, slot, timeout=timeout)
+
+                generation = generate(prompt, request.max_tokens, run)
             raw_response = generation.response
 
             def timing(outcome: str) -> None:
@@ -420,11 +430,15 @@ class ToolsmithService:
         request: ChatCompletionRequest,
         grammar: CompiledGrammar | None,
         id_slot: int | None,
+        *,
+        timeout: float | None = None,
     ) -> _Generation:
         """One generation attempt on the configured path; a truncation is returned, not raised."""
         settings = self._generation_settings(request, grammar)
         if id_slot is not None:
             settings["id_slot"] = id_slot
+        if timeout is not None:
+            settings["timeout"] = timeout
         if self.generation_path == "non_streaming":
             try:
                 return _Generation(self.client.complete(prompt, **settings), None)
@@ -613,6 +627,7 @@ class ToolsmithService:
         request: ChatCompletionRequest,
         *,
         allowed_tool_names: Sequence[str] | None = None,
+        final_schema: Mapping[str, Any] | None = None,
     ) -> _PreparedRequest:
         """Validate the request and build the prompt, grammar, and validators (no model call)."""
         self._validate_options(request)
@@ -629,7 +644,7 @@ class ToolsmithService:
 
         self._validate_messages(request.messages)
         # The prompt shows every tool; grammar and validation see only the allowed subset.
-        callable_tools = self._allowed_tools(tools, allowed_tool_names)
+        callable_tools = self._allowed_tools(tools, allowed_tool_names, allow_empty=final_schema is not None)
         try:
             choice = resolve_tool_choice(callable_tools, request.tool_choice)
         except GrammarConfigurationError as exc:
@@ -642,6 +657,10 @@ class ToolsmithService:
                 "response_format=json_schema cannot be combined with tools in this milestone",
                 code="incompatible_response_format",
             )
+        if final_schema is not None:
+            if response_format is not None or not self.use_grammars:
+                raise APIError("An in-process final schema requires grammar decoding", code="unsupported_schema")
+            structured_schema = final_schema
         # The grammar covers the whole response, so it has no room for a reasoning block.
         enable_thinking = request.chat_template_kwargs.get("enable_thinking")
         constrained = self.use_grammars and (bool(tools) or structured_schema is not None)
@@ -654,6 +673,8 @@ class ToolsmithService:
         try:
             if not self.use_grammars:
                 compiled = None
+            elif final_schema is not None:
+                compiled = self.grammar_compiler.compile_tools(callable_tools, choice, final_schema=final_schema)
             elif structured_schema is not None:
                 compiled = self._schema_grammar(structured_schema)
             else:
@@ -691,15 +712,18 @@ class ToolsmithService:
             grammar,
             self.validator_factory(callable_tools, choice),
             structured_validator,
+            structured_with_tools=final_schema is not None,
         )
 
     @staticmethod
-    def _allowed_tools(tools: tuple[Tool, ...], allowed: Sequence[str] | None) -> tuple[Tool, ...]:
+    def _allowed_tools(tools: tuple[Tool, ...], allowed: Sequence[str] | None, *,
+                       allow_empty: bool = False) -> tuple[Tool, ...]:
         """The request's tools restricted to ``allowed`` (all of them for ``None``), in request order."""
         if allowed is None:
             return tools
         names = list(allowed)
-        if not names or len(set(names)) != len(names) or not all(isinstance(name, str) for name in names):
+        if ((not names and not allow_empty) or not all(isinstance(name, str) for name in names)
+                or len(set(names)) != len(names)):
             raise APIError("allowed_tool_names must be a non-empty list of unique names", code="invalid_allowed_tools")
         unknown = sorted(set(names) - {tool.name for tool in tools})
         if unknown:
@@ -758,6 +782,8 @@ class ToolsmithService:
         prepared: _PreparedRequest,
         content: str,
     ) -> ParsedResponse:
+        if prepared.structured_with_tools and not content.lstrip().startswith("<"):
+            return ParsedResponse(content=content.strip())
         expect_thinking = request.chat_template_kwargs.get("enable_thinking")
         if self.profile.protocol is ToolProtocol.QWEN35:
             return Qwen35ToolCallParser(
@@ -786,6 +812,12 @@ class ToolsmithService:
     def _validate_parsed(prepared: _PreparedRequest, parsed: ParsedResponse) -> None:
         # Tool requests check tool calls; structured requests need exactly one JSON text answer.
         if prepared.structured_validator is None:
+            prepared.validator.validate(parsed)
+            return
+        if parsed.tool_calls and prepared.structured_with_tools:
+            if parsed.content and parsed.content.strip():
+                raise StructuredOutputValidationError("A tool turn cannot include a JSON answer",
+                                                      code="unexpected_tool_call")
             prepared.validator.validate(parsed)
             return
         if parsed.tool_calls:

@@ -133,6 +133,7 @@ class LlamaCppClient:
         seed: int | None = None,
         id_slot: int | None = None,
         cache_prompt: bool | None = None,
+        timeout: float | None = None,
     ) -> dict[str, Any]:
         """One non-streaming completion. Raises ``CompletionTruncatedError`` at the token limit.
 
@@ -141,6 +142,7 @@ class LlamaCppClient:
         response = self._request(
             "POST",
             "/completion",
+            **({"timeout": timeout} if timeout is not None else {}),
             json=self._completion_payload(
                 prompt,
                 max_tokens=max_tokens,
@@ -166,6 +168,7 @@ class LlamaCppClient:
         seed: int | None = None,
         id_slot: int | None = None,
         cache_prompt: bool | None = None,
+        timeout: float | None = None,
     ) -> Iterator[dict[str, Any]]:
         """Yield each streamed event as it arrives.
 
@@ -187,7 +190,8 @@ class LlamaCppClient:
         terminal: dict[str, Any] | None = None
         content_parts: list[str] = []
         try:
-            with self._client.stream("POST", "/completion", json=payload) as response:
+            options = {"timeout": timeout} if timeout is not None else {}
+            with self._client.stream("POST", "/completion", json=payload, **options) as response:
                 self._raise_for_status(response)
                 decoder = SSEJSONDecoder()
                 for chunk in response.iter_bytes():

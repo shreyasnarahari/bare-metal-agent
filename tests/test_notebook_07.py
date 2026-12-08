@@ -22,7 +22,8 @@ STEADYHAND_NOTEBOOK = ROOT / "notebooks" / "02_steadyhand.ipynb"
 SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "hardware")
 SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup")
 LIVE_CELLS = ("switchboard-capacity-probe", "switchboard-tokenizer-probe", "switchboard-kernel-smoke",
-              "switchboard-autotune")
+              "switchboard-supervision-smoke", "switchboard-autotune")
+PART_2_GATES = ("switchboard-supervision-gate", "switchboard-brief-gate", "switchboard-replay-gate")
 CELL_IDS = [
     "introduction",
     "environment",
@@ -35,6 +36,7 @@ CELL_IDS = [
     "steadyhand-runtime",
     "switchboard-cpu-gate",
     "switchboard-kernel-gate",
+    *PART_2_GATES,
     "switchboard-live-notes",
     *LIVE_CELLS,
     "steadyhand-server-stop",
@@ -95,16 +97,16 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb",
     ))
-    assert "Part 1 of 5 is implemented and verified on CPU; parts 2–5 are pending" in intro
-    assert "src/switchboard/" in intro and "No topology" in intro
+    assert "Parts 1 and 2 of 5 run on CPU. Parts 3–5 are pending" in intro
+    assert "src/switchboard/" in intro and "least-privilege Steadyhand workers" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
     assert "Plumbline/Handoff.md" in intro and "Switchboard/Handoff.md" in intro
     assert "tests/test_notebook_07.py" in intro and "byte for byte" in intro
 
     plan = notebook_source("switchboard-plan")
     assert all(f"{part}." in plan for part in range(1, 6)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 1
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 4
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 2
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 3
     assert plan.index("**Implemented on CPU") < plan.index("2. **Supervision")
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
@@ -217,7 +219,7 @@ def gated(tmp_path_factory):
     os.environ["SWITCHBOARD_TRACE_HEAP"] = "0"
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
     try:
-        for cell_id in ("switchboard-settings", "switchboard-cpu-gate", "switchboard-kernel-gate"):
+        for cell_id in ("switchboard-settings", "switchboard-cpu-gate", "switchboard-kernel-gate", *PART_2_GATES):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -279,6 +281,8 @@ def test_the_live_cells_follow_the_part_1_contract():
     start = ids.index("switchboard-live-notes") + 1
     assert ids[start:start + len(LIVE_CELLS)] == list(LIVE_CELLS)
     assert ids.index("switchboard-kernel-gate") == ids.index("switchboard-cpu-gate") + 1
+    start = ids.index("switchboard-kernel-gate") + 1
+    assert ids[start:start + len(PART_2_GATES)] == list(PART_2_GATES)
     assert ids[-2:] == ["steadyhand-server-stop", "cleanup"] and "switchboard-live-status" not in ids
     capacity = notebook_source("switchboard-capacity-probe")
     assert "def stop_steadyhand_runtime():" in capacity and "global SWITCHBOARD_ACTIVE" in capacity
@@ -331,8 +335,12 @@ class FakeServer:
 class FakeLlamaClient:
     def __init__(self, *args, **kwargs):
         self.closed = False
+        self.supervised_calls = []
 
     def complete(self, prompt, **options):
+        if "grammar" in options and "timeout" in options:
+            self.supervised_calls.append(options)
+            return {"content": '{"answer":"ok"}', "tokens_predicted": 3}
         return {"content": "OK", "timings": {"predicted_per_second": 42.0, "prompt_n": 100, "predicted_n": 40},
                 "id_slot": options.get("id_slot", -1)}
 
@@ -412,8 +420,11 @@ def live(tmp_path, monkeypatch):
     FakeServer.instances = []
     FakeServer.max_parallel = 1  # the fitted shape costs a slot (at the same per-slot context) on the first start
     clients = []
+    real_steadyhand_client = steadyhand.client.SteadyhandClient
 
     def fake_client(service, **options):
+        if service is not None:
+            return real_steadyhand_client(service, **options)
         client = ScriptedSmokeClient()
         clients.append(client)
         return client
@@ -599,3 +610,28 @@ def test_readme_and_handoffs_describe_the_implemented_boundary():
     assert "8ef6c649887b1307db47a3f1f1e5778eea7f3ed7" in handoff
     assert "63b6b39b33d6ca1831e22bd0daee4670d6259037" in handoff
     assert "Switchboard/01-actor-kernel-and-runtime.md" in handoff
+
+
+def test_part_2_cpu_cells_verify_briefs_unknown_effects_and_replay(gated):
+    assert gated["SWITCHBOARD_SUPERVISION_GATE"]["checks"]["unknown_tool_effect"]
+    assert gated["SWITCHBOARD_BRIEF_GATE"]["checks"]["widening"]
+    assert all(gated["SWITCHBOARD_REPLAY_GATE"]["identical"])
+
+
+def test_supervision_smoke_cancels_claimed_child_and_replays_from_drive(live):
+    run_cell("switchboard-capacity-probe", live)
+    run_cell("switchboard-tokenizer-probe", live)
+    run_cell("switchboard-kernel-smoke", live)
+    run_cell("switchboard-supervision-smoke", live)
+    smoke = live["SWITCHBOARD_SUPERVISION_SMOKE"]
+    assert smoke["passed"] and smoke["cancel_acknowledged"] and smoke["outcome"] == "cancelled"
+    assert smoke["claims"] == smoke["slots_busy"] == 0
+    assert smoke["replay"]["complete"] and not any(smoke["replay"]["effects"].values())
+    client = live["SWITCHBOARD_ACTIVE"]["client"]
+    assert len(client.supervised_calls) == 1 and client.supervised_calls[0]["id_slot"] == 0
+    shutil.rmtree(live["SWITCHBOARD_LOCAL"] / "supervision-smoke")
+    run_cell("switchboard-supervision-smoke", live)
+    assert live["SWITCHBOARD_SUPERVISION_SMOKE"]["previous_state"] == "finished"
+    assert len(client.supervised_calls) == 1
+    no_secrets(live["SWITCHBOARD_RECORDS"])
+    live["stop_steadyhand_runtime"]()

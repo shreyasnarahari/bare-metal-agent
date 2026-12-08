@@ -154,6 +154,8 @@ class SteadyhandClient:
         tool_choice: str | dict[str, Any] = "auto",
         id_slot: int | None = None,
         allowed_tool_names: Sequence[str] | None = None,
+        final_schema: Mapping[str, Any] | None = None,
+        generate: Any = None,
     ) -> ModelTurn:
         """One chat completion through the shim, as a ``ModelTurn`` (failures become failure turns).
 
@@ -177,6 +179,10 @@ class SteadyhandClient:
                 options["id_slot"] = id_slot
             if allowed_tool_names is not None:
                 options["allowed_tool_names"] = list(allowed_tool_names)
+            if final_schema is not None:
+                options["final_schema"] = final_schema
+            if generate is not None:
+                options["generate"] = generate
             response = self.service.chat(request, **options)
         except APIError as exc:
             message = str(exc)

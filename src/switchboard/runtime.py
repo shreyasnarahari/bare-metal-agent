@@ -55,7 +55,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from plumbline.runtime import DEFAULT_AGING_S, PlumblineRuntime
-from tidemark.scheduler import REQUIRED, SchedulerPlan, SlotLease
+from tidemark.scheduler import REQUIRED, SchedulerPlan, SlotLease, admission_gate
 from toolsmith.evaluation.models import canonical_hash
 from waypoint.runtime import (
     DEFAULT_PREPARED_BYTES,
@@ -224,7 +224,8 @@ class SwitchboardRuntime:
     # Model calls (one admission path)
 
     @contextmanager
-    def leased(self, owner: str, role: Role | str) -> Iterator[SlotLease]:
+    def leased(self, owner: str, role: Role | str, *,
+               boundary: Callable[[], object] | None = None) -> Iterator[SlotLease]:
         """Admit one model call for a logical role and hold a slot of its purpose's kind for the whole block."""
         role = Role(role)
         purpose = ROLE_PURPOSE[role]
@@ -233,10 +234,10 @@ class SwitchboardRuntime:
         gate = self._ordinary_gate if (self._ordinary_gate is not None and not wants_priority
                                        and purpose is Purpose.AGENT) else None
         granted = False
-        if gate is not None:
-            gate.acquire()
         try:
-            with self.plumbline.leased(owner, purpose, priority=priority) as lease:
+            options = {"boundary": boundary} if boundary is not None else {}
+            with admission_gate(gate, boundary), self.plumbline.leased(owner, purpose, priority=priority,
+                                                                       **options) as lease:
                 self._roles.granted(role, order, priority, arrived)
                 granted = True
                 lease.priority = priority  # type: ignore[attr-defined]
@@ -244,8 +245,6 @@ class SwitchboardRuntime:
         finally:
             if not granted:
                 self._roles.abandoned(order)
-            if gate is not None:
-                gate.release()
 
     def end_owner(self, owner: str) -> None:
         self.plumbline.scheduler.slots.end_owner(owner)
@@ -328,6 +327,8 @@ class LiveModelPort:
         self.pass_slot = pass_slot
         self.calls = 0
         self.served_from_record = 0
+        self.supervised_runner: Any = None
+        self.cancel_events: Mapping[str, threading.Event] = {}
 
     async def complete(self, *, team_id: str, agent_id: str, role: str, call_index: int, occurrence: int,
                        request: Mapping[str, Any], request_sha256: str) -> tuple[ModelReply, ModelCall]:
@@ -339,14 +340,30 @@ class LiveModelPort:
             self.served_from_record += 1
             return ModelReply.from_dict(recorded["reply"]), ModelCall(
                 call_index, recorded["role"], recorded["purpose"], recorded["slot_kind"], request_sha256,
-                recorded["response_sha256"], recorded["status"], {})
+                recorded["response_sha256"], recorded["status"], {}, tuple(recorded.get("budget_decisions", ())))
         loop = asyncio.get_running_loop()
-        reply, call = await loop.run_in_executor(
-            self.runtime.episode_executor, self._call, team_id, agent_id, role, purpose, call_index, request,
-            request_sha256)
+        if self.supervised_runner is not None:
+            reply, call = await loop.run_in_executor(
+                self.runtime.episode_executor, self._supervised_call, agent_id, role, purpose, call_index, occurrence,
+                request, request_sha256)
+        else:
+            reply, call = await loop.run_in_executor(
+                self.runtime.episode_executor, self._call, team_id, agent_id, role, purpose, call_index, request,
+                request_sha256)
         self.log.append(call_record(agent_id=agent_id, call=call, occurrence=occurrence, reply=reply))
         self.calls += 1
         return reply, call
+
+    def _supervised_call(self, agent: str, role: str, purpose: Purpose, call_index: int, occurrence: int,
+                         request: Mapping[str, Any], request_sha256: str) -> tuple[ModelReply, ModelCall]:
+        turn, timings, decisions = self.supervised_runner.control_turn(
+            self.client_for(agent, role), agent, role, occurrence, request, request_sha256, self.cancel_events[agent],
+        )
+        reply = reply_from_turn(turn)
+        return reply, ModelCall(
+            call_index, role, purpose.value, SLOT_KIND_FOR_PURPOSE[purpose] if timings else "none", request_sha256,
+            canonical_hash(reply.as_dict()), "error" if reply.kind == "fatal_error" else "ok", timings, decisions,
+        )
 
     def _call(self, team_id: str, agent_id: str, role: str, purpose: Purpose, call_index: int,
               request: Mapping[str, Any], request_sha256: str) -> tuple[ModelReply, ModelCall]:

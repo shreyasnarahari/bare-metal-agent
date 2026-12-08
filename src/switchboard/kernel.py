@@ -194,6 +194,7 @@ class ModelCall:
     response_sha256: str | None
     status: str
     timings: Mapping[str, Any] = field(default_factory=dict)
+    budget_decisions: tuple[Mapping[str, Any], ...] = ()
 
 
 class ModelPort(Protocol):
@@ -261,6 +262,8 @@ class ActorContext:
         self.team_id = kernel.team_id
         self.children = tuple(kernel.table.children(agent_id))
         self.calls: list[ModelCall] = []
+        self.worker_attempt: dict[str, Any] | None = None
+        self.worker_report: Any = None
         self._occurrences: dict[str, int] = {}
 
     def send(self, recipient: str, kind: MessageKind | str, payload: Mapping[str, Any], *,
@@ -278,6 +281,11 @@ class ActorContext:
         if used >= record.budget.max_model_calls:
             raise BudgetDenied("model_calls", used, record.budget.max_model_calls)
         call_role = role or self.role
+        if kernel.worker_port is not None:
+            if tools:
+                raise SwitchboardError("only claimed workers may make tool calls in a supervised team", field="tools")
+            if call_role != self.role:
+                raise SwitchboardError("model purpose must match the registered role", field="role")
         request = {"agent_id": self.agent_id, "role": call_role, "messages": [dict(m) for m in messages],
                    "tools": [dict(t) for t in tools], "options": dict(options)}
         request_sha256 = canonical_hash(request)
@@ -289,6 +297,24 @@ class ActorContext:
             request=request, request_sha256=request_sha256)
         self.calls.append(call)
         return reply
+
+    async def propose_brief(self, messages: Sequence[Mapping[str, Any]]) -> Any:
+        """Ask Toolsmith for a Brief under this team's pinned parent catalog."""
+        from .briefs import Brief, BriefError, brief_schema
+
+        port = self.kernel.worker_port
+        if port is None or self.role != "lead":
+            raise SwitchboardError("Brief proposals require a supervised lead", field="brief")
+        reply = await self.model(messages, final_schema=brief_schema(port.allowed_tools))
+        if reply.kind != "text" or reply.content is None:
+            raise BriefError("invalid_envelope", "/", "model did not return a Brief")
+        brief = Brief.parse(reply.content)
+        proposal = brief.as_dict()
+        if proposal["parent"] != self.agent_id:
+            raise BriefError("parent_mismatch", "/parent", "delegation belongs to a different parent")
+        if set(proposal["tools"]).difference(port.allowed_tools):
+            raise BriefError("unknown_tool", "/tools", "tool is outside the parent's authorized catalog")
+        return brief
 
     async def run_blocking(self, fn: Callable[..., Any], *args: Any) -> Any:
         """Run blocking work on the phase's bounded executor (never the ambient ``asyncio.to_thread`` pool)."""
@@ -371,6 +397,10 @@ class LivePolicy:
                 if candidate is not None:
                     return candidate
             delay = kernel.time_to_deadline(now)
+            if kernel.worker_port is not None and kernel.running:
+                # Recheck work and cancellation at a bounded interval even if a thread's
+                # wakeup could not cross a restricted local socket.
+                delay = 0.05 if delay is None else min(delay, 0.05)
             if not kernel.running and delay is None:
                 return None
             waiter = asyncio.ensure_future(kernel.wakeup.wait()) if kernel.wakeup is not None else None
@@ -411,7 +441,8 @@ class TeamKernel:
                  topology: str, registry: ActorRegistry, sink: Sink, source: Source | None = None,
                  model_port: ModelPort | None = None, executor: Executor | None = None,
                  checkpoints: CheckpointWriter | None = None, runtime_sha256: str | None = None,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, worker_port: Any = None,
+                 worker_queue: tuple[int, int] | None = None) -> None:
         self.spec = spec
         self.run_id = run_id
         self.team_id = team_id
@@ -422,6 +453,11 @@ class TeamKernel:
         self.sink = sink
         self.source: Source = source or LivePolicy()
         self.model_port = model_port
+        self.worker_port = worker_port
+        self.worker_queue = worker_queue
+        self.worker_reports: list[dict[str, Any]] = []
+        if worker_port is not None:
+            worker_port.bind(spec)
         self.executor = executor
         self.checkpoints = checkpoints
         self.runtime_sha256 = runtime_sha256
@@ -523,7 +559,7 @@ class TeamKernel:
                 "witness": self.witness, "team_cancelled": self.team_cancelled,
             },
             "actors": {agent: self.actors[agent].snapshot() for agent in self.table.order},
-            "children": [], "ledger": None, "artifacts": None,
+            "children": list(self.worker_reports), "ledger": None, "artifacts": None,
         }
 
     def restore(self, snapshot: Mapping[str, Any]) -> None:
@@ -548,6 +584,10 @@ class TeamKernel:
         self.send_timeouts = dict(state["send_timeouts"])
         self.cancel_codes = dict(state["cancel_codes"])
         self.cancel_requested = set(state["cancel_requested"])
+        self.worker_reports = list(snapshot["children"])
+        if self.worker_port is not None:
+            for agent in self.cancel_requested:
+                self.worker_port.cancel(agent)
         self.control_pending = deque(MessageEnvelope.from_dict(env) for env in state["control_pending"])
         self.commits, self.handled, self.discarded = state["commits"], state["handled"], state["discarded"]
         self.checkpoint_index = state["checkpoint_index"] + 1  # the snapshot was taken while writing that index
@@ -724,6 +764,17 @@ class TeamKernel:
         if self.table.get(recipient).terminal:
             self._report(sender, "recipient_terminal", f"{recipient} is terminal", envelope.message_id)
             return "refused"
+        if self.worker_queue is not None and envelope.lane is Lane.ORDINARY and envelope.message_id not in self.post.accepted:
+            max_count, max_bytes = self.worker_queue
+            ordinary = [box.used(Lane.ORDINARY) for box in self.post.mailboxes.values()]
+            count = sum(item[0] for item in ordinary)
+            size = sum(item[1] for item in ordinary) + envelope.size
+            resource, value, limit = ("queued_messages", count + 1, max_count) if count >= max_count else (
+                "queued_bytes", size, max_bytes)
+            if value > limit:
+                self.sink.emit("budget_decision", agent_id=sender, budget=resource, used=value, limit=limit, decision="deny")
+                self._report(sender, "budget_exhausted", resource, envelope.message_id)
+                return "refused"
         offer = self.post.offer(envelope, step=self.step)
         if offer.status == FULL:
             return "full"
@@ -738,6 +789,12 @@ class TeamKernel:
             return "accepted"
         assert offer.status == ACCEPTED and offer.entry is not None
         self._emit_enqueued(envelope, offer.entry.enqueue_seq)
+        if self.worker_port is not None and envelope.message_kind is MessageKind.CANCEL:
+            self.worker_port.cancel(recipient)
+            if recipient not in self.cancel_requested and getattr(self.actors[recipient], "supervised", False):
+                self.cancel_requested.add(recipient)
+                self.cancel_codes[recipient] = "cancelled"
+                self.sink.emit("cancel_requested", agent_id=recipient, code="cancelled")
         for _ in range(retries):
             again = self.post.offer(envelope, step=self.step)
             self._emit_dedup(envelope, again.original_enqueue_seq)
@@ -823,6 +880,10 @@ class TeamKernel:
             return
         self.cancel_requested.add(agent)
         self.cancel_codes[agent] = code
+        if self.worker_port is not None:
+            self.worker_port.cancel(agent)
+            if getattr(self.actors[agent], "supervised", False):
+                self.sink.emit("cancel_requested", agent_id=agent, code=code)
         envelope = build_message(self.team_id, KERNEL, agent, MessageKind.CANCEL, {"reason": reason},
                                  sender_seq=self._next_seq(KERNEL), trust=Trust.TRUSTED)
         self._kernel_send(envelope)
@@ -905,6 +966,10 @@ class TeamKernel:
         self.commits += 1
         self.since_checkpoint += 1
         for call in ctx.calls:
+            for decision in call.budget_decisions:
+                self._emit_worker_budget(agent, decision)
+            if call.slot_kind == "none":
+                continue
             self.sink.emit("slot_acquired", agent_id=agent, role=call.role, purpose=call.purpose,
                            slot_kind=call.slot_kind, call_index=call.call_index, request_sha256=call.request_sha256,
                            timings={key: value for key, value in call.timings.items()
@@ -918,7 +983,15 @@ class TeamKernel:
             counts[request_sha256] = counts.get(request_sha256, 0) + count
         future = running.future
         error = future.exception() if not future.cancelled() else asyncio.CancelledError()
+        if self.worker_port is not None and error is not None:
+            from .replay import ReplayMismatch, StreamExhausted
+            from .workers import WorkerEvidenceError
+
+            if isinstance(error, (WorkerEvidenceError, ReplayMismatch, StreamExhausted)):
+                raise error
         step: Step | None = None if error is not None else future.result()
+        if ctx.worker_report is not None:
+            self._commit_worker(ctx)
         self._ack(entry, "handled")
         record = self.table.get(agent)
         if running.cancel:
@@ -928,8 +1001,13 @@ class TeamKernel:
                 self._fail(agent, "invalid_message", "on_cancel returns a Step without sends or links")
             else:
                 code = self.cancel_codes.pop(agent, "cancelled")
+                if self.worker_port is not None and getattr(self.actors[agent], "supervised", False):
+                    self.sink.emit("cancel_acknowledged", agent_id=agent, code=code)
                 self._transition(agent, ActorState.CANCELLED, failure=code, reason="cancel acknowledged")
                 self._on_terminal(agent)
+            return
+        if self.worker_port is not None and agent in self.cancel_requested:
+            self._transition(agent, ActorState.RUNNABLE, reason="worker acknowledged safe boundary")
             return
         if isinstance(error, BudgetDenied):
             self.sink.emit("budget_decision", agent_id=agent, budget=error.budget, used=error.used, limit=error.limit,
@@ -949,7 +1027,8 @@ class TeamKernel:
         try:
             envelopes = self._validate_step(agent, step, message)
         except (SwitchboardError, MessageError, TypeError, ValueError) as exc:
-            self._fail(agent, "invalid_message", f"invalid step: {getattr(exc, 'field', None) or type(exc).__name__}")
+            code = "did_not_fit" if getattr(exc, "code", None) == "did_not_fit" else "invalid_message"
+            self._fail(agent, code, f"invalid step: {getattr(exc, 'field', None) or type(exc).__name__}")
             return
         sends = self.sends_used.get(agent, 0) + len(envelopes)
         if sends > record.budget.max_sends:
@@ -967,6 +1046,30 @@ class TeamKernel:
             self._apply_then(agent, step.deferred())
         else:
             self.deferred[agent] = step.deferred()
+
+    def _emit_worker_budget(self, agent: str, decision: Mapping[str, Any]) -> None:
+        self.sink.emit("budget_decision", agent_id=agent, budget=decision["resource"],
+                       used=decision["used"], limit=decision["limit"], decision=decision["decision"],
+                       clock=decision["clock"])
+
+    def _commit_worker(self, ctx: ActorContext) -> None:
+        report = ctx.worker_report
+        result = report.result.as_dict()
+        late = ctx.agent_id in self.cancel_requested
+        for decision in report.budget_decisions:
+            self._emit_worker_budget(ctx.agent_id, decision)
+        record = dict(**ctx.worker_attempt, path=report.directory, status=result["status"],
+                      receipt_sha256=report.receipt_sha256, child_manifest_sha256=report.child_manifest_sha256,
+                      child_journal_sha256=report.child_journal_sha256, result_sha256=report.result.sha256,
+                      effects=report.effects.value, late=late)
+        self.sink.emit("worker_finished", **record)
+        self.worker_reports.append(record)
+        if result["status"] != "completed":
+            self.sink.emit("worker_failed", **ctx.worker_attempt, code=result["error_code"])
+        if late and result["status"] == "unknown_effects":
+            self.cancel_codes[ctx.agent_id] = "unknown_effects"
+            self.outcome = TeamOutcome.UNKNOWN_EFFECTS.value
+            self.reason = "cancelled worker has possible effects"
 
     def _validate_step(self, agent: str, step: Any, message: MessageEnvelope) -> list[tuple[MessageEnvelope, int]]:
         if not isinstance(step, Step):
@@ -999,6 +1102,13 @@ class TeamKernel:
             kind = MessageKind(out.kind)
             if kind not in AGENT_SEND_KINDS:
                 raise SwitchboardError(f"an agent may not send {kind.value}", field="kind")
+            if (kind is MessageKind.BRIEF and self.worker_port is not None
+                    and getattr(self.actors[out.recipient], "supervised", False)):
+                if out.recipient not in children:
+                    raise SwitchboardError("a delegation goes to one of the sender's children", field="recipient")
+                target = self.table.get(out.recipient)
+                self.worker_port.authorize_outgoing(self.sink, agent, target.agent_id, target.role,
+                                                    target.attempt, out.payload)
             if kind is MessageKind.CANCEL and out.recipient not in children:
                 raise SwitchboardError("an agent cancels only its own children", field="recipient")
             if not isinstance(out.retries, int) or isinstance(out.retries, bool) or not 0 <= out.retries <= MAX_RETRIES:
@@ -1007,6 +1117,7 @@ class TeamKernel:
                                      sender_seq=self.sender_seq.get(agent, 0) + len(envelopes),
                                      attempt=record.attempt, correlation_id=out.correlation_id,
                                      causation_id=message.message_id, parent_message_id=message.message_id,
+                                     ledger_version=message.ledger_version if self.worker_port is not None else 0,
                                      trust=Trust.UNTRUSTED, payload_limit=self.spec.payload_limit)
             envelopes.append((envelope, out.retries))
         for link in step.links:
@@ -1122,7 +1233,8 @@ class TeamKernel:
             self.outcome = TeamOutcome.TIMEOUT.value if reason == "timeout" else TeamOutcome.CANCELLED.value
             self.reason = reason
         code = "timeout" if reason == "timeout" else "cancelled"
-        if reason == "timeout":  # hung handlers cannot acknowledge: they fail with their message acknowledged
+        if reason == "timeout" and self.worker_port is None:
+            # Legacy scripted handlers have no worker cancellation boundary.
             for agent in sorted(self.running, key=lambda name: self.running[name].order):
                 running = self.running.pop(agent)
                 running.future.cancel()

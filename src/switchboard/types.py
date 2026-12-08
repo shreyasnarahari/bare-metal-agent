@@ -221,14 +221,14 @@ EXCLUDED_OUTCOMES = frozenset(set(TeamOutcome) - AGENT_OUTCOMES)
 FAILURE_CODES = frozenset({
     "failure", "deadlock", "timeout", "budget_exhausted", "permission_required", "unknown_effects", "cancelled",
     "invalid_message", "handler_error", "recipient_terminal", "discarded_terminal", "mailbox_backpressure",
-    "stalled", "infrastructure", "child_failed",
+    "stalled", "infrastructure", "infrastructure_retries_exhausted", "child_failed", "did_not_fit",
 })
 
 
 def outcome_for_code(code: str | None) -> TeamOutcome:
     """The team outcome a root failure code means (anything unnamed is ``failure``)."""
     if code in {"deadlock", "timeout", "budget_exhausted", "permission_required", "unknown_effects", "cancelled",
-                "infrastructure"}:
+                "infrastructure", "infrastructure_retries_exhausted", "did_not_fit"}:
         return TeamOutcome(code)
     return TeamOutcome.FAILURE
 

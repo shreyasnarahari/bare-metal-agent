@@ -271,3 +271,22 @@ def test_child_links_are_verified_by_hash_and_size(tmp_path):
     child.write_bytes(b'{"event":"edited"}\n')
     replay = replay_team(run_dir, registry())
     assert not replay.ok and replay.first_difference["event"] == "child_linked"
+
+
+def test_supervised_replay_restores_and_detects_tampered_worker_evidence(tmp_path):
+    from switchboard.eval.supervision_gate import run_replay_gate, supervision_registry
+
+    report = run_replay_gate(tmp_path)
+    assert report["passed"], report
+    root = tmp_path / "source"
+    receipt = next(root.glob("workers/*/receipt.json"))
+    import json
+
+    data = json.loads(receipt.read_text())
+    data["trace_sha256"] = "0" * 64
+    from switchboard.messages import canonical_bytes
+
+    receipt.write_bytes(canonical_bytes(data) + b"\n")
+    mismatch = replay_team(root, supervision_registry())
+    assert not mismatch.ok
+    assert mismatch.first_difference["field"] == "receipt.json/trace_sha256"

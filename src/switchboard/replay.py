@@ -264,6 +264,12 @@ class ReplaySink:
                            checkpoint_sha256=last["checkpoint_sha256"] if last else None,
                            journal_seq=self.fallback.seq, segment=self.fallback.state.segments + 1)
 
+    def expected(self) -> dict[str, Any] | None:
+        if self.live:
+            return None
+        self._markers()
+        return self.stream.peek()
+
     def sync(self) -> None:
         if self.fallback is not None:
             self.fallback.sync()
@@ -334,9 +340,12 @@ class ModelCallLog:
 
 
 def call_record(*, agent_id: str, call: ModelCall, occurrence: int, reply: ModelReply) -> dict[str, Any]:
-    return {"agent_id": agent_id, "call_index": call.call_index, "occurrence": occurrence, "role": call.role,
-            "purpose": call.purpose, "slot_kind": call.slot_kind, "request_sha256": call.request_sha256,
-            "response_sha256": call.response_sha256, "status": call.status, "reply": reply.as_dict()}
+    record = {"agent_id": agent_id, "call_index": call.call_index, "occurrence": occurrence, "role": call.role,
+              "purpose": call.purpose, "slot_kind": call.slot_kind, "request_sha256": call.request_sha256,
+              "response_sha256": call.response_sha256, "status": call.status, "reply": reply.as_dict()}
+    if call.budget_decisions:
+        record["budget_decisions"] = list(call.budget_decisions)
+    return record
 
 
 class RecordedModelPort:
@@ -363,7 +372,7 @@ class RecordedModelPort:
                                  event="model_call")
         self.served += 1
         call = ModelCall(call_index, record["role"], record["purpose"], record["slot_kind"], request_sha256,
-                         record["response_sha256"], record["status"], {})
+                         record["response_sha256"], record["status"], {}, tuple(record.get("budget_decisions", ())))
         return ModelReply.from_dict(record["reply"]), call
 
 
@@ -388,11 +397,32 @@ class TeamReplayResult:
 
 
 def _kernel_for(run_dir: Path, manifest: TeamManifest, registry: ActorRegistry, sink: Any, source: Any, *,
-                model_port: Any, executor: Executor | None, checkpoints: Any) -> TeamKernel:
+                model_port: Any, executor: Executor | None, checkpoints: Any,
+                worker_runner: Any = None) -> TeamKernel:
+    worker_port = None
+    queue = None
+    if (config := manifest.security.get("switchboard_worker")) is not None:
+        from .workers import WorkerPort
+        path = run_dir / JOURNAL_FILE
+        recorded = {(r["agent_id"], r["brief_sha256"], r["attempt"]): r
+                    for r in iter_team_journal(path) if r["event"] == "worker_finished"} if path.exists() else {}
+        worker_port = WorkerPort(run_dir, runner=worker_runner, recorded=recorded, allowed_tools=config["allowed_tools"])
+        queue = config["team_budget"]["max_queued_messages"], config["team_budget"]["max_queued_bytes"]
+    if worker_runner is not None:
+        from .runtime import LiveModelPort
+
+        if model_port is None:
+            model_port = LiveModelPort(worker_runner.runtime, lambda _agent, _role: worker_runner.client,
+                                       ModelCallLog(run_dir / MODEL_CALLS_FILE, secrets=worker_runner.secrets))
+        if not isinstance(model_port, LiveModelPort) or model_port.runtime is not worker_runner.runtime:
+            raise KernelError("supervised control calls require the same live runtime", field="model")
+        model_port.supervised_runner = worker_runner
+        model_port.cancel_events = worker_port.events
     return TeamKernel(manifest.team_spec, run_id=manifest.run_id, team_id=manifest.team_id,
                       manifest_sha256=manifest.sha256, episode_key=manifest.episode_key.as_dict(),
                       topology=manifest.topology, registry=registry, sink=sink, source=source, model_port=model_port,
-                      executor=executor, checkpoints=checkpoints, runtime_sha256=manifest.runtime_sha256)
+                      executor=executor, checkpoints=checkpoints, runtime_sha256=manifest.runtime_sha256,
+                      worker_port=worker_port, worker_queue=queue)
 
 
 def _verify_links(run_dir: Path, links: Sequence[Mapping[str, Any]]) -> None:
@@ -410,6 +440,8 @@ def _verify_links(run_dir: Path, links: Sequence[Mapping[str, Any]]) -> None:
 
 def replay_team(run_dir: str | Path, registry: ActorRegistry, *, timeout: float | None = 600.0) -> TeamReplayResult:
     """Re-execute a recorded team run under its recorded choices (module docstring); never raises on a mismatch."""
+    from .workers import WorkerEvidenceError
+
     run_dir = Path(run_dir)
     EffectAudit.install()
     before = EffectAudit.snapshot()
@@ -419,12 +451,12 @@ def replay_team(run_dir: str | Path, registry: ActorRegistry, *, timeout: float 
     sink = ReplaySink(stream)
     port = RecordedModelPort(log)
     checkpoints = VerifyingCheckpoints(run_dir)
-    kernel = _kernel_for(run_dir, manifest, registry, sink, RecordedSource(stream, sink), model_port=port,
-                         executor=None, checkpoints=checkpoints)
     difference: dict[str, Any] | None = None
     result: TeamRunResult | None = None
     complete = False
     try:
+        kernel = _kernel_for(run_dir, manifest, registry, sink, RecordedSource(stream, sink), model_port=port,
+                             executor=None, checkpoints=checkpoints)
         result = run_kernel(kernel, timeout=timeout, thread_name=REPLAY_THREAD)
         sink._markers()
         if stream.peek() is not None:
@@ -436,7 +468,7 @@ def replay_team(run_dir: str | Path, registry: ActorRegistry, *, timeout: float 
         difference = exc.as_dict()
         if port.problems:
             difference = {**difference, "model_call": port.problems[0]}
-    except (TeamJournalError, CheckpointError, KernelError) as exc:
+    except (TeamJournalError, CheckpointError, KernelError, WorkerEvidenceError) as exc:
         difference = {"seq": getattr(exc, "seq", None), "field": getattr(exc, "field", None),
                       "event": type(exc).__name__, "expected": None, "actual": _short(str(exc))}
     except ReplayEffectError as exc:
@@ -447,7 +479,7 @@ def replay_team(run_dir: str | Path, registry: ActorRegistry, *, timeout: float 
     effects = {key: after[key] - before.get(key, 0) for key in after}
     if difference is None and any(effects.values()):
         difference = {"seq": None, "field": "effect", "event": "effect", "expected": None, "actual": effects}
-    recorded = stream.state.semantic_chain if stream.peek() is None and difference is None else None
+    recorded = stream.state.semantic_chain if difference is None and stream.peek() is None else None
     return TeamReplayResult(
         ok=difference is None, complete=complete and difference is None, records=stream.consumed,
         semantic_sha256=sink.produced_semantic,
@@ -473,12 +505,24 @@ class _ResumeCheckpoints:
 
 def run_team(run_dir: str | Path, manifest: TeamManifest, registry: ActorRegistry, *, model_port: Any = None,
              executor: Executor | None = None, secrets: Sequence[str] = (), timeout: float | None = None,
-             fsync_every: int = 256, on_kernel: Any = None) -> TeamRunResult:
+             fsync_every: int = 256, on_kernel: Any = None, worker_runner: Any = None,
+             supervision: Any = None) -> TeamRunResult:
     """Run a team live, or resume it exactly if its run directory already holds a journal (module docstring).
 
     ``team.json`` is written (or its identity required) before any work. ``on_kernel(kernel)`` lets a caller attach
     telemetry (for example ``SwitchboardRuntime.attach``) before the loop starts."""
     run_dir = Path(run_dir)
+    config = manifest.security.get("switchboard_worker")
+    if config is not None or worker_runner is not None:
+        from .supervision import SupervisionPolicy
+        from .workers import worker_security
+
+        supervision = supervision or SupervisionPolicy()
+        if (worker_runner is None or worker_runner.run_dir.resolve() != run_dir.resolve()
+                or config != worker_security(worker_runner, supervision)):
+            raise KernelError("supervised worker settings differ from the team manifest", field="security")
+        worker_runner.restore_budget()
+        worker_runner.runtime_owner = f"{manifest.team_id}:{manifest.run_id}"
     recorded = open_team_manifest(run_dir / MANIFEST_FILE, manifest)
     journal = TeamJournal(run_dir / JOURNAL_FILE, secrets=secrets, fsync_every=fsync_every)
     try:
@@ -487,9 +531,9 @@ def run_team(run_dir: str | Path, manifest: TeamManifest, registry: ActorRegistr
                               field="run_finished")
         if journal.seq == 0:
             kernel = _kernel_for(run_dir, recorded, registry, journal, LivePolicy(), model_port=model_port,
-                                 executor=executor, checkpoints=CheckpointStore(run_dir))
+                                 executor=executor, checkpoints=CheckpointStore(run_dir), worker_runner=worker_runner)
         else:
-            kernel = _resume_kernel(run_dir, recorded, registry, journal, model_port=model_port, executor=executor)
+            kernel = _resume_kernel(run_dir, recorded, registry, journal, model_port=model_port, executor=executor, worker_runner=worker_runner)
         if on_kernel is not None:
             on_kernel(kernel)
         return run_kernel(kernel, timeout=timeout)
@@ -498,17 +542,24 @@ def run_team(run_dir: str | Path, manifest: TeamManifest, registry: ActorRegistr
 
 
 def _resume_kernel(run_dir: Path, manifest: TeamManifest, registry: ActorRegistry, journal: TeamJournal, *,
-                   model_port: Any, executor: Executor | None) -> TeamKernel:
+                   model_port: Any, executor: Executor | None, worker_runner: Any = None) -> TeamKernel:
     stream = RecordedStream(run_dir / JOURNAL_FILE)
     last = journal.state.last_checkpoint
     snapshot = None
     if last is not None:
         snapshot = load_checkpoint(run_dir, last, manifest_sha256=manifest.sha256, team_id=manifest.team_id)
+        if worker_runner is not None:
+            from .workers import WorkerEvidenceError, _sha
+
+            for child in snapshot["children"]:
+                path = run_dir / child["path"] / "receipt.json"
+                if not path.is_file() or _sha(path) != child["receipt_sha256"]:
+                    raise WorkerEvidenceError(f"{child['path']}/receipt.json/sha256")
         stream.skip_through(int(last["journal_seq"]))
     sink = ReplaySink(stream, fallback=journal, resumed_from=last)
     source = RecordedSource(stream, sink, live=LivePolicy())
     kernel = _kernel_for(run_dir, manifest, registry, sink, source, model_port=model_port, executor=executor,
-                         checkpoints=_ResumeCheckpoints(run_dir, sink))
+                         checkpoints=_ResumeCheckpoints(run_dir, sink), worker_runner=worker_runner)
     if snapshot is not None:
         kernel.restore(snapshot)
     return kernel

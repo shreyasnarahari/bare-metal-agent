@@ -52,6 +52,26 @@ REQUIRED = 0
 PREFETCH = 1
 
 
+@contextmanager
+def admission_gate(gate: threading.Semaphore | None,
+                   boundary: Callable[[], object] | None = None) -> Iterator[None]:
+    """Wait for a concurrency gate, optionally allowing the caller to interrupt the queue wait."""
+    if gate is None:
+        yield
+        return
+    if boundary is None:
+        gate.acquire()
+    else:
+        while not gate.acquire(timeout=0.01):
+            boundary()
+    try:
+        if boundary is not None:
+            boundary()
+        yield
+    finally:
+        gate.release()
+
+
 @dataclass(frozen=True)
 class SchedulerPlan:
     """The scheduler's shape; frozen into the manifest for scored runs."""
@@ -209,20 +229,38 @@ class SlotPool:
             ticket.lease = SlotLease(slot, ticket.owner, ticket.kind, waited, migrated)
             ticket.event.set()
 
-    def acquire(self, owner: str, kind: str = "agent", timeout: float | None = None, *, priority: int = 1) -> SlotLease:
+    def acquire(self, owner: str, kind: str = "agent", timeout: float | None = None, *,
+                priority: int = 1, boundary: Callable[[], object] | None = None) -> SlotLease:
         if kind not in SLOT_KINDS:
             raise ValueError(f"kind must be one of {SLOT_KINDS}")
         ticket = _Ticket(owner, kind, self._clock(), priority, next(self._order))
         with self._lock:
             self._waiters.append(ticket)
             self._dispatch()
-        if not ticket.event.wait(timeout):
+        try:
+            if boundary is None:
+                if not ticket.event.wait(timeout):
+                    with self._lock:
+                        if ticket.lease is None:
+                            raise TimeoutError(f"No {kind} slot for {owner} within {timeout}s")
+            else:
+                deadline = None if timeout is None else time.monotonic() + timeout
+                while not ticket.event.wait(0.01):
+                    boundary()
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise TimeoutError(f"No {kind} slot for {owner} within {timeout}s")
+                boundary()
+            assert ticket.lease is not None
+            return ticket.lease
+        except BaseException:
             with self._lock:
-                if ticket.lease is None:
+                held = ticket.lease
+                if held is None:
                     self._waiters.remove(ticket)
-                    raise TimeoutError(f"No {kind} slot for {owner} within {timeout}s")
-        assert ticket.lease is not None
-        return ticket.lease
+                    self._dispatch()
+            if held is not None:
+                self.release(held)
+            raise
 
     def release(self, lease: SlotLease) -> None:
         with self._lock:
@@ -233,8 +271,10 @@ class SlotPool:
             self._dispatch()
 
     @contextmanager
-    def lease(self, owner: str, kind: str = "agent", *, priority: int = 1) -> Iterator[SlotLease]:
-        held = self.acquire(owner, kind, priority=priority)
+    def lease(self, owner: str, kind: str = "agent", *, priority: int = 1,
+              boundary: Callable[[], object] | None = None) -> Iterator[SlotLease]:
+        options = {"boundary": boundary} if boundary is not None else {}
+        held = self.acquire(owner, kind, priority=priority, **options)
         try:
             yield held
         finally:

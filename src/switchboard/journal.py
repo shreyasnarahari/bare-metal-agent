@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import threading
@@ -105,7 +106,19 @@ EVENT_FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
                       frozenset({"timings"})),
     "slot_released": (frozenset({"agent_id", "role", "call_index", "request_sha256", "response_sha256", "status"}),
                       frozenset({"timings"})),
-    "budget_decision": (frozenset({"agent_id", "budget", "used", "limit", "decision"}), frozenset()),
+    "budget_decision": (frozenset({"agent_id", "budget", "used", "limit", "decision"}), frozenset({"clock"})),
+    "brief_proposed": (frozenset({"agent_id", "brief_sha256", "attempt"}), frozenset()),
+    "brief_checked": (frozenset({"agent_id", "brief_sha256", "attempt", "valid", "code", "delegation_sha256"}), frozenset()),
+    "brief_committed": (frozenset({"agent_id", "brief_sha256", "attempt", "delegation_sha256"}), frozenset()),
+    "worker_started": (frozenset({"agent_id", "brief_sha256", "attempt", "path", "ledger_version"}), frozenset()),
+    "worker_finished": (frozenset({"agent_id", "brief_sha256", "attempt", "path", "receipt_sha256",
+                                    "child_manifest_sha256", "child_journal_sha256", "result_sha256", "effects",
+                                    "status", "late"}), frozenset()),
+    "worker_failed": (frozenset({"agent_id", "brief_sha256", "attempt", "code"}), frozenset()),
+    "retry_decision": (frozenset({"agent_id", "brief_sha256", "attempt", "action", "reason",
+                                  "supervision_sha256"}), frozenset()),
+    "cancel_requested": (frozenset({"agent_id", "code"}), frozenset()),
+    "cancel_acknowledged": (frozenset({"agent_id", "code"}), frozenset()),
     "failure_reported": (frozenset({"agent_id", "code", "reason", "message_id"}), frozenset()),
     "child_linked": (frozenset({"agent_id", "kind", "path", "sha256", "bytes", "manifest_sha256"}), frozenset()),
     "checkpoint": (frozenset({"checkpoint_index", "checkpoint_sha256", "journal_prefix_sha256", "journal_seq", "step",
@@ -115,7 +128,8 @@ EVENT_FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
 CHOICE_ACTIONS = frozenset({"dispatch", "commit", "timeout", "cancel_team", "checkpoint"})
 DERIVED_ACTIONS = frozenset({"block", "resume", "deadlock", "stall", "finish"})
 DECISION_ACTIONS = CHOICE_ACTIONS | DERIVED_ACTIONS
-BUDGET_NAMES = ("steps", "sends", "model_calls")
+BUDGET_NAMES = ("steps", "sends", "model_calls", "tokens", "tool_calls", "artifact_bytes", "fan_out",
+                "queued_messages", "queued_bytes", "wall_s", "context")
 SLOT_STATUSES = ("ok", "error")
 CHILD_KINDS = ("steadyhand_episode", "waypoint_run", "artifact")
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(\+00:00|Z)")
@@ -230,6 +244,8 @@ class TeamJournalState:
         self.checkpoints = 0
         self.segments = 0
         self.last_checkpoint: dict[str, Any] | None = None
+        self.worker_attempts: dict[tuple[str, str, int], str] = {}
+        self.worker_cancellations: set[str] = set()
 
     # The checker
 
@@ -503,9 +519,92 @@ class TeamJournalState:
         self._agent(record, "agent_id", seq)
         if record["budget"] not in BUDGET_NAMES:
             raise TeamJournalError(f"budget must be one of {BUDGET_NAMES}", seq=seq, field="budget")
-        self._counts(record, seq, "used", "limit")
+        if "clock" in record:
+            for name in ("used", "limit", "clock"):
+                value = record[name]
+                if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                    raise TeamJournalError("invalid budget measurement", seq=seq, field=name)
+        else:
+            self._counts(record, seq, "used", "limit")
         if record["decision"] not in ("allow", "deny"):
             raise TeamJournalError("decision is allow or deny", seq=seq, field="decision")
+
+    def _worker_key(self, record: Mapping[str, Any], seq: int) -> tuple[str, str, int]:
+        agent = self._agent(record, "agent_id", seq)
+        self._hash(record, "brief_sha256", seq)
+        self._counts(record, seq, "attempt")
+        if record["attempt"] < 1:
+            raise TeamJournalError("worker attempt starts at one", seq=seq, field="attempt")
+        return agent, record["brief_sha256"], record["attempt"]
+
+    def _worker_transition(self, record: Mapping[str, Any], seq: int, before: str | None, after: str) -> None:
+        key = self._worker_key(record, seq)
+        if self.worker_attempts.get(key) != before:
+            raise TeamJournalError("worker attempt is out of order", seq=seq, field="event")
+        self.worker_attempts[key] = after
+
+    def _brief_proposed(self, record: Mapping[str, Any], seq: int) -> None:
+        self._worker_transition(record, seq, None, "proposed")
+
+    def _brief_checked(self, record: Mapping[str, Any], seq: int) -> None:
+        if type(record["valid"]) is not bool or (record["code"] is None) != record["valid"]:
+            raise TeamJournalError("invalid Brief check", seq=seq, field="valid")
+        self._text(record, "code", seq)
+        self._hash(record, "delegation_sha256", seq, nullable=not record["valid"])
+        self._worker_transition(record, seq, "proposed", "checked" if record["valid"] else "rejected")
+
+    def _brief_committed(self, record: Mapping[str, Any], seq: int) -> None:
+        self._hash(record, "delegation_sha256", seq)
+        self._worker_transition(record, seq, "checked", "committed")
+
+    def _worker_started(self, record: Mapping[str, Any], seq: int) -> None:
+        self._counts(record, seq, "ledger_version")
+        self._worker_path(record, seq)
+        self._worker_transition(record, seq, "committed", "started")
+
+    def _worker_path(self, record: Mapping[str, Any], seq: int) -> None:
+        agent, brief, attempt = self._worker_key(record, seq)
+        if record["path"] != f"workers/{agent}-{brief[:24]}-{attempt}":
+            raise TeamJournalError("worker path does not name the attempt", seq=seq, field="path")
+
+    def _worker_finished(self, record: Mapping[str, Any], seq: int) -> None:
+        from .briefs import ResultStatus
+
+        self._worker_path(record, seq)
+        self._hash(record, "receipt_sha256", seq)
+        self._hash(record, "result_sha256", seq)
+        for name in ("child_manifest_sha256", "child_journal_sha256"):
+            self._hash(record, name, seq, nullable=True)
+        if record["status"] not in {status.value for status in ResultStatus}:
+            raise TeamJournalError("unknown worker result status", seq=seq, field="status")
+        if record["effects"] not in {"none", "completed", "unknown"} or type(record["late"]) is not bool:
+            raise TeamJournalError("invalid worker outcome flags", seq=seq, field="effects")
+        self._worker_transition(record, seq, "started", "finished")
+
+    def _worker_failed(self, record: Mapping[str, Any], seq: int) -> None:
+        if self.worker_attempts.get(self._worker_key(record, seq)) != "finished":
+            raise TeamJournalError("worker failure requires a completed attempt record", seq=seq, field="event")
+        self._text(record, "code", seq, nullable=False)
+
+    def _retry_decision(self, record: Mapping[str, Any], seq: int) -> None:
+        if self.worker_attempts.get(self._worker_key(record, seq)) != "finished":
+            raise TeamJournalError("retry decision requires a completed attempt", seq=seq, field="event")
+        self._hash(record, "supervision_sha256", seq)
+        if record["action"] not in {"retry", "reassign", "escalate"}:
+            raise TeamJournalError("unknown retry action", seq=seq, field="action")
+        self._text(record, "reason", seq, nullable=False)
+
+    def _cancel_requested(self, record: Mapping[str, Any], seq: int) -> None:
+        agent = self._agent(record, "agent_id", seq)
+        if agent in self.worker_cancellations or record["code"] not in FAILURE_CODES:
+            raise TeamJournalError("invalid cancellation request", seq=seq, field="code")
+        self.worker_cancellations.add(agent)
+
+    def _cancel_acknowledged(self, record: Mapping[str, Any], seq: int) -> None:
+        agent = self._agent(record, "agent_id", seq)
+        if agent not in self.worker_cancellations or record["code"] not in FAILURE_CODES:
+            raise TeamJournalError("invalid cancellation acknowledgement", seq=seq, field="code")
+        self.worker_cancellations.remove(agent)
 
     def _failure_reported(self, record: Mapping[str, Any], seq: int) -> None:
         self._agent(record, "agent_id", seq, kernel=True)
@@ -555,6 +654,8 @@ class TeamJournalState:
         if self.pending or self.acks:
             raise TeamJournalError("the team finished with accepted-but-unacknowledged messages", seq=seq,
                                    field="messages")
+        if self.worker_cancellations or any(state not in {"finished", "rejected"} for state in self.worker_attempts.values()):
+            raise TeamJournalError("team finished with open supervised work", seq=seq, field="workers")
         self._text(record, "reason", seq)
         self.finished = True
 

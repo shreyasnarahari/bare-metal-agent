@@ -62,7 +62,7 @@ from typing import Any, TypeVar
 
 from steadyhand.types import ModelTurn, TurnKind
 from tidemark.runtime import GpuSampler, ResourceSampler, read_samples, summarize_utilization
-from tidemark.scheduler import PREFETCH, REQUIRED, Scheduler, SchedulerPlan, SlotLease
+from tidemark.scheduler import PREFETCH, REQUIRED, Scheduler, SchedulerPlan, SlotLease, admission_gate
 from toolsmith.artifacts import copy_snapshot
 
 from .types import SLOT_KIND_FOR_PURPOSE, Purpose
@@ -299,7 +299,7 @@ class WaypointRuntime:
 
     @contextmanager
     def leased(self, owner: str, purpose: Purpose | str = Purpose.AGENT, *, cap: Any = _RUNTIME_CAP,
-               priority: int = 1) -> Iterator[SlotLease]:
+               priority: int = 1, boundary: Callable[[], object] | None = None) -> Iterator[SlotLease]:
         """Admit one model call (raising ``ModelCallCap`` past the owner's cap), wait for the purpose's concurrency
         limit if one is set, and hold a slot lease of the purpose's kind for the whole block. ``priority`` is the slot
         pool's waiter priority (0 before the default 1, arrival order within one); callers other than Switchboard's
@@ -309,15 +309,12 @@ class WaypointRuntime:
         if not self.admit_call(owner, purpose, limit):
             raise ModelCallCap(f"{owner} reached its cap of {limit} model calls across all purposes")
         gate = self._purpose_gates.get(purpose.value)
-        if gate is not None:
-            gate.acquire()
-        try:
-            with self.scheduler.slots.lease(owner, SLOT_KIND_FOR_PURPOSE[purpose], priority=priority) as lease:
+        with admission_gate(gate, boundary):
+            options = {"boundary": boundary} if boundary is not None else {}
+            with self.scheduler.slots.lease(owner, SLOT_KIND_FOR_PURPOSE[purpose], priority=priority,
+                                            **options) as lease:
                 self.note_lease(lease)
                 yield lease
-        finally:
-            if gate is not None:
-                gate.release()
 
     def note_lease(self, lease: SlotLease) -> None:
         busy = self.scheduler.slots.snapshot()["slots_busy"]

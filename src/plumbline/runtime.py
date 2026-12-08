@@ -50,7 +50,7 @@ from concurrent.futures import Future
 from contextlib import contextmanager
 from typing import Any
 
-from tidemark.scheduler import PREFETCH, REQUIRED, SchedulerPlan, SlotLease
+from tidemark.scheduler import PREFETCH, REQUIRED, SchedulerPlan, SlotLease, admission_gate
 from waypoint.runtime import (
     DEFAULT_PREPARED_BYTES,
     MIB,
@@ -95,7 +95,7 @@ class _AdmittedRuntime(WaypointRuntime):
     @contextmanager
     def leased(self, owner: str, purpose: Any = Purpose.AGENT, **options: Any) -> Iterator[SlotLease]:
         name = purpose_name(purpose)
-        with self._admission.admit(owner, name) as ticket:
+        with self._admission.admit(owner, name, options.get("boundary")) as ticket:
             with super().leased(owner, lease_purpose(name), **options) as lease:
                 self._admission.granted(ticket, lease)
                 try:
@@ -130,7 +130,7 @@ class _Admission:
         self.max_waiting = 0
 
     @contextmanager
-    def admit(self, owner: str, name: str) -> Iterator[dict[str, Any]]:
+    def admit(self, owner: str, name: str, boundary: Callable[[], object] | None = None) -> Iterator[dict[str, Any]]:
         with self._lock:
             if name == USER_SIMULATOR and self._holding.get(owner, 0) > 0:
                 raise LeaseOrderError(f"{owner} asked its user while holding a generation lease; end the lease first")
@@ -140,13 +140,8 @@ class _Admission:
             self.max_waiting = max(self.max_waiting, len(self._waiting))
         gate = self._gates.get(name)
         try:
-            if gate is not None:
-                gate.acquire()
-            try:
+            with admission_gate(gate, boundary):
                 yield ticket
-            finally:
-                if gate is not None:
-                    gate.release()
         finally:
             with self._lock:
                 self._waiting.pop(ticket["order"], None)
