@@ -69,9 +69,10 @@ INITIAL_KINDS = (MessageKind.BRIEF.value, MessageKind.QUESTION.value)
 _SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]{0,159}")
 
 
-def schema_versions() -> dict[str, Any]:
+def schema_versions(*, orchestrator: bool = False) -> dict[str, Any]:
     return {"manifest": TEAM_MANIFEST_VERSION, "journal": TEAM_JOURNAL_VERSION, "message": MESSAGE_VERSION,
-            "checkpoint": CHECKPOINT_VERSION, "artifact": None, "ledger": None}
+            "checkpoint": CHECKPOINT_VERSION, "artifact": 1 if orchestrator else None,
+            "ledger": 1 if orchestrator else None}
 
 
 def _slug(value: str | None, name: str) -> str | None:
@@ -301,8 +302,18 @@ class TeamManifest:
         if self.version != TEAM_MANIFEST_VERSION:
             raise SwitchboardError(f"team manifest version {self.version!r} is not {TEAM_MANIFEST_VERSION}",
                                    field="version")
-        if dict(self.versions) != schema_versions():
-            raise SwitchboardError(f"versions must be {schema_versions()} in part 1", field="versions")
+        orchestration = self.security.get("switchboard_orchestrator")
+        if self.topology == "orchestrator":
+            from .orchestrator import orchestration_security
+
+            if orchestration != orchestration_security() or self.security.get("switchboard_worker") is None:
+                from .types import Unsupported
+                raise Unsupported("orchestrator requires a pinned supervised configuration", field="topology")
+        elif orchestration is not None:
+            raise SwitchboardError("orchestration security requires the orchestrator topology", field="security")
+        expected_versions = schema_versions(orchestrator=orchestration is not None)
+        if dict(self.versions) != expected_versions:
+            raise SwitchboardError(f"versions must be {expected_versions}", field="versions")
         serving = self.serving
         if serving.get("per_slot_context") is not None and serving.get("total_slots") is not None:
             if serving.get("total_context") != serving["per_slot_context"] * serving["total_slots"]:
@@ -377,7 +388,7 @@ def build_team_manifest(run_id: str, *, suite: Mapping[str, Any], task_id: str, 
         llama_cpp=dict(llama_cpp) if llama_cpp is not None else None,
         generation=dict(generation if generation is not None else {"equal_token_budget": None}),
         security=dict(security if security is not None else {}), serving=dict(serving or {}),
-        runtime=dict(runtime or {}), team=team.as_dict(), versions=schema_versions(), evidence_class=evidence_class,
+        runtime=dict(runtime or {}), team=team.as_dict(), versions=schema_versions(orchestrator=topology == "orchestrator"), evidence_class=evidence_class,
         local_root_slug=local_root_slug, drive_record_slug=drive_record_slug,
     )
 

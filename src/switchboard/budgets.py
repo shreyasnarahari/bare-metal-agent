@@ -168,6 +168,15 @@ class TeamBudget:
                 item.prompt_tokens += usage["prompt_tokens"]
                 item.completion_tokens += usage["completion_tokens"]
 
+    def recover_artifact(self, role: str, size: int) -> None:
+        """Finish an interrupted, already-recorded child output within remaining team caps."""
+        with self._lock:
+            accounts = self._ceilings(Role(role))
+            if any(size > account.remaining("artifact_bytes") for account in accounts):
+                raise Exhausted("artifact_bytes")
+            for account in accounts:
+                account.used["artifact_bytes"] += size
+
     def enqueue(self, message_id: str, size: int) -> None:
         if type(size) is not int or size < 0:
             raise ValueError("message size must be a nonnegative integer")

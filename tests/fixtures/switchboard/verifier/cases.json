@@ -1,0 +1,13 @@
+[
+  {"id":"good","value":{"answer":"ok"},"judge":"{\"verdict\":\"pass\"}","expected":"accepted","calls":1,"valid":true},
+  {"id":"extra","value":{"answer":"ok","x":1},"expected":"rejected","calls":0,"valid":false},
+  {"id":"false_postcondition","value":{"answer":"wrong"},"expected":"rejected","calls":0,"valid":false},
+  {"id":"missing_evidence","value":{"answer":"ok"},"missing":true,"expected":"setup_failure","calls":0,"valid":null},
+  {"id":"failed_control","value":{"answer":"ok"},"control":false,"expected":"setup_failure","calls":0,"valid":null},
+  {"id":"stale","value":{"answer":"ok"},"stale":true,"expected":"stale_ledger","calls":0,"valid":false},
+  {"id":"tainted","value":{"answer":"ok"},"trusted":true,"expected":"rejected","calls":0,"valid":false},
+  {"id":"judge_false","value":{"answer":"ok"},"judge":"{\"verdict\":\"fail\"}","expected":"rejected","calls":1,"valid":false},
+  {"id":"judge_ambiguous","value":{"answer":"ok"},"judge":"{\"verdict\":\"pass\",\"verdict\":\"fail\"}","expected":"rejected","calls":1,"valid":false},
+  {"id":"judge_unavailable","value":{"answer":"ok"},"judge_status":"unavailable","expected":"infrastructure","calls":1,"valid":null},
+  {"id":"false_pass_control","value":{"answer":"ok"},"observations":{"/answer":"different"},"judge":"{\"verdict\":\"pass\"}","expected":"rejected","calls":0,"valid":false}
+]

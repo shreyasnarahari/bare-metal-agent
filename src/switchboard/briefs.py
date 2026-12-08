@@ -93,10 +93,10 @@ def brief_schema(tool_names: tuple[str, ...] | None = None) -> dict[str, Any]:
     )
 
 
-def result_schema() -> dict[str, Any]:
+def result_schema(*, artifact_metadata: bool = False) -> dict[str, Any]:
     string = {"type": "string"}
     integer = {"type": "integer"}
-    return obj(
+    schema = obj(
         version={"type": "integer", "enum": [RESULT_SCHEMA_VERSION]},
         brief_id=string, agent_id=string, attempt=integer, status=enum(*(status.value for status in ResultStatus)),
         ledger_version=integer, trust=enum(*(trust.value for trust in Trust)), summary=string,
@@ -105,6 +105,9 @@ def result_schema() -> dict[str, Any]:
         usage=obj(prompt_tokens=integer, completion_tokens=integer, model_calls=integer, tool_calls=integer,
                   wall_s={"type": "number"}),
     )
+    if artifact_metadata:
+        schema["properties"].update(artifact_bytes=integer, artifact_sha256=string)
+    return schema
 
 
 def _require(condition: bool, field: str, message: str, code: str = "invalid_envelope") -> None:
@@ -153,7 +156,7 @@ def decode_json(value: str, field: str) -> Any:
 
 
 _POINTER = re.compile(r"(?:/(?:[^~/\x00]|~[01])*)*")
-_HANDLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
+_HANDLE = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}|blob://sha256:[a-f0-9]{64})")
 
 
 def check_artifact_handle(value: Any, field: str = "/artifact_handle") -> str:
@@ -256,7 +259,7 @@ class Brief(_Value):
 @dataclass(frozen=True, init=False)
 class Result(_Value):
     _bytes: bytes
-    validator = Draft202012Validator(result_schema())
+    validator = Draft202012Validator(result_schema(artifact_metadata=True))
 
     @staticmethod
     def _check(data: dict[str, Any]) -> None:
@@ -275,6 +278,12 @@ class Result(_Value):
             decode_json(data["value_json"], "/value_json")
         if data["artifact_handle"] is not None:
             check_artifact_handle(data["artifact_handle"])
+        if "artifact_bytes" in data or "artifact_sha256" in data:
+            handle = data["artifact_handle"]
+            _require(handle is not None and handle.startswith("blob://sha256:")
+                     and data.get("artifact_sha256") == handle.removeprefix("blob://sha256:"),
+                     "/artifact_sha256", "metadata must identify the returned blob")
+            _integer(data.get("artifact_bytes"), "/artifact_bytes")
         _require(len(data["evidence_refs"]) <= MAX_ITEMS, "/evidence_refs", "too many evidence references")
         for index, ref in enumerate(data["evidence_refs"]):
             field = f"/evidence_refs/{index}"

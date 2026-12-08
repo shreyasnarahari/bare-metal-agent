@@ -237,7 +237,8 @@ def test_the_episode_key_admits_only_kernel_control_and_outcomes_keep_exclusions
     key = TeamEpisodeKey(SHA, "kernel_flow", "kernel_control", 0, 0, SHA, SHA)
     assert key.team_id.startswith("team_") and len(key.team_id) == 29
     assert TeamEpisodeKey.from_dict(key.as_dict()) == key
-    for topology in ("sas", "sas_roles", "orchestrator", "pipeline", "ensemble"):
+    assert TeamEpisodeKey(SHA, "kernel_flow", "orchestrator", 0, 0, SHA, SHA).topology == "orchestrator"
+    for topology in ("sas", "sas_roles", "pipeline", "ensemble"):
         with pytest.raises(Unsupported, match="not enabled"):
             TeamEpisodeKey(SHA, "kernel_flow", topology, 0, 0, SHA, SHA)
     with pytest.raises(SwitchboardError, match="unknown topology"):

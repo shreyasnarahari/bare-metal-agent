@@ -201,6 +201,28 @@ def mirror_team_run(run_dir: str | Path, drive_dir: str | Path,
     return result
 
 
+def mirror_orchestration_prefix(run_dir: Path, drive_dir: Path) -> None:
+    """Copy a durable prefix, publishing its journal after the files it references."""
+    from tempfile import TemporaryDirectory
+
+    from tidemark.blobs import CATALOG_DIR, CATALOG_FILE
+    from toolsmith.artifacts import copy_file_atomic, copy_snapshot
+
+    journal = run_dir / "team.jsonl"
+    catalog = run_dir / "team_artifacts" / CATALOG_DIR / CATALOG_FILE
+    if not journal.is_file():
+        return
+    with TemporaryDirectory(prefix="switchboard-mirror-", dir=run_dir.parent) as staging:
+        pinned_journal = copy_snapshot(journal, Path(staging) / journal.name)
+        pinned_catalog = copy_snapshot(catalog, Path(staging) / catalog.name) if catalog.is_file() else None
+        for path in _mirror_files(run_dir):
+            if path not in (journal, catalog):
+                copy_snapshot(path, drive_dir / path.relative_to(run_dir))
+        if pinned_catalog is not None:
+            copy_file_atomic(pinned_catalog, drive_dir / catalog.relative_to(run_dir))
+        copy_file_atomic(pinned_journal, drive_dir / journal.name)
+
+
 def restore_team_run(run_dir: str | Path, drive_dir: str | Path) -> bool:
     """Copy a team run back from Drive when the local SSD has none (never over active local state)."""
     run_dir, drive_dir = Path(run_dir), Path(drive_dir)

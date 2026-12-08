@@ -69,7 +69,9 @@ from waypoint.journal import FORBIDDEN_KEYS
 from waypoint.tasks import find_secrets
 
 from .types import (
+    CODE,
     FAILURE_CODES,
+    RUN_ID,
     KERNEL,
     MESSAGE_ID,
     SHA256,
@@ -125,6 +127,21 @@ EVENT_FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
                               "path"}), frozenset()),
     "run_finished": (frozenset({"run_id", "outcome", "reason", "root", "states", "messages", "witness"}), frozenset()),
 }
+_ORCHESTRATOR_FIELDS = {
+    "artifact_written": "agent_id result_sha256 handle artifact_sha256 bytes catalog_revision",
+    "artifact_granted": "agent_id result_sha256 handle grant_sha256 readers trust",
+    "decision_proposed": "actor_id decision_id version decision_sha256",
+    "decision_committed": "actor_id decision_id version decision_sha256 snapshot_sha256",
+    "decision_superseded": "actor_id decision_id previous_decision_id version decision_sha256 snapshot_sha256",
+    "ledger_snapshot": "version snapshot_sha256 pending",
+    "verification_started": "agent_id result_sha256 brief_sha256",
+    "verifier_check": "agent_id result_sha256 index code passed field evidence_sha256",
+    "verification_finished": ("agent_id result_sha256 report_sha256 verdict first_failing_field stale "
+                              "judge_request_sha256 judge_response_sha256"),
+    "verified_result_delivered": "agent_id result_sha256 report_sha256 recipient",
+    "merge_finished": "actor_id outcome merged pending",
+}
+EVENT_FIELDS.update({event: (frozenset(fields.split()), frozenset()) for event, fields in _ORCHESTRATOR_FIELDS.items()})
 CHOICE_ACTIONS = frozenset({"dispatch", "commit", "timeout", "cancel_team", "checkpoint"})
 DERIVED_ACTIONS = frozenset({"block", "resume", "deadlock", "stall", "finish"})
 DECISION_ACTIONS = CHOICE_ACTIONS | DERIVED_ACTIONS
@@ -218,7 +235,7 @@ def _is_count(value: Any) -> bool:
 
 # Fields whose values are free-form (scanned for secret-like text); everything else has a strict pattern.
 _FREE_FIELDS = ("reason", "witness", "budget", "blocked_on", "mailbox", "episode_key", "states", "messages", "timings",
-                "actor", "path")
+                "actor", "path", "field", "first_failing_field", "stale")
 
 
 class TeamJournalState:
@@ -246,6 +263,14 @@ class TeamJournalState:
         self.last_checkpoint: dict[str, Any] | None = None
         self.worker_attempts: dict[tuple[str, str, int], str] = {}
         self.worker_cancellations: set[str] = set()
+        self.worker_results: set[tuple[str, str]] = set()
+        self.verification: dict[tuple[str, str], int | tuple[str, str]] = {}
+        self.verified_deliveries: set[tuple[str, str]] = set()
+        self.ledger_version = 0
+        self.proposed_decisions: set[str] = set()
+        self.committed_decisions: set[str] = set()
+        self.merged = False
+        self.orchestrated = False
 
     # The checker
 
@@ -284,7 +309,10 @@ class TeamJournalState:
             raise TeamJournalError("secret-like value in a team record", seq=seq, field="value")
         if event != "run_started" and not self.started:
             raise TeamJournalError("run_started must be the first record", seq=seq, field="event")
-        getattr(self, f"_{event}")(record, seq)
+        if event in _ORCHESTRATOR_FIELDS:
+            self._orchestrator_event(record, seq)
+        else:
+            getattr(self, f"_{event}")(record, seq)
         data = line if line is not None else line_bytes(record)
         self.raw_chain = chain(self.raw_chain, data)
         self.semantic_chain = chain(self.semantic_chain, line_bytes(semantic(record)))
@@ -344,9 +372,99 @@ class TeamJournalState:
         if not isinstance(record["episode_key"], Mapping) or not isinstance(record["mailbox"], Mapping):
             raise TeamJournalError("episode_key and mailbox are objects", seq=seq, field="episode_key")
         self.started = True
+        self.orchestrated = record["topology"] == "orchestrator"
         self.run_id = record["run_id"]
         self.team_id = record["team_id"]
         self.manifest_sha256 = record["manifest_sha256"]
+
+    def _orchestrator_event(self, record: Mapping[str, Any], seq: int) -> None:
+        def require(condition: bool, field: str) -> None:
+            if not condition:
+                raise TeamJournalError("invalid orchestration record", seq=seq, field=field)
+
+        event = record["event"]
+        require(self.orchestrated and not self.merged, "event")
+        for field in _ORCHESTRATOR_FIELDS[event].split():
+            value = record[field]
+            if field.endswith("_sha256"):
+                self._hash(record, field, seq, nullable=field.startswith("judge_"))
+            elif field in {"actor_id", "recipient", "agent_id"}:
+                self._agent(record, field, seq)
+            elif field in {"index", "bytes", "version", "catalog_revision"}:
+                self._counts(record, seq, field)
+            elif field in {"decision_id", "previous_decision_id"}:
+                require(isinstance(value, str) and bool(RUN_ID.fullmatch(value)), field)
+            elif field in {"readers", "merged", "pending"}:
+                allowed = self.proposed_decisions if field == "pending" else self.agents
+                require(isinstance(value, list) and all(isinstance(x, str) and x in allowed for x in value), field)
+            elif field == "handle":
+                require(isinstance(value, str) and bool(re.fullmatch(r"blob://sha256:[0-9a-f]{64}", value)), field)
+            elif field == "trust":
+                require(value in ("trusted", "untrusted"), field)
+            elif field in {"field", "first_failing_field"}:
+                require(value is None and field == "first_failing_field" or
+                        isinstance(value, str) and value.startswith("/") and len(value) <= 8192, field)
+            elif field == "code":
+                require(isinstance(value, str) and bool(CODE.fullmatch(value)), field)
+            elif field == "passed":
+                require(type(value) is bool, field)
+            elif field == "verdict":
+                require(value in ("accepted", "rejected", "stale_ledger", "setup_failure", "infrastructure"), field)
+            elif field == "stale":
+                require(isinstance(value, list) and all(
+                    isinstance(x, dict) and set(x) == {"key", "old_version", "new_version"}
+                    and isinstance(x["key"], str) and bool(re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", x["key"]))
+                    and _is_count(x["old_version"]) and _is_count(x["new_version"])
+                    and x["old_version"] < x["new_version"] <= self.ledger_version for x in value), field)
+            elif field == "outcome":
+                require(value in tuple(item.value for item in TeamOutcome), field)
+        if event.startswith("decision_"):
+            identifier = record["decision_id"]
+            version = record["version"]
+            if event == "decision_proposed":
+                require(version == self.ledger_version, "version")
+                require(identifier not in self.proposed_decisions | self.committed_decisions, "decision_id")
+                self.proposed_decisions.add(identifier)
+            else:
+                require(record["actor_id"] == self.root, "actor_id")
+                require(identifier in self.proposed_decisions and version == self.ledger_version + 1, "version")
+                if event == "decision_superseded":
+                    require(record["previous_decision_id"] in self.committed_decisions, "previous_decision_id")
+                self.ledger_version = version
+                self.proposed_decisions.remove(identifier)
+                self.committed_decisions.add(identifier)
+        elif event == "ledger_snapshot":
+            require(record["version"] == self.ledger_version, "version")
+            require(record["pending"] == sorted(self.proposed_decisions), "pending")
+        elif event == "merge_finished":
+            require(record["actor_id"] == self.root, "actor_id")
+            require(record["pending"] == sorted(self.proposed_decisions), "pending")
+            require(set(record["merged"]) <= {a for a, _ in self.verified_deliveries}, "merged")
+            self.merged = True
+        else:
+            key = record["agent_id"], record["result_sha256"]
+            require(key in self.worker_results, "result_sha256")
+            if event == "artifact_written":
+                require(record["handle"].endswith(record["artifact_sha256"]) and record["catalog_revision"] > 0,
+                        "handle")
+            elif event == "artifact_granted":
+                require(bool(record["readers"]) and len(set(record["readers"])) == len(record["readers"]), "readers")
+                if self.root in record["readers"]:
+                    prior = self.verification.get(key)
+                    require(isinstance(prior, tuple) and prior[0] == "accepted", "readers")
+            elif event == "verification_started":
+                require(key not in self.verification, "result_sha256")
+                self.verification[key] = 0
+            elif event == "verifier_check":
+                require(self.verification.get(key) == record["index"], "index")
+                self.verification[key] = record["index"] + 1
+            elif event == "verification_finished":
+                require(type(self.verification.get(key)) is int, "result_sha256")
+                self.verification[key] = record["verdict"], record["report_sha256"]
+            elif event == "verified_result_delivered":
+                require(key not in self.verified_deliveries and record["recipient"] == self.root, "recipient")
+                require(self.verification.get(key) == ("accepted", record["report_sha256"]), "report_sha256")
+                self.verified_deliveries.add(key)
 
     def _run_resumed(self, record: Mapping[str, Any], seq: int) -> None:
         self._counts(record, seq, "journal_seq", "segment")
@@ -580,6 +698,7 @@ class TeamJournalState:
         if record["effects"] not in {"none", "completed", "unknown"} or type(record["late"]) is not bool:
             raise TeamJournalError("invalid worker outcome flags", seq=seq, field="effects")
         self._worker_transition(record, seq, "started", "finished")
+        self.worker_results.add((record["agent_id"], record["result_sha256"]))
 
     def _worker_failed(self, record: Mapping[str, Any], seq: int) -> None:
         if self.worker_attempts.get(self._worker_key(record, seq)) != "finished":
@@ -642,6 +761,8 @@ class TeamJournalState:
         self.last_checkpoint = dict(record)
 
     def _run_finished(self, record: Mapping[str, Any], seq: int) -> None:
+        if self.orchestrated and not self.merged:
+            raise TeamJournalError("orchestrated run requires a merge record", seq=seq, field="event")
         try:
             TeamOutcome(record["outcome"])
         except ValueError:

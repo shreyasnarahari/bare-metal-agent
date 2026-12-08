@@ -22,8 +22,9 @@ STEADYHAND_NOTEBOOK = ROOT / "notebooks" / "02_steadyhand.ipynb"
 SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "hardware")
 SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup")
 LIVE_CELLS = ("switchboard-capacity-probe", "switchboard-tokenizer-probe", "switchboard-kernel-smoke",
-              "switchboard-supervision-smoke", "switchboard-autotune")
+              "switchboard-supervision-smoke", "switchboard-orchestrator-smoke", "switchboard-ledger-smoke", "switchboard-autotune")
 PART_2_GATES = ("switchboard-supervision-gate", "switchboard-brief-gate", "switchboard-replay-gate")
+PART_3_GATES = ("switchboard-orchestrator-gate", "switchboard-ledger-gate")
 CELL_IDS = [
     "introduction",
     "environment",
@@ -37,6 +38,7 @@ CELL_IDS = [
     "switchboard-cpu-gate",
     "switchboard-kernel-gate",
     *PART_2_GATES,
+    *PART_3_GATES,
     "switchboard-live-notes",
     *LIVE_CELLS,
     "steadyhand-server-stop",
@@ -97,7 +99,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb",
     ))
-    assert "Parts 1 and 2 of 5 run on CPU. Parts 3–5 are pending" in intro
+    assert "Parts 1–3 of 5 run on CPU. Parts 4–5 are pending" in intro
     assert "src/switchboard/" in intro and "least-privilege Steadyhand workers" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
     assert "Plumbline/Handoff.md" in intro and "Switchboard/Handoff.md" in intro
@@ -105,8 +107,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("switchboard-plan")
     assert all(f"{part}." in plan for part in range(1, 6)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 2
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 3
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 3
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 2
     assert plan.index("**Implemented on CPU") < plan.index("2. **Supervision")
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
@@ -219,7 +221,7 @@ def gated(tmp_path_factory):
     os.environ["SWITCHBOARD_TRACE_HEAP"] = "0"
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
     try:
-        for cell_id in ("switchboard-settings", "switchboard-cpu-gate", "switchboard-kernel-gate", *PART_2_GATES):
+        for cell_id in ("switchboard-settings", "switchboard-cpu-gate", "switchboard-kernel-gate", *PART_2_GATES, *PART_3_GATES):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -282,7 +284,7 @@ def test_the_live_cells_follow_the_part_1_contract():
     assert ids[start:start + len(LIVE_CELLS)] == list(LIVE_CELLS)
     assert ids.index("switchboard-kernel-gate") == ids.index("switchboard-cpu-gate") + 1
     start = ids.index("switchboard-kernel-gate") + 1
-    assert ids[start:start + len(PART_2_GATES)] == list(PART_2_GATES)
+    assert ids[start:start + len(PART_2_GATES) + len(PART_3_GATES)] == list(PART_2_GATES + PART_3_GATES)
     assert ids[-2:] == ["steadyhand-server-stop", "cleanup"] and "switchboard-live-status" not in ids
     capacity = notebook_source("switchboard-capacity-probe")
     assert "def stop_steadyhand_runtime():" in capacity and "global SWITCHBOARD_ACTIVE" in capacity
@@ -339,8 +341,31 @@ class FakeLlamaClient:
 
     def complete(self, prompt, **options):
         if "grammar" in options and "timeout" in options:
+            import re
+            from steadyhand.store import load_fixture
+            from steadyhand.tools import get_order
+            from switchboard.eval.conflicts import tasks
+
             self.supervised_calls.append(options)
-            return {"content": '{"answer":"ok"}', "tokens_predicted": 3}
+            content = '{"answer":"ok"}'
+            match = re.search(r"Look up order (ord_\d+) using get_order.*?(order\d\d).*?order (\w+) field", prompt)
+            conflict = re.search(r"Conflict case (\w+) worker ([01])\.", prompt)
+            if "Lead role." in prompt:
+                content = '{"order":"forward"}'
+            elif "JSON verdict" in prompt:
+                content = '{"verdict":"pass"}'
+            elif match:
+                order, identifier, field = match.groups()
+                if '"role": "tool"' in prompt:
+                    content = json.dumps({"input": identifier, "value": get_order(load_fixture(), order)[field]})
+                else:
+                    content = '<tool_call>' + json.dumps({"name": "get_order", "arguments": {"order_id": order}}) + '</tool_call>'
+            elif conflict:
+                case, worker = conflict.groups()
+                task = next(task for task in tasks() if task["id"] == case)
+                value = task["a"][1] if worker == "0" or "convention" in prompt else task["b"][1]
+                content = json.dumps({"value": json.dumps(value, separators=(",", ":"))})
+            return {"content": content, "tokens_predicted": 3, "timings": {"cache_n": 0}}
         return {"content": "OK", "timings": {"predicted_per_second": 42.0, "prompt_n": 100, "predicted_n": 40},
                 "id_slot": options.get("id_slot", -1)}
 
@@ -534,6 +559,10 @@ def test_the_autotune_freezes_a_shape_and_reuses_it_only_after_confirmation(live
     records = live["SWITCHBOARD_RECORDS"]
     for cell_id in LIVE_CELLS:
         run_cell(cell_id, live)
+    smoke = live["SWITCHBOARD_ORCHESTRATOR_SMOKE"]
+    assert smoke["correct"] and smoke["mirror_durable"] and len(smoke["merge"]["merged"]) == 12
+    assert smoke["occupancy"]["peak_simultaneous_worker_generations"] == 1
+    assert live["SWITCHBOARD_LEDGER_SMOKE"]["counts"]["on"]["prevented"]["count"] == 5
     autotune, frozen = live["SWITCHBOARD_AUTOTUNE"], live["SWITCHBOARD_FROZEN"]
     assert autotune["scored"] is False and autotune["resumed"] is False and 1 <= len(autotune["candidates"]) <= 2
     assert autotune["candidates"][0]["eligible"] and autotune["candidates"][0]["correct"] == 1
@@ -635,3 +664,9 @@ def test_supervision_smoke_cancels_claimed_child_and_replays_from_drive(live):
     assert len(client.supervised_calls) == 1
     no_secrets(live["SWITCHBOARD_RECORDS"])
     live["stop_steadyhand_runtime"]()
+
+
+def test_part_3_cpu_cells_run_the_real_orchestrator_and_ledger_controls(gated):
+    assert gated["SWITCHBOARD_ORCHESTRATOR_GATE"]["passed"]
+    assert gated["SWITCHBOARD_LEDGER_GATE"]["counts"]["off"]["missed"]["count"] == 5
+    assert gated["SWITCHBOARD_LEDGER_GATE"]["counts"]["on"]["prevented"]["count"] == 5

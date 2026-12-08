@@ -60,8 +60,7 @@ DEFAULT_MAX_CANDIDATES = 4
 SELECTION_METRIC = "completed correct replay-clean team tasks per minute of whole-candidate wall time"
 UNTUNED = (
     "per-slot context, KV/flash rung, model, tokenizer/template, llama.cpp build, affinity (fixed by capacity and policy)",
-    "node workers and judge/compactor slot policy (part 1 teams make no node, judge-model, or compaction call beyond "
-    "the verifier's judge-slot lease)",
+    "node workers and dedicated judge/compactor slot counts (the orchestrator leases shared serving slots)",
     "prepared-byte ceiling (fixed by the measured RAM budget: RAM ceiling / 8, at most 256 MiB)",
     "kernel max_running (part of the team spec, not a resource setting)",
 )

@@ -41,7 +41,7 @@ class BriefCompiler:
     def parse_result(self, text: str, brief: Brief, *, validate_value: bool = True) -> Result:
         result = Result.parse(text)
         # Toolsmith performs JSON schema validation using the same outer contract as decoding.
-        StructuredOutputValidator(result_schema()).validate(text)
+        StructuredOutputValidator(result_schema(artifact_metadata=True)).validate(text)
         data, proposal = result.as_dict(), brief.as_dict()
         if data["brief_id"] != proposal["brief_id"]:
             raise BriefError("result_mismatch", "/brief_id", "result belongs to another Brief")

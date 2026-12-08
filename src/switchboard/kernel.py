@@ -264,6 +264,8 @@ class ActorContext:
         self.calls: list[ModelCall] = []
         self.worker_attempt: dict[str, Any] | None = None
         self.worker_report: Any = None
+        self.verification: Any = None
+        self.delegation: Any = None
         self._occurrences: dict[str, int] = {}
 
     def send(self, recipient: str, kind: MessageKind | str, payload: Mapping[str, Any], *,
@@ -397,7 +399,7 @@ class LivePolicy:
                 if candidate is not None:
                     return candidate
             delay = kernel.time_to_deadline(now)
-            if kernel.worker_port is not None and kernel.running:
+            if kernel.running and (kernel.worker_port is not None or kernel.model_port is not None):
                 # Recheck work and cancellation at a bounded interval even if a thread's
                 # wakeup could not cross a restricted local socket.
                 delay = 0.05 if delay is None else min(delay, 0.05)
@@ -442,7 +444,7 @@ class TeamKernel:
                  model_port: ModelPort | None = None, executor: Executor | None = None,
                  checkpoints: CheckpointWriter | None = None, runtime_sha256: str | None = None,
                  clock: Callable[[], float] = time.monotonic, worker_port: Any = None,
-                 worker_queue: tuple[int, int] | None = None) -> None:
+                 worker_queue: tuple[int, int] | None = None, orchestrator: Any = None) -> None:
         self.spec = spec
         self.run_id = run_id
         self.team_id = team_id
@@ -454,6 +456,7 @@ class TeamKernel:
         self.source: Source = source or LivePolicy()
         self.model_port = model_port
         self.worker_port = worker_port
+        self.orchestrator = orchestrator
         self.worker_queue = worker_queue
         self.worker_reports: list[dict[str, Any]] = []
         if worker_port is not None:
@@ -559,7 +562,10 @@ class TeamKernel:
                 "witness": self.witness, "team_cancelled": self.team_cancelled,
             },
             "actors": {agent: self.actors[agent].snapshot() for agent in self.table.order},
-            "children": list(self.worker_reports), "ledger": None, "artifacts": None,
+            "children": list(self.worker_reports),
+            "ledger": self.orchestrator.ledger.export() if self.orchestrator is not None else None,
+            "artifacts": self.orchestrator.artifacts.snapshot() if self.orchestrator is not None else None,
+            **({"orchestrator": self.orchestrator.snapshot()} if self.orchestrator is not None else {}),
         }
 
     def restore(self, snapshot: Mapping[str, Any]) -> None:
@@ -585,6 +591,8 @@ class TeamKernel:
         self.cancel_codes = dict(state["cancel_codes"])
         self.cancel_requested = set(state["cancel_requested"])
         self.worker_reports = list(snapshot["children"])
+        if self.orchestrator is not None:
+            self.orchestrator.restore(snapshot)
         if self.worker_port is not None:
             for agent in self.cancel_requested:
                 self.worker_port.cancel(agent)
@@ -992,6 +1000,10 @@ class TeamKernel:
         step: Step | None = None if error is not None else future.result()
         if ctx.worker_report is not None:
             self._commit_worker(ctx)
+        if ctx.verification is not None and error is None and agent not in self.cancel_requested:
+            step = self.orchestrator.commit_verification(ctx)
+        if ctx.delegation is not None and error is None and agent not in self.cancel_requested:
+            step = self.orchestrator.delegate(ctx, ctx.delegation)
         self._ack(entry, "handled")
         record = self.table.get(agent)
         if running.cancel:
@@ -1027,7 +1039,10 @@ class TeamKernel:
         try:
             envelopes = self._validate_step(agent, step, message)
         except (SwitchboardError, MessageError, TypeError, ValueError) as exc:
-            code = "did_not_fit" if getattr(exc, "code", None) == "did_not_fit" else "invalid_message"
+            rejection = getattr(exc, "code", None)
+            code = {"did_not_fit": "did_not_fit", "sandbox_unavailable": "unsupported"}.get(rejection, "invalid_message")
+            if self.orchestrator is None and code == "unsupported":
+                code = "invalid_message"
             self._fail(agent, code, f"invalid step: {getattr(exc, 'field', None) or type(exc).__name__}")
             return
         sends = self.sends_used.get(agent, 0) + len(envelopes)
@@ -1109,6 +1124,8 @@ class TeamKernel:
                 target = self.table.get(out.recipient)
                 self.worker_port.authorize_outgoing(self.sink, agent, target.agent_id, target.role,
                                                     target.attempt, out.payload)
+            if self.orchestrator is not None and kind is MessageKind.RESULT:
+                self.orchestrator.authorize_result(agent, out.recipient, out.payload)
             if kind is MessageKind.CANCEL and out.recipient not in children:
                 raise SwitchboardError("an agent cancels only its own children", field="recipient")
             if not isinstance(out.retries, int) or isinstance(out.retries, bool) or not 0 <= out.retries <= MAX_RETRIES:
@@ -1117,7 +1134,9 @@ class TeamKernel:
                                      sender_seq=self.sender_seq.get(agent, 0) + len(envelopes),
                                      attempt=record.attempt, correlation_id=out.correlation_id,
                                      causation_id=message.message_id, parent_message_id=message.message_id,
-                                     ledger_version=message.ledger_version if self.worker_port is not None else 0,
+                                     ledger_version=(self.orchestrator.ledger.snapshot().version
+                                                     if self.orchestrator is not None and kind is MessageKind.BRIEF
+                                                     else message.ledger_version if self.worker_port is not None else 0),
                                      trust=Trust.UNTRUSTED, payload_limit=self.spec.payload_limit)
             envelopes.append((envelope, out.retries))
         for link in step.links:
@@ -1293,6 +1312,8 @@ class TeamKernel:
             self.outcome = TeamOutcome.SUCCESS.value if root.state is ActorState.COMPLETED \
                 else outcome_for_code(root.terminal_failure).value
         self._decision("finish", root.agent_id, None, None, self.outcome)
+        if self.orchestrator is not None:
+            self.orchestrator.finish(self.outcome)
         self.sink.emit("run_finished", run_id=self.run_id, outcome=self.outcome, reason=self.reason,
                        root=root.state.value, states=self.table.counts(), messages=self._message_stats(),
                        witness=self.witness)

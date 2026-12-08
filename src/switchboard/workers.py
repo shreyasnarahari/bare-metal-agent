@@ -8,6 +8,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
+from copy import copy
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,8 @@ from toolsmith.evaluation.models import canonical_hash
 from toolsmith.json_utils import strict_json_loads
 from waypoint.runtime import ModelCallCap
 
+from .artifacts import ArtifactError, TeamArtifactStore
+from .context import FROZEN_SYSTEM, RoleContext
 from .briefs import RESULT_SCHEMA_VERSION, Brief, BriefError, Result, ResultStatus, check_artifact_handle
 from .budgets import Admission, AgentBudget, Exhausted, TeamBudget
 from .checkpoint import _fsync_directory
@@ -269,6 +272,10 @@ class BudgetedClient:
         try:
             with self.runtime.leased(self.owner, self.admission.role, boundary=check) as lease:
                 now = check()
+                from toolsmith.timings import sanitize_backend_fields
+                measured = "team_event_seq" in self.trace.records[0]
+                if measured:
+                    self.trace.emit("slot_lease", slot_id=lease.slot_id, began=now, queue_s=lease.waited_s)
                 index = self.trace.emit("model_started", prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
                                         prompt_tokens=count, completion_cap=reservation.cap)
                 timeout = min(self.request_timeout_s, self.admission.deadline - now)
@@ -288,7 +295,9 @@ class BudgetedClient:
                 # A larger server count indicates a parity error and cannot produce a successful worker result.
                 usage = (max(count, reported["prompt_tokens"]), reported["completion_tokens"])
                 self.trace.emit("model_finished", index=index, prompt_tokens=usage[0], completion_tokens=usage[1],
-                                response_sha256=canonical_hash(response.get("content")))
+                                response_sha256=canonical_hash(response.get("content")),
+                                **({"ended": time.monotonic(), "cache": sanitize_backend_fields(response)}
+                                   if measured else {}))
             check()
             return generation
         except ModelCallCap:
@@ -398,6 +407,7 @@ class WorkerRunner:
         self.secrets = tuple(secrets)
         self.request_timeout_s = request_timeout_s
         self.artifact_bytes = artifact_bytes
+        self.team_artifacts: TeamArtifactStore | None = None
         self.on_model_dispatch = on_model_dispatch
         self.on_durable: Callable[[], None] | None = None
         self.runtime_owner = canonical_hash(self.run_dir.resolve().as_posix())[:24]
@@ -433,13 +443,13 @@ class WorkerRunner:
             raise BriefError("unknown_tool", "/tools", "only leaf workers can receive tools")
         if data["required_context_tokens"] > self.client.slot_context:
             raise BriefError("did_not_fit", "/required_context_tokens", "worker requires a larger frozen slot")
-        if data["return"] == "artifact_handle" and self.artifact_bytes is None:
+        if data["return"] == "artifact_handle" and self.artifact_bytes is None and self.team_artifacts is None:
             raise BriefError("unsupported_return", "/return", "task has no reviewed artifact resolver")
         check_predicates(brief, self.predicates)
         schema, grammar = compile_output(brief)
         delegation = preflight(brief, self.parent_registry, self.parent_policy, candidate=candidate,
                                backend=self.backend.identity if self.backend is not None else None,
-                               input_trust=trust, shared_parent_schema=shared_parent_schema)
+                               input_trust=trust, shared_parent_schema=shared_parent_schema or self.team_artifacts is not None)
         try:
             self.client.service.grammar_compiler.compile_tools(
                 tuple(delegation.registry.get(name) for name in delegation.allowed), final_schema=schema)
@@ -451,7 +461,8 @@ class WorkerRunner:
 
     def run(self, brief: Brief, *, parent: str, agent: str, attempt: int, ledger_version: int = 0,
             cancel: threading.Event | None = None, checked: CheckedBrief | None = None,
-            admission: Admission | None = None) -> WorkerReport:
+            admission: Admission | None = None, team_event_seq: int | None = None,
+            decisions: Sequence[Mapping[str, Any]] = ()) -> WorkerReport:
         # Check issues before any attempt directory exists. A verified receipt takes precedence over live work.
         checked = checked or self.check(brief, parent=parent, check_budget=False)
         if checked.brief.sha256 != brief.sha256 or brief.as_dict()["parent"] != parent:
@@ -480,8 +491,9 @@ class WorkerRunner:
             admission = admission or self.budget.start(relative, role, cap)
             try:
                 trace.emit("worker_started", identity=checked.identity(), agent_id=agent, attempt=attempt,
-                           ledger_version=ledger_version, role=role)
-                status, code = self._execute(checked, directory, admission, cap, cancel, trace)
+                           ledger_version=ledger_version, role=role,
+                           **({"team_event_seq": team_event_seq} if self.team_artifacts is not None else {}))
+                status, code = self._execute(checked, directory, admission, cap, cancel, trace, agent, decisions)
                 return self._finish(checked, directory, agent, attempt, ledger_version, trace, status, code,
                                     admission.usage(), admission=admission)
             finally:
@@ -510,6 +522,11 @@ class WorkerRunner:
             trace.emit("worker_started", role=role, agent_id=agent, request_sha256=request_sha256)
             options = dict(request["options"])
             schema = options.pop("final_schema", None)
+            if self.team_artifacts is not None and role == Role.VERIFIER.value:
+                # An invalid first verdict is final. Other roles keep their repair policy.
+                client = copy(client)
+                client.service = copy(client.service)
+                client.service.repair_policy = replace(client.service.repair_policy, max_repairs=0)
             wrapped = BudgetedClient(client, self.runtime, admission, cancel, trace, self.tokenizer,
                                      allowed=(), final_schema=schema, identity={}, request_timeout_s=self.request_timeout_s,
                                      owner=f"{self.runtime_owner}:{agent}")
@@ -558,14 +575,20 @@ class WorkerRunner:
         return decision, checked
 
     def _execute(self, checked: CheckedBrief, directory: Path, admission: Admission, cap: AgentBudget,
-                 cancel: threading.Event, trace: AttemptTrace) -> tuple[ResultStatus | None, str | None]:
+                 cancel: threading.Event, trace: AttemptTrace, agent: str,
+                 decisions: Sequence[Mapping[str, Any]]) -> tuple[ResultStatus | None, str | None]:
         brief, delegation = checked.brief, checked.delegation
         data = brief.as_dict()
         schema, _ = compile_output(brief)
-        final_schema = schema if data["return"] == "value_json" else {"type": "string"}
+        final_schema = schema if data["return"] == "value_json" or self.team_artifacts else {"type": "string"}
         options = {"work": "Return only JSON matching the supplied schema.", "output_schema": final_schema}
         messages = [{"role": "system", "content": canonical_bytes(options).decode()},
                     {"role": "user", "content": data["objective"]}]
+        if self.team_artifacts is not None:
+            messages = [{"role": "system", "content": FROZEN_SYSTEM},
+                        {"role": "user", "content": canonical_bytes(
+                            {"role": "worker", "objective": data["objective"], "instructions": options,
+                             "decisions": list(decisions)}).decode()}]
         client = BudgetedClient(self.client, self.runtime, admission, cancel, trace, self.tokenizer,
                                 allowed=delegation.allowed, final_schema=final_schema, identity=checked.identity(),
                                 request_timeout_s=self.request_timeout_s, owner=f"{self.runtime_owner}:{admission.owner}",
@@ -573,9 +596,11 @@ class WorkerRunner:
         config = ContextConfig(self.client.slot_context, self.client.max_tokens, strategy="prefix_stable",
                                tokenizer=self.tokenizer.identity(), generation_path=self.client.generation_path,
                                allowed_tool_names=delegation.allowed or None)
-        context = PrefixStableSession(
+        context_type = RoleContext if self.team_artifacts is not None else PrefixStableSession
+        context = context_type(
             config, SpanRenderer(self.client.service.renderer, self.tokenizer, protocol=self.client.profile.protocol),
             recitation_hook=self.recitation_hook,
+            **({"artifacts": self.team_artifacts.view(agent)} if self.team_artifacts is not None else {}),
         )
         backend = _BoundedBackend(self.backend, admission, cancel) if self.backend is not None else None
         try:
@@ -636,6 +661,12 @@ class WorkerRunner:
         if status is None:
             status, code, output = _child_outcome(records)
         brief = checked.brief.as_dict()
+        if self.team_artifacts is not None:
+            recorded = next((r["usage"] for r in trace.records if r["event"] == "worker_usage"), None)
+            if recorded is None:
+                trace.emit("worker_usage", usage=usage)
+            else:
+                usage = recorded
         result_data = {
             "version": RESULT_SCHEMA_VERSION, "brief_id": brief["brief_id"], "agent_id": agent,
             "attempt": attempt, "status": status.value, "ledger_version": ledger_version, "trust": "untrusted",
@@ -647,26 +678,51 @@ class WorkerRunner:
         if output is not None:
             try:
                 if any(secret and secret in output for secret in self.secrets):
+                    if self.team_artifacts is not None and brief["return"] == "artifact_handle":
+                        raise ArtifactError("artifact_redacted")
                     raise ValueError("protected output")
                 if brief["return"] == "artifact_handle":
-                    handle = check_artifact_handle(strict_json_loads(output))
-                    if self.artifact_bytes is None:
-                        raise ValueError("no artifact resolver")
-                    size = self.artifact_bytes(handle)
+                    payload = None
+                    if self.team_artifacts is not None:
+                        if journal is None:
+                            raise ValueError("artifact requires a completed child journal")
+                        payload = self.team_artifacts.encode(strict_json_loads(output),
+                                                             brief["budget"]["max_artifact_bytes"])
+                        size = len(payload)
+                    else:
+                        handle = check_artifact_handle(strict_json_loads(output))
+                        if self.artifact_bytes is None:
+                            raise ValueError("no artifact resolver")
+                        size = self.artifact_bytes(handle)
                     if type(size) is not int or not 0 <= size <= brief["budget"]["max_artifact_bytes"]:
                         raise Exhausted("artifact_bytes")
-                    if admission is not None:
-                        admission.charge("artifact_bytes", size)
+                    returns = [r for r in trace.records if r["event"] == "artifact_return"]
+                    if not returns:
+                        if admission is not None:
+                            admission.charge("artifact_bytes", size)
+                        elif self.team_artifacts is None:
+                            raise Exhausted("artifact_bytes")
+                        else:
+                            self.budget.recover_artifact(checked.brief.as_dict()["role"], size)
                         trace.emit("artifact_return", bytes=size)
-                    elif not any(record["event"] == "artifact_return" and record["bytes"] == size for record in trace.records):
-                        raise Exhausted("artifact_bytes")
+                    elif len(returns) != 1 or returns[0]["bytes"] != size:
+                        raise WorkerEvidenceError("attempt.jsonl/artifact_return")
+                    if payload is not None:
+                        record = self.team_artifacts.put_encoded(payload, episode_id=journal.stem,
+                                                                 event_seq=trace.records[0]["team_event_seq"])
+                        handle = record.handle
+                        result_data.update(artifact_bytes=size, artifact_sha256=record.sha256)
                     result_data["artifact_handle"] = handle
                 else:
                     result_data["value_json"] = canonical_bytes(strict_json_loads(output)).decode()
                 result = checked.compiler.parse_result(canonical_bytes(result_data).decode(), checked.brief)
-            except (ValueError, BriefError, Exhausted, LookupError) as exc:
+            except (ValueError, BriefError, Exhausted, LookupError, ArtifactError) as exc:
                 status = ResultStatus.BUDGET_EXHAUSTED if isinstance(exc, Exhausted) else ResultStatus.FAILED
                 code = "budget_exhausted" if isinstance(exc, Exhausted) else "invalid_output"
+                if isinstance(exc, ArtifactError):
+                    code = exc.code
+                result_data.pop("artifact_bytes", None)
+                result_data.pop("artifact_sha256", None)
                 result_data.update(status=status.value, error_code=code, summary=status.value.replace("_", " "),
                                    artifact_handle=None, value_json=None)
                 result = Result(result_data)
@@ -816,7 +872,7 @@ class WorkerPort:
             return None, code
         sink.emit("brief_committed", **key, delegation_sha256=identity)
         relative = attempt_directory(agent, brief, attempt)
-        sink.emit("worker_started", **key, path=relative, ledger_version=ledger_version)
+        started = sink.emit("worker_started", **key, path=relative, ledger_version=ledger_version)
         sink.sync()
         ctx.worker_attempt = key
         old = self.recorded.get((agent, brief.sha256, attempt))
@@ -833,9 +889,11 @@ class WorkerPort:
                     exc.seq = old["seq"] if old else sink.seq
                     raise
             else:
+                coordinator = ctx.kernel.orchestrator
+                decisions = coordinator.bindings(brief, ledger_version) if coordinator is not None else ()
                 work = partial(self.runner.run, brief, parent=parent, agent=agent, attempt=attempt,
                                ledger_version=ledger_version, cancel=self.events[agent], checked=checked,
-                               admission=admission)
+                               admission=admission, team_event_seq=started["seq"], decisions=decisions)
                 report = await asyncio.get_running_loop().run_in_executor(self.runner.runtime.episode_executor, work)
             trace = AttemptTrace.read(self.run_dir / relative / "attempt.jsonl", complete=True)
             if not trace or canonical_hash(trace[0]["identity"]) != identity:
@@ -893,7 +951,8 @@ class SteadyhandWorker(Actor):
         if pending is None:
             if rejection in {"budget_overflow", "excess_fan_out"}:
                 return Step.fail("budget_exhausted", rejection)
-            return Step.fail("did_not_fit" if rejection == "did_not_fit" else "invalid_message", rejection)
+            code = {"did_not_fit": "did_not_fit", "sandbox_unavailable": "unsupported"}.get(rejection, "invalid_message")
+            return Step.fail(code, rejection)
 
         async def reply() -> Step:
             report = await pending

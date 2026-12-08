@@ -162,6 +162,7 @@ class SwitchboardRuntime:
         self._roles = _RoleAdmission(aging_s)
         self._ordinary_gate = threading.BoundedSemaphore(plan.agent_slots - 1) if control_slot == "reserved" else None
         self._executor: ThreadPoolExecutor | None = None
+        self._control_executor: ThreadPoolExecutor | None = None
         self._executor_lock = threading.Lock()
         self._kernels: dict[str, Callable[[], Mapping[str, Any]]] = {}
         self._closed = False
@@ -185,8 +186,11 @@ class SwitchboardRuntime:
         self._closed = True
         with self._executor_lock:
             executor, self._executor = self._executor, None
+            control, self._control_executor = self._control_executor, None
         if executor is not None:
             executor.shutdown(wait=True)
+        if control is not None:
+            control.shutdown(wait=True)
         self.plumbline.close()
 
     def __enter__(self) -> SwitchboardRuntime:
@@ -220,6 +224,16 @@ class SwitchboardRuntime:
                 self._executor = ThreadPoolExecutor(max_workers=self.plan.workers,
                                                     thread_name_prefix="switchboard-episode")
             return self._executor
+
+    @property
+    def control_executor(self) -> ThreadPoolExecutor:
+        """Let control calls reach the shared slot queue while leaf episodes occupy their threads."""
+        with self._executor_lock:
+            if self._closed:
+                raise RuntimeError("the runtime is closed")
+            if self._control_executor is None:
+                self._control_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="switchboard-control")
+            return self._control_executor
 
     # Model calls (one admission path)
 
@@ -344,7 +358,8 @@ class LiveModelPort:
         loop = asyncio.get_running_loop()
         if self.supervised_runner is not None:
             reply, call = await loop.run_in_executor(
-                self.runtime.episode_executor, self._supervised_call, agent_id, role, purpose, call_index, occurrence,
+                self.runtime.control_executor if self.supervised_runner.team_artifacts is not None
+                else self.runtime.episode_executor, self._supervised_call, agent_id, role, purpose, call_index, occurrence,
                 request, request_sha256)
         else:
             reply, call = await loop.run_in_executor(

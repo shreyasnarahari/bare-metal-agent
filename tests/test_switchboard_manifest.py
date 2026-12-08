@@ -61,7 +61,7 @@ def test_the_manifest_validates_versions_context_topology_evidence_and_slugs():
         "artifact": None, "ledger": None}
     with pytest.raises(SwitchboardError, match="total_context"):
         manifest_for(spec, serving={"per_slot_context": 16384, "total_slots": 2, "total_context": 16384})
-    with pytest.raises(Unsupported, match="not enabled"):
+    with pytest.raises(Unsupported, match="pinned supervised"):
         manifest_for(spec, topology="orchestrator")
     with pytest.raises(SwitchboardError, match="evidence_class"):
         manifest_for(spec, evidence_class="model_score")

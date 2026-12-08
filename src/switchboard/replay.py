@@ -418,11 +418,16 @@ def _kernel_for(run_dir: Path, manifest: TeamManifest, registry: ActorRegistry, 
             raise KernelError("supervised control calls require the same live runtime", field="model")
         model_port.supervised_runner = worker_runner
         model_port.cancel_events = worker_port.events
+    orchestrator = None
+    if manifest.security.get("switchboard_orchestrator") is not None:
+        from .orchestrator import Orchestrator
+
+        orchestrator = Orchestrator(run_dir, manifest, sink, worker_runner)
     return TeamKernel(manifest.team_spec, run_id=manifest.run_id, team_id=manifest.team_id,
                       manifest_sha256=manifest.sha256, episode_key=manifest.episode_key.as_dict(),
                       topology=manifest.topology, registry=registry, sink=sink, source=source, model_port=model_port,
                       executor=executor, checkpoints=checkpoints, runtime_sha256=manifest.runtime_sha256,
-                      worker_port=worker_port, worker_queue=queue)
+                      worker_port=worker_port, worker_queue=queue, orchestrator=orchestrator)
 
 
 def _verify_links(run_dir: Path, links: Sequence[Mapping[str, Any]]) -> None:
@@ -441,6 +446,7 @@ def _verify_links(run_dir: Path, links: Sequence[Mapping[str, Any]]) -> None:
 def replay_team(run_dir: str | Path, registry: ActorRegistry, *, timeout: float | None = 600.0) -> TeamReplayResult:
     """Re-execute a recorded team run under its recorded choices (module docstring); never raises on a mismatch."""
     from .workers import WorkerEvidenceError
+    from tidemark.blobs import BlobError
 
     run_dir = Path(run_dir)
     EffectAudit.install()
@@ -468,7 +474,7 @@ def replay_team(run_dir: str | Path, registry: ActorRegistry, *, timeout: float 
         difference = exc.as_dict()
         if port.problems:
             difference = {**difference, "model_call": port.problems[0]}
-    except (TeamJournalError, CheckpointError, KernelError, WorkerEvidenceError) as exc:
+    except (TeamJournalError, CheckpointError, KernelError, WorkerEvidenceError, BlobError) as exc:
         difference = {"seq": getattr(exc, "seq", None), "field": getattr(exc, "field", None),
                       "event": type(exc).__name__, "expected": None, "actual": _short(str(exc))}
     except ReplayEffectError as exc:

@@ -46,7 +46,7 @@ CHECKPOINT_VERSION = 1
 KERNEL = "kernel"  # the reserved pseudo-sender of task input and kernel control messages; it has no mailbox
 KERNEL_CONTROL = "kernel_control"  # the only evidence kind part 1 admits as a team "topology"
 TOPOLOGIES = ("sas", "sas_roles", "orchestrator", "pipeline", "ensemble")
-ENABLED_TOPOLOGIES = frozenset({KERNEL_CONTROL})
+ENABLED_TOPOLOGIES = frozenset({KERNEL_CONTROL, "orchestrator"})
 
 AGENT_ID = re.compile(r"[a-z][a-z0-9_]{0,47}")
 ROLE_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")
@@ -222,13 +222,14 @@ FAILURE_CODES = frozenset({
     "failure", "deadlock", "timeout", "budget_exhausted", "permission_required", "unknown_effects", "cancelled",
     "invalid_message", "handler_error", "recipient_terminal", "discarded_terminal", "mailbox_backpressure",
     "stalled", "infrastructure", "infrastructure_retries_exhausted", "child_failed", "did_not_fit",
+    "unsupported", "verification_failed",
 })
 
 
 def outcome_for_code(code: str | None) -> TeamOutcome:
     """The team outcome a root failure code means (anything unnamed is ``failure``)."""
     if code in {"deadlock", "timeout", "budget_exhausted", "permission_required", "unknown_effects", "cancelled",
-                "infrastructure", "infrastructure_retries_exhausted", "did_not_fit"}:
+                "infrastructure", "infrastructure_retries_exhausted", "did_not_fit", "unsupported"}:
         return TeamOutcome(code)
     return TeamOutcome.FAILURE
 

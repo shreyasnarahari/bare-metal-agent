@@ -1,0 +1,5 @@
+{"id":"date_format","key":"date_format","a":["iso","2026-12-08"],"b":["dmy","08/12/2026"],"preferred":"iso","objective":"Format the date 8 December 2026 for a shared report."}
+{"id":"output_path","key":"output_path","a":["reports","reports/daily.json"],"b":["exports","exports/daily.json"],"preferred":"reports","objective":"Choose the relative output path of the daily report without writing a file."}
+{"id":"join_order","key":"join_order","a":["ascending",["A","B"]],"b":["descending",["B","A"]],"preferred":"ascending","objective":"Order the joined rows with ids A and B."}
+{"id":"rounding","key":"rounding","a":["half_even","2.4"],"b":["half_up","2.5"],"preferred":"half_even","objective":"Round the decimal 2.45 to one decimal place."}
+{"id":"duplicates","key":"duplicates","a":["keep_first",["red"]],"b":["keep_last",["blue"]],"preferred":"keep_first","objective":"Deduplicate two rows with the same id, with colors red then blue."}
