@@ -966,6 +966,7 @@ def test_the_part8_cells_run_autotune_smoke_ablations_and_report_on_cpu_fakes(tm
 
     import steadyhand
     import tidemark.compaction
+    import tidemark.eval.live
     from tidemark.eval.suite_agents import CarryingCompactor, OverlapJudge
     from tidemark.runtime import ResourceSampler
     from tidemark.scheduler import Scheduler, SchedulerPlan
@@ -974,6 +975,9 @@ def test_the_part8_cells_run_autotune_smoke_ablations_and_report_on_cpu_fakes(tm
     monkeypatch.setattr(steadyhand, "SteadyhandClient", TimedFakeLive)
     monkeypatch.setattr(tidemark.compaction, "ToolsmithCompactor", lambda service, slots=None: CarryingCompactor())
     monkeypatch.setattr(tidemark.compaction, "ToolsmithJudge", lambda factory, config, slots=None: OverlapJudge())
+    # Exercise resume from a different serving shape independently of CPU timing noise.
+    monkeypatch.setattr(tidemark.eval.live, "better",
+                        lambda candidate, _incumbent, **_: candidate.dimension == "batch" and candidate.correct)
     monkeypatch.setenv("TIDEMARK_GRID_TASKS", "tm7_memory_courier_n05")
     monkeypatch.setenv("TIDEMARK_GRID_MAX", "3")
     monkeypatch.setenv("TIDEMARK_SMOKE7_TASKS", "2")
@@ -996,6 +1000,7 @@ def test_the_part8_cells_run_autotune_smoke_ablations_and_report_on_cpu_fakes(tm
         assert "did_not_fit" in grid["measurements"][2]["problems"][0]
         plan = namespace["TIDEMARK_PLAN"]
         assert plan.sha256() == grid["selected_plan_sha256"] and plan.per_slot_context == 16384
+        assert plan.ubatch_size == 1024
         assert str(plan.batch_size) in namespace["TIDEMARK_ACTIVE"]["server"].args  # the server runs the winner's shape
         assert namespace["TIDEMARK_SERVING"]["capacity_plan_sha256"] == plan.sha256()
         assert len(list((records / "capacity").glob("grid-wide-*.json"))) == 1
