@@ -1,0 +1,3 @@
+{"topic_category": "synthetic", "coordination_category": "test_case", "content": "Please write a program called Synthetic1 that adds two numbers.", "requirements": ["Provide add() for case 1.", "Include a docstring."], "id": 1}
+{"topic_category": "synthetic", "coordination_category": "test_case", "content": "Please write a program called Synthetic2 that adds two numbers.", "requirements": ["Provide add() for case 2.", "Include a docstring."], "id": 2}
+{"topic_category": "synthetic", "coordination_category": "test_case", "content": "Please write a program called Synthetic3 that adds two numbers. INVALID_JUDGE", "requirements": ["Provide add() for case 3.", "Include a docstring."], "id": 3}

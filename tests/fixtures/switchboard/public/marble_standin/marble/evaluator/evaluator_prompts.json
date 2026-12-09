@@ -1,0 +1,2 @@
+{"research": {"task_evaluation": {"prompt": "Judge research. Task: {task}\nResult: {result}\nReturn JSON with innovation, safety, feasibility."}},
+ "coding": {"code_quality": {"prompt": "Judge code quality. Task: {task_description}\nSolution:\n{solution}\nReturn JSON with instruction_following, executability, consistency, quality."}}}

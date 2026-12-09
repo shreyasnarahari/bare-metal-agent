@@ -1,0 +1,729 @@
+{
+ "version": 1,
+ "name": "switchboard_mast_map_v1",
+ "sources": {
+  "definitions": {
+   "repository": "https://github.com/multi-agent-systems-failure-taxonomy/MAST",
+   "commit": "a70542e541b2104ef8fcd785778179e173fb8d70",
+   "path": "taxonomy_definitions_examples/definitions.txt",
+   "sha256": "bfefa4f2c788fa1658f6879afa8a2b4577a027f224ce3e3b6ba0927dfd82f9ce"
+  },
+  "judge_notebook": {
+   "path": "llm_judge_pipeline.ipynb",
+   "sha256": "0a40d8e29d766f27eb0d436ee9d4d41b0da0777a05f540991a56e5154ef2e850"
+  },
+  "human_data": {
+   "repository": "mcemri/MAST-Data",
+   "revision": "95118ac951421753cf1deb87ddea3b01e693c41b",
+   "path": "MAD_human_labelled_dataset.json",
+   "sha256": "30a0c4075078e9a1b8c39bc608d2b5156cc64c6bda1f6fd262786eb81ff4a286"
+  }
+ },
+ "categories": {
+  "FC1": "specification and system design",
+  "FC2": "inter-agent misalignment",
+  "FC3": "task verification"
+ },
+ "canonical": [
+  {
+   "key": "disobey_task_specification",
+   "category": "FC1",
+   "definitions_code": "1.1",
+   "definitions_name": "Disobey Task Specification",
+   "notebook_code": "1.1",
+   "notebook_name": "Disobey Task Specification"
+  },
+  {
+   "key": "disobey_role_specification",
+   "category": "FC1",
+   "definitions_code": "1.2",
+   "definitions_name": "Disobey Role Specification",
+   "notebook_code": "1.2",
+   "notebook_name": "Disobey Role Specification"
+  },
+  {
+   "key": "step_repetition",
+   "category": "FC1",
+   "definitions_code": "1.3",
+   "definitions_name": "Step Repetition",
+   "notebook_code": "1.3",
+   "notebook_name": "Step Repetition"
+  },
+  {
+   "key": "loss_of_conversation_history",
+   "category": "FC1",
+   "definitions_code": "1.4",
+   "definitions_name": "Loss of Conversation History",
+   "notebook_code": "1.4",
+   "notebook_name": "Loss of Conversation History"
+  },
+  {
+   "key": "unaware_of_termination_conditions",
+   "category": "FC1",
+   "definitions_code": "1.5",
+   "definitions_name": "Unaware of Termination Conditions",
+   "notebook_code": "1.5",
+   "notebook_name": "Unaware of Termination Conditions"
+  },
+  {
+   "key": "conversation_reset",
+   "category": "FC2",
+   "definitions_code": "2.1",
+   "definitions_name": "Conversation Reset",
+   "notebook_code": "2.1",
+   "notebook_name": "Conversation Reset"
+  },
+  {
+   "key": "fail_to_ask_for_clarification",
+   "category": "FC2",
+   "definitions_code": "2.2",
+   "definitions_name": "Fail to Ask for Clarification",
+   "notebook_code": "2.2",
+   "notebook_name": "Fail to Ask for Clarification"
+  },
+  {
+   "key": "task_derailment",
+   "category": "FC2",
+   "definitions_code": "2.3",
+   "definitions_name": "Task Derailment",
+   "notebook_code": "2.3",
+   "notebook_name": "Task Derailment"
+  },
+  {
+   "key": "information_withholding",
+   "category": "FC2",
+   "definitions_code": "2.4",
+   "definitions_name": "Information Withholding",
+   "notebook_code": "2.4",
+   "notebook_name": "Information Withholding"
+  },
+  {
+   "key": "ignored_other_agents_input",
+   "category": "FC2",
+   "definitions_code": "2.5",
+   "definitions_name": "Ignored Other Agent's Input",
+   "notebook_code": "2.5",
+   "notebook_name": "Ignored Other Agent's Input"
+  },
+  {
+   "key": "reasoning_action_mismatch",
+   "category": "FC2",
+   "definitions_code": "2.6",
+   "definitions_name": "Action-Reasoning Mismatch",
+   "notebook_code": "2.6",
+   "notebook_name": "Action-Reasoning Mismatch"
+  },
+  {
+   "key": "premature_termination",
+   "category": "FC3",
+   "definitions_code": "3.1",
+   "definitions_name": "Premature Termination",
+   "notebook_code": "3.1",
+   "notebook_name": "Premature Termination"
+  },
+  {
+   "key": "weak_verification",
+   "category": "FC3",
+   "definitions_code": "3.2",
+   "definitions_name": "Weak Verification",
+   "notebook_code": "3.3",
+   "notebook_name": "Weak Verification"
+  },
+  {
+   "key": "no_or_incorrect_verification",
+   "category": "FC3",
+   "definitions_code": "3.3",
+   "definitions_name": "No or Incorrect Verification",
+   "notebook_code": "3.2",
+   "notebook_name": "No or Incorrect Verification"
+  }
+ ],
+ "rounds": {
+  "Round 1": {
+   "labels": [
+    {
+     "position": 0,
+     "label_code": "1.1",
+     "title": "Poor task constraint compliance",
+     "text_sha256": "3b15eb60f0b864f68ae7dd34318b0a7cbfcd63762d81567d2285da8c1a6c536a",
+     "canonical": "disobey_task_specification",
+     "basis": "definition_equivalent"
+    },
+    {
+     "position": 1,
+     "label_code": "1.2",
+     "title": "Inconsistency between reasoning and action",
+     "text_sha256": "efa3c388d485e8531a299db35e173703aa2232f4b33ba0cdf3b841e709925645",
+     "canonical": "reasoning_action_mismatch",
+     "basis": "definition_text_embedded_in_generalizability_2.6"
+    },
+    {
+     "position": 2,
+     "label_code": "1.3",
+     "title": "Undetected conversation ambiguities and contradictions",
+     "text_sha256": "ba96bcce69edd4c90d2ebd6abdfd0265aa3b78bed69c9305c75cf68b3e5cfea9",
+     "canonical": null,
+     "basis": "unmapped:no_canonical_mode"
+    },
+    {
+     "position": 3,
+     "label_code": "1.4",
+     "title": "Fail to elicit clarification",
+     "text_sha256": "112af952e898a996b463aec0ea6db660a38d613f879aa4e1f1578d51d21a5736",
+     "canonical": "fail_to_ask_for_clarification",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 4,
+     "label_code": "1.5",
+     "title": "Unaware of stopping conditions",
+     "text_sha256": "a3e557329c10af209a8865ec851117e5d72b45742498d174a4e1a86fbef6024c",
+     "canonical": "unaware_of_termination_conditions",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 5,
+     "label_code": "2.1",
+     "title": "Unbatched repetitive execution",
+     "text_sha256": "d0002161d17ecfbd4e7df0a74cbbdaf1276055d8b397afb81c5b5ff86cbd147d",
+     "canonical": null,
+     "basis": "unmapped:no_canonical_mode"
+    },
+    {
+     "position": 6,
+     "label_code": "2.2",
+     "title": "Step repetition",
+     "text_sha256": "9782903b2645da399d9b2cc42ea538d68db528be265aab8001fba27e197afaa4",
+     "canonical": "step_repetition",
+     "basis": "name_equivalent"
+    },
+    {
+     "position": 7,
+     "label_code": "2.3",
+     "title": "Backtracking interruption",
+     "text_sha256": "4d814eb0e4cd2e131138d183ce7bc691e5e6708f60f586f2574ca410c029eb89",
+     "canonical": "loss_of_conversation_history",
+     "basis": "definition_text_identical_to_definitions_1.4"
+    },
+    {
+     "position": 8,
+     "label_code": "2.4",
+     "title": "Conversation reset",
+     "text_sha256": "5bd8299231a8ba49ca1bbdf0f4a95165aaabbf094efebaffaf649830487df98d",
+     "canonical": "conversation_reset",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 9,
+     "label_code": "2.5",
+     "title": "Derailment from task",
+     "text_sha256": "52c7ad36694ccabe2977e7110f766f1a28dab642eb9cfd17abea3d21bcccbffd",
+     "canonical": "task_derailment",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 10,
+     "label_code": "2.6",
+     "title": "Disobey role specification",
+     "text_sha256": "aa07c34dab8c0d0eca71ca61cc455929e29a941c869a765b5da6441d95dddc3b",
+     "canonical": "disobey_role_specification",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 11,
+     "label_code": "3.1",
+     "title": "Disagreement induced inaction",
+     "text_sha256": "5a6480d48001f4d2d41c8a2db2b7404a080f1f70a46dcabb51b1788eaa864a30",
+     "canonical": null,
+     "basis": "unmapped:no_canonical_mode"
+    },
+    {
+     "position": 12,
+     "label_code": "3.2",
+     "title": "Withholding relevant information",
+     "text_sha256": "30664b5b93afe0a1f0ef303a4264d212292e3d948dae1d14d6cec8c67f2682f6",
+     "canonical": "information_withholding",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 13,
+     "label_code": "3.3",
+     "title": "Ignoring suggestions from agents",
+     "text_sha256": "8daaabf402c9b57f52b517f6bdf52dae2a511b2fd23c98ac7d1edb7565b7a6c2",
+     "canonical": "ignored_other_agents_input",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 14,
+     "label_code": "3.4",
+     "title": "Waiting for known information",
+     "text_sha256": "d4b659e2650199c875bf63222ebbdb7be6d8754f1881799389e9717c88652b24",
+     "canonical": null,
+     "basis": "unmapped:no_canonical_mode"
+    },
+    {
+     "position": 15,
+     "label_code": "4.1",
+     "title": "Ill specified termination condition leading to premature termination",
+     "text_sha256": "b0fab666fdbd382c94588d6bda70bcbad799f61f85102f0d702d255ff532c8c8",
+     "canonical": "premature_termination",
+     "basis": "definition_text_identical_to_definitions_3.1"
+    },
+    {
+     "position": 16,
+     "label_code": "4.3",
+     "title": "Lack of critical verification",
+     "text_sha256": "f460305adb7e46ce92ffce25022bcb64752357072f097051c7cbbc7e991de726",
+     "canonical": "weak_verification",
+     "basis": "definition_equivalent_to_definitions_3.2_weak_verification"
+    },
+    {
+     "position": 17,
+     "label_code": "4.2",
+     "title": "Lack of result verification",
+     "text_sha256": "908508e52eab129e814a89ada7de617713351a6231bd2424bf4f624f7216fe85",
+     "canonical": "no_or_incorrect_verification",
+     "basis": "definition_equivalent_to_definitions_3.3"
+    }
+   ],
+   "label_count": 18,
+   "unmapped": [
+    "Undetected conversation ambiguities and contradictions",
+    "Unbatched repetitive execution",
+    "Disagreement induced inaction",
+    "Waiting for known information"
+   ],
+   "canonical_absent": []
+  },
+  "Round 2": {
+   "labels": [
+    {
+     "position": 0,
+     "label_code": "1.1",
+     "title": "Poor task constraint compliance",
+     "text_sha256": "3b15eb60f0b864f68ae7dd34318b0a7cbfcd63762d81567d2285da8c1a6c536a",
+     "canonical": "disobey_task_specification",
+     "basis": "definition_equivalent"
+    },
+    {
+     "position": 1,
+     "label_code": "1.2",
+     "title": "Inconsistency between reasoning and action",
+     "text_sha256": "efa3c388d485e8531a299db35e173703aa2232f4b33ba0cdf3b841e709925645",
+     "canonical": "reasoning_action_mismatch",
+     "basis": "definition_text_embedded_in_generalizability_2.6"
+    },
+    {
+     "position": 2,
+     "label_code": "1.3",
+     "title": "Unaware of stopping conditions",
+     "text_sha256": "bb83d33c0bc1b30c932bb78cd5e792ff73ff59acdfa689fb74bd4f9845feee38",
+     "canonical": "unaware_of_termination_conditions",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 3,
+     "label_code": "1.4",
+     "title": "Unbatched repetitive execution",
+     "text_sha256": "987a3f2aacaed92d1ab091c243502d967990e6c8454965764425647421b1e239",
+     "canonical": null,
+     "basis": "unmapped:no_canonical_mode"
+    },
+    {
+     "position": 4,
+     "label_code": "1.5",
+     "title": "Step repetition",
+     "text_sha256": "71242ef7c97e38bb3f648a09d7abf0f68a0216dd9c822fc6da8691b88942cd31",
+     "canonical": "step_repetition",
+     "basis": "name_equivalent"
+    },
+    {
+     "position": 5,
+     "label_code": "1.6",
+     "title": "Backtracking interruption",
+     "text_sha256": "3af424e9cee335dc80efbccf4433cd76434df157c33dbfe961f787eb7e17c59c",
+     "canonical": "loss_of_conversation_history",
+     "basis": "definition_text_identical_to_definitions_1.4"
+    },
+    {
+     "position": 6,
+     "label_code": "1.7",
+     "title": "Disobey role specification",
+     "text_sha256": "3f0e7b842fd9c6693afb2e45c4a4deee51a4217a1ff4b751841a8d0cf3d62bb7",
+     "canonical": "disobey_role_specification",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 7,
+     "label_code": "2.1",
+     "title": "Conversation reset",
+     "text_sha256": "ec5749a7b65aa666233f32592672c597b1483a6dd242779ce88bf887b13bb490",
+     "canonical": "conversation_reset",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 8,
+     "label_code": "2.2",
+     "title": "Fail to elicit clarification",
+     "text_sha256": "77ed9a2276aa42a9d9cbcea0d79b2c50674dfb9519b8ba8e3ea8e8773c684695",
+     "canonical": "fail_to_ask_for_clarification",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 9,
+     "label_code": "2.3",
+     "title": "Derailment from task",
+     "text_sha256": "55f0e9d49964896f662118c0bd283aff663add368ecb75dc0c02e7535a7325ed",
+     "canonical": "task_derailment",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 10,
+     "label_code": "2.4",
+     "title": "Undetected conversation ambiguities and contradictions",
+     "text_sha256": "21a98791bcd6adeacc06542c523ee89ccb74a2c64dda668f764faff0979c7b74",
+     "canonical": null,
+     "basis": "unmapped:no_canonical_mode"
+    },
+    {
+     "position": 11,
+     "label_code": "2.5",
+     "title": "Disagreement induced inaction",
+     "text_sha256": "26c3843646075ea359f0c6859ce82b4d6c6fa2ec6ea60249b4deeb966c820d6f",
+     "canonical": null,
+     "basis": "unmapped:no_canonical_mode"
+    },
+    {
+     "position": 12,
+     "label_code": "2.6",
+     "title": "Withholding relevant information",
+     "text_sha256": "cbe5a21f671905eab669153d1804527eaae7884fd62ffc4e93029a3a8a67afbb",
+     "canonical": "information_withholding",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 13,
+     "label_code": "2.7",
+     "title": "Ignoring suggestions from agents",
+     "text_sha256": "9b296c7b7d660182e6a9f86944d4fe798a57d2b169b4689b8fafa5e90a7971ac",
+     "canonical": "ignored_other_agents_input",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 14,
+     "label_code": "3.1",
+     "title": "Ill specified termination condition leading to premature termination",
+     "text_sha256": "a6df470be4532334b33399e76b49ce9b947b12bb0f782c8fbeae6531fb6efaef",
+     "canonical": "premature_termination",
+     "basis": "definition_text_identical_to_definitions_3.1"
+    },
+    {
+     "position": 15,
+     "label_code": "3.2",
+     "title": "Lack of critical verification",
+     "text_sha256": "7a9090540d6115b73ca843a995232c2596448e417c41a6bc50f42a9c7c820700",
+     "canonical": "weak_verification",
+     "basis": "definition_equivalent_to_definitions_3.2_weak_verification"
+    },
+    {
+     "position": 16,
+     "label_code": "3.3",
+     "title": "Lack of result verification",
+     "text_sha256": "c03a6cc00be8402d61b2c5a51f8c4051bd6f471394903bd3723a154d3251a292",
+     "canonical": "no_or_incorrect_verification",
+     "basis": "definition_equivalent_to_definitions_3.3"
+    }
+   ],
+   "label_count": 17,
+   "unmapped": [
+    "Unbatched repetitive execution",
+    "Undetected conversation ambiguities and contradictions",
+    "Disagreement induced inaction"
+   ],
+   "canonical_absent": []
+  },
+  "Round 3": {
+   "labels": [
+    {
+     "position": 0,
+     "label_code": "1.1",
+     "title": "Poor task constraint compliance",
+     "text_sha256": "3b15eb60f0b864f68ae7dd34318b0a7cbfcd63762d81567d2285da8c1a6c536a",
+     "canonical": "disobey_task_specification",
+     "basis": "definition_equivalent"
+    },
+    {
+     "position": 1,
+     "label_code": "1.2",
+     "title": "Inconsistency between reasoning and action",
+     "text_sha256": "efa3c388d485e8531a299db35e173703aa2232f4b33ba0cdf3b841e709925645",
+     "canonical": "reasoning_action_mismatch",
+     "basis": "definition_text_embedded_in_generalizability_2.6"
+    },
+    {
+     "position": 2,
+     "label_code": "1.3",
+     "title": "Unaware of stopping conditions",
+     "text_sha256": "bb83d33c0bc1b30c932bb78cd5e792ff73ff59acdfa689fb74bd4f9845feee38",
+     "canonical": "unaware_of_termination_conditions",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 3,
+     "label_code": "1.4",
+     "title": "Unbatched repetitive execution",
+     "text_sha256": "987a3f2aacaed92d1ab091c243502d967990e6c8454965764425647421b1e239",
+     "canonical": null,
+     "basis": "unmapped:no_canonical_mode"
+    },
+    {
+     "position": 4,
+     "label_code": "1.5",
+     "title": "Step repetition",
+     "text_sha256": "f81e625fee2255821a214891ab7f4e99ddef71527f3efd51bcacf653137bc40b",
+     "canonical": "step_repetition",
+     "basis": "name_equivalent"
+    },
+    {
+     "position": 5,
+     "label_code": "1.6",
+     "title": "Backtracking interruption",
+     "text_sha256": "3af424e9cee335dc80efbccf4433cd76434df157c33dbfe961f787eb7e17c59c",
+     "canonical": "loss_of_conversation_history",
+     "basis": "definition_text_identical_to_definitions_1.4"
+    },
+    {
+     "position": 6,
+     "label_code": "1.7",
+     "title": "Disobey role specification",
+     "text_sha256": "3f0e7b842fd9c6693afb2e45c4a4deee51a4217a1ff4b751841a8d0cf3d62bb7",
+     "canonical": "disobey_role_specification",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 7,
+     "label_code": "2.1",
+     "title": "Conversation reset",
+     "text_sha256": "ec5749a7b65aa666233f32592672c597b1483a6dd242779ce88bf887b13bb490",
+     "canonical": "conversation_reset",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 8,
+     "label_code": "2.2",
+     "title": "Fail to elicit clarification",
+     "text_sha256": "77ed9a2276aa42a9d9cbcea0d79b2c50674dfb9519b8ba8e3ea8e8773c684695",
+     "canonical": "fail_to_ask_for_clarification",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 9,
+     "label_code": "2.3",
+     "title": "Derailment from task",
+     "text_sha256": "55f0e9d49964896f662118c0bd283aff663add368ecb75dc0c02e7535a7325ed",
+     "canonical": "task_derailment",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 10,
+     "label_code": "2.4",
+     "title": "Undetected conversation ambiguities and contradictions",
+     "text_sha256": "13b34b581deb161b3a65886a3577b6b49e570754036c462ca1ab30c14c181bf5",
+     "canonical": null,
+     "basis": "unmapped:no_canonical_mode"
+    },
+    {
+     "position": 11,
+     "label_code": "2.5",
+     "title": "Disagreement induced inaction",
+     "text_sha256": "26c3843646075ea359f0c6859ce82b4d6c6fa2ec6ea60249b4deeb966c820d6f",
+     "canonical": null,
+     "basis": "unmapped:no_canonical_mode"
+    },
+    {
+     "position": 12,
+     "label_code": "2.6",
+     "title": "Withholding relevant information",
+     "text_sha256": "cbe5a21f671905eab669153d1804527eaae7884fd62ffc4e93029a3a8a67afbb",
+     "canonical": "information_withholding",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 13,
+     "label_code": "2.7",
+     "title": "Ignoring suggestions from agents",
+     "text_sha256": "9b296c7b7d660182e6a9f86944d4fe798a57d2b169b4689b8fafa5e90a7971ac",
+     "canonical": "ignored_other_agents_input",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 14,
+     "label_code": "3.1",
+     "title": "Ill specified termination condition leading to premature termination",
+     "text_sha256": "a6df470be4532334b33399e76b49ce9b947b12bb0f782c8fbeae6531fb6efaef",
+     "canonical": "premature_termination",
+     "basis": "definition_text_identical_to_definitions_3.1"
+    },
+    {
+     "position": 15,
+     "label_code": "3.2",
+     "title": "Lack of critical verification",
+     "text_sha256": "7a9090540d6115b73ca843a995232c2596448e417c41a6bc50f42a9c7c820700",
+     "canonical": "weak_verification",
+     "basis": "definition_equivalent_to_definitions_3.2_weak_verification"
+    },
+    {
+     "position": 16,
+     "label_code": "3.3",
+     "title": "Lack of result verification",
+     "text_sha256": "c03a6cc00be8402d61b2c5a51f8c4051bd6f471394903bd3723a154d3251a292",
+     "canonical": "no_or_incorrect_verification",
+     "basis": "definition_equivalent_to_definitions_3.3"
+    }
+   ],
+   "label_count": 17,
+   "unmapped": [
+    "Unbatched repetitive execution",
+    "Undetected conversation ambiguities and contradictions",
+    "Disagreement induced inaction"
+   ],
+   "canonical_absent": []
+  },
+  "Generlazability": {
+   "labels": [
+    {
+     "position": 0,
+     "label_code": "1.1",
+     "title": "Disobey Task Specification",
+     "text_sha256": "d0622a7aef9aee60d26bb94cdb2e634ceec98bd75f336bc7ead99f739bf8b9ac",
+     "canonical": "disobey_task_specification",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 1,
+     "label_code": "1.2",
+     "title": "Disobey Role Specification",
+     "text_sha256": "51654fbd5681eb811f8ded27f380843838db70a8ba075b42413a0222625a7526",
+     "canonical": "disobey_role_specification",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 2,
+     "label_code": "1.3",
+     "title": "Step Repetition",
+     "text_sha256": "e602730dec990a021b8e32a5cdcae5456914a62e3c25b17a2534fc8b9106d9cd",
+     "canonical": "step_repetition",
+     "basis": "name_equivalent"
+    },
+    {
+     "position": 3,
+     "label_code": "1.4",
+     "title": "Loss of Conversation History",
+     "text_sha256": "35a4145d069cd151afa17735d90e8a7dce9d8f0d790293aac0739bda59089047",
+     "canonical": "loss_of_conversation_history",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 4,
+     "label_code": "1.5",
+     "title": "Unaware of Termination Conditions",
+     "text_sha256": "2f82dd81c1c206abb33d5a070fbd94e057404f19b15db45f5144de830fc22278",
+     "canonical": "unaware_of_termination_conditions",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 5,
+     "label_code": "2.1",
+     "title": "Conversation reset",
+     "text_sha256": "ec5749a7b65aa666233f32592672c597b1483a6dd242779ce88bf887b13bb490",
+     "canonical": "conversation_reset",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 6,
+     "label_code": "2.2",
+     "title": "Fail to ask for clarification",
+     "text_sha256": "67901798beb91812c1792569826da3c9ad602528ba111fc3f31f6f3877ec8b14",
+     "canonical": "fail_to_ask_for_clarification",
+     "basis": "definition_text_identical"
+    },
+    {
+     "position": 7,
+     "label_code": "2.3",
+     "title": "Task derailment",
+     "text_sha256": "26e0c22f68a42402cf3c595461b43037a7bae6e1520c439b3f1c8c451f560dfe",
+     "canonical": "task_derailment",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 8,
+     "label_code": "2.4",
+     "title": "Information Witholding",
+     "text_sha256": "58b4298d968d8f7e69ec7ded8f56fed87ec3f86d5050773911dbd00122e2a480",
+     "canonical": "information_withholding",
+     "basis": "name_equivalent_upstream_spelling"
+    },
+    {
+     "position": 9,
+     "label_code": "2.5",
+     "title": "Ignored Other Agents' Input",
+     "text_sha256": "28e8f2d247c1f1060053616f8774b7934d61d431ec0b284c444dcfc8260bd617",
+     "canonical": "ignored_other_agents_input",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 10,
+     "label_code": "2.6",
+     "title": "Reasoning-Action Mismatch",
+     "text_sha256": "0f5fac032f880628eb3a47f192765e56f676bc5082795fa1d8ef0e604e09e893",
+     "canonical": "reasoning_action_mismatch",
+     "basis": "name_equivalent"
+    },
+    {
+     "position": 11,
+     "label_code": "3.1",
+     "title": "Premature Termination",
+     "text_sha256": "bcab0c77d57d3f832c2e7769c5bb1bb44392d2f5f800521476710e4390f948cd",
+     "canonical": "premature_termination",
+     "basis": "name_and_definition_equivalent"
+    },
+    {
+     "position": 12,
+     "label_code": "3.2",
+     "title": "No or Incomplete Verification",
+     "text_sha256": "9d25e4065af752350a4a03d57b3ebd8b885038fa3ac954e4750493bf8db86536",
+     "canonical": "weak_verification",
+     "basis": "body_text_is_lack_of_critical_verification"
+    },
+    {
+     "position": 13,
+     "label_code": "3.3",
+     "title": "Incorrect Verification",
+     "text_sha256": "9667a4e7b5e648ef5bde73cdba7596233467d776fef86a00a5cef77961c033b6",
+     "canonical": "no_or_incorrect_verification",
+     "basis": "body_text_is_lack_of_result_verification"
+    }
+   ],
+   "label_count": 14,
+   "unmapped": [],
+   "canonical_absent": []
+  }
+ },
+ "caveats": {
+  "Round 2": [
+   "The round's 'Lack of critical verification' text says it is implicitly true when result verification is true and need not be marked; Switchboard never infers that vote."
+  ],
+  "Round 3": [
+   "The round's 'Lack of critical verification' text says it is implicitly true when result verification is true and need not be marked; Switchboard never infers that vote."
+  ],
+  "Generlazability": [
+   "The round's 'Lack of critical verification' text says it is implicitly true when result verification is true and need not be marked; Switchboard never infers that vote."
+  ]
+ },
+ "rules": [
+  "Map by reviewed definition text, name, and category; never by annotation position alone.",
+  "Labels without a canonical counterpart stay listed as unmapped with their raw votes.",
+  "Rounds with different label schemas are reported separately and never pooled as one schema.",
+  "The judge notebook numbers weak and no-or-incorrect verification in the opposite order to definitions.txt; Switchboard keys modes by name, not number."
+ ]
+}

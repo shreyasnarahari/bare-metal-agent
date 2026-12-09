@@ -1,0 +1,239 @@
+{
+ "version": 1,
+ "inspected_utc": "2026-12-08",
+ "verified_utc": "2026-12-09",
+ "note": "Switchboard part 5 evaluation identities. Every file was fetched at its pinned commit or revision and hash-checked; upstream counts are source facts, never run or success counts.",
+ "mast": {
+  "source": {
+   "repository": "https://github.com/multi-agent-systems-failure-taxonomy/MAST",
+   "commit": "a70542e541b2104ef8fcd785778179e173fb8d70",
+   "files": {
+    "taxonomy_definitions_examples/definitions.txt": {
+     "sha256": "bfefa4f2c788fa1658f6879afa8a2b4577a027f224ce3e3b6ba0927dfd82f9ce",
+     "bytes": 13162
+    },
+    "taxonomy_definitions_examples/examples.txt": {
+     "sha256": "3cf84f024eccecbb1f51deddae889bd8d14d55b539002665210555f00fe60964",
+     "bytes": 67469
+    },
+    "llm_judge_pipeline.ipynb": {
+     "sha256": "0a40d8e29d766f27eb0d436ee9d4d41b0da0777a05f540991a56e5154ef2e850",
+     "bytes": 15195
+    }
+   }
+  },
+  "human_data": {
+   "repository": "mcemri/MAST-Data",
+   "redirected_from": "mcemri/MAD",
+   "revision": "95118ac951421753cf1deb87ddea3b01e693c41b",
+   "files": {
+    "MAD_human_labelled_dataset.json": {
+     "sha256": "30a0c4075078e9a1b8c39bc608d2b5156cc64c6bda1f6fd262786eb81ff4a286",
+     "bytes": 2662908,
+     "rows": 19
+    }
+   },
+   "full_file": {
+    "bytes": 199574367,
+    "lfs_sha256": "d636ac63dfc1c6af2d312e862f4b7d383b62d3898d431ccd0e7a79d21d85406f",
+    "needed": false
+   }
+  },
+  "crosswalk": {
+   "path": "evaluation/data/switchboard_mast_map_v1.json",
+   "sha256": "e7749d4de39b5973d034ce68cd8c8c9180cb2c66d42d087544293cea19f6d40f",
+   "bytes": 24840
+  },
+  "judge": {
+   "examples": "none by default; a declared subset is listed by SHA-256 when used",
+   "upstream_default": "the notebook parses yes/no and defaults a missing answer to no; Switchboard never does"
+  }
+ },
+ "marble": {
+  "source": {
+   "repository": "https://github.com/MultiagentBench/MARBLE",
+   "commit": "8892e9cfb69282db568e6b018f2b1cd8eec31ba6",
+   "files": {
+    "pyproject.toml": {
+     "sha256": "642b91ab2d862a258126694d6cf86255c102bee962c9cc8e4fc47b723a17ccce",
+     "bytes": 1756
+    },
+    "marble/main.py": {
+     "sha256": "e9807d339dccb0f3c9d87cb0700142767c1b91c7fc094fc1eb5927121a4c7392",
+     "bytes": 1589
+    },
+    "marble/configs/config.py": {
+     "sha256": "6452d935d1c68aa722985446e7bc2409401336d1df3eeb3d0fc36137d998c4b5",
+     "bytes": 1679
+    },
+    "marble/engine/engine.py": {
+     "sha256": "649867349144d057db96638275568186b67d379d3b07b5a1b4884d17e94c7c52",
+     "bytes": 52743
+    },
+    "marble/graph/agent_graph.py": {
+     "sha256": "ea4940c352ebeefe477e134fa1d27b2353a5d14de92875a2fda3481e5cf383a6",
+     "bytes": 12218
+    },
+    "marble/llms/model_prompting.py": {
+     "sha256": "1d0a860256239876f2c4bfdae32dd0cd9be62315ffcbca88b751ea0fa8033de5",
+     "bytes": 1402
+    },
+    "marble/evaluator/evaluator.py": {
+     "sha256": "cc9234a9003792538acc5e01579f484d16446da696319cb0c34a7f3466990ad8",
+     "bytes": 25214
+    },
+    "marble/evaluator/evaluator_prompts.json": {
+     "sha256": "2820345a34dddd3b05d102b5d059eb25dad6e158ce384a8a4622864fff31360b",
+     "bytes": 8778
+    },
+    "marble/environments/research_env.py": {
+     "sha256": "24d65b9ff111b7309e7ce37e4114799eed6efe78225f414c0943a8bca203b0d8",
+     "bytes": 15300
+    },
+    "marble/environments/coding_env.py": {
+     "sha256": "afd39fb0bd5692869611239be5dc0a5445636301a11be42ebf6abf6fa829608e",
+     "bytes": 1904
+    },
+    "marble/environments/coding_utils/coder.py": {
+     "sha256": "d40a1ba3933be694117c5f34cda02a8068afef93a01daa1de9f4d0d71b1c647d",
+     "bytes": 10687
+    },
+    "marble/environments/coding_utils/tester.py": {
+     "sha256": "b5087b588cd380f48b53bdbfe7a5d2648710413cd3d0704de2a7f3f9feb81cfd",
+     "bytes": 8886
+    },
+    "marble/environments/db_env.py": {
+     "sha256": "1a9aebef53eac4c93e040d0f34837cebc371a8e32217a105c3bce351142ebc8f",
+     "bytes": 27162
+    },
+    "marble/configs/coding_config/coding_config.yaml": {
+     "sha256": "307431797921821c802b8d85a37e192cb81411a8e28db6294a1d317da9a88995",
+     "bytes": 5144
+    },
+    "marble/configs/test_config_research/profile_1.yaml": {
+     "sha256": "59b9ec14332c48dfbe7bd88b667f3f898f951e50e311e86b9efa2e0e5f6d48b0",
+     "bytes": 18147
+    }
+   }
+  },
+  "protocols": [
+   "star",
+   "chain",
+   "tree",
+   "graph"
+  ],
+  "data": {
+   "research": {
+    "path": "multiagentbench/research/research_main.jsonl",
+    "sha256": "1c7583f1ee0583ac12a625fb5c19de7b5983344dde89a2254c1782d6309310e9",
+    "bytes": 1791147,
+    "rows": 100
+   },
+   "coding": {
+    "path": "marble/environments/coding_utils/assets/benchmark.jsonl",
+    "sha256": "5b2165d9ca80758c58cd42d889d3c4b8c6f658770652578bb81583a1ae65e90f",
+    "bytes": 186473,
+    "rows": 100
+   }
+  },
+  "database": {
+   "path": "multiagentbench/database/database_main.jsonl",
+   "sha256": "e1128d946d49c4943849a758b0c2d22a1af57b7a71c43694107813d8a1542631",
+   "bytes": 950472,
+   "rows": 100,
+   "status": "unsupported:docker_sudo_required",
+   "reason": "DBEnvironment.__init__ runs sudo docker compose down/up; never instantiated"
+  },
+  "research_defaults": {
+   "environment": {
+    "max_iterations": 5,
+    "name": "Research Collaboration Environment",
+    "type": "Research"
+   },
+   "memory": {
+    "type": "BaseMemory"
+   },
+   "source": "scripts/research/readme.md runjsonl2yaml defaults (model routes replaced)"
+  },
+  "package": {
+   "python": "3.11",
+   "requires_python": ">=3.9,<3.12",
+   "install": "the pinned checkout on PYTHONPATH plus these direct pins; no newer resolution",
+   "direct": {
+    "litellm": "1.53.1",
+    "pydantic": "2.9.2",
+    "beartype": "0.19.0",
+    "pyyaml": "6.0.2",
+    "ruamel.yaml": "0.18.6",
+    "requests": "2.32.3",
+    "numpy": "1.26.4",
+    "psycopg2-binary": "2.9.10",
+    "scikit-learn": "1.5.2",
+    "arxiv": "2.1.3",
+    "semanticscholar": "0.8.4",
+    "keybert": "0.8.5",
+    "beautifulsoup4": "4.12.3",
+    "pypdf2": "3.0.1",
+    "tqdm": "4.67.0",
+    "pytest": "8.3.3",
+    "colorlog": "6.9.0"
+   },
+   "probe_versions": {
+    "litellm": "1.53.1",
+    "pydantic": "2.9.2"
+   },
+   "litellm_wheel_sha256": "7a0b480c0bd4f9236910a426d8d8f46a517af4daae2a61d57e42bff4b4daf9b0",
+   "deviation": "The plan's starting pin litellm==1.52.1 is not on PyPI (releases 1.14.5-1.53.0 are absent as of 2026-12-09). 1.53.1 is the lowest available release satisfying MARBLE's ^1.52.1 and is pinned instead, pending user review."
+  },
+  "launcher": {
+   "argv": [
+    "marble/main.py",
+    "--config_path",
+    "<file>"
+   ],
+   "incompatibility": "shipped scripts pass --config and sometimes a directory; never used"
+  },
+  "upstream_findings": [
+   "marble/evaluator/evaluator.py does not parse at this commit (parse_research_ratings has a misplaced except/else), so importing the Engine raises SyntaxError and every unit is unsupported unless the user approves the evaluator_parse_research_ratings_syntax_v1 shim.",
+   "Evaluator() opens evaluator/evaluator_prompts.json relative to the working directory; evaluate_code_quality reads marble/configs/coding_config/coding_config.yaml and marble/workspace/solution.py; the Engine's star and tree branches read MARBLE/marble/workspace/solution.py. The driver lays out a private workspace where all resolve.",
+   "Only star and tree evaluate coding; graph and chain have no coding evaluator. Chain research evaluates without writing task_evaluation.",
+   "Upstream parsers default a parse failure to fixed scores (3, or 1 per code-quality criterion); verdicts are recomputed strictly from the recorded judge replies.",
+   "api_calling_error_exponential_backoff catches every Exception, retries five times, and returns None; the driver's refusal and infrastructure signals derive from BaseException."
+  ],
+  "shims": {
+   "evaluator_parse_research_ratings_syntax_v1": {
+    "status": "proposed_requires_user_review",
+    "approved": false,
+    "file": "marble/evaluator/evaluator.py",
+    "file_sha256": "cc9234a9003792538acc5e01579f484d16446da696319cb0c34a7f3466990ad8",
+    "old_sha256": "0604e9024948ff843741ea03f0fee061bacf668f66a5f5e57f1eedb514b6b157",
+    "new_sha256": "a580384a107b36f0d6aa60e8609d21aa35a34a5cd3972f716f3046bd1cc15679",
+    "patched_sha256": "0063bbbd878f052fce8fc29f941a070057a917e1b9e30e446d89b15135a55d9c",
+    "change": "move the try inside the if so the existing except/else parse; no behaviour beyond parsing"
+   }
+  },
+  "egress_candidates": [
+   "export.arxiv.org",
+   "arxiv.org",
+   "api.semanticscholar.org"
+  ]
+ },
+ "heterogeneous": {
+  "config": {
+   "repo": "Qwen/Qwen3-4B",
+   "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+   "sha256": "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a"
+  },
+  "gguf": {
+   "repo": "Qwen/Qwen3-4B-GGUF",
+   "revision": "bc640142c66e1fdd12af0bd68f40445458f3869b",
+   "file": "Qwen3-4B-Q4_K_M.gguf",
+   "bytes": 2497280256,
+   "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
+  },
+  "primary": false
+ },
+ "drivers": {
+  "marble_driver.py": "9b8f35800d5257274e12050b9f9802715106a0af6dec317d07e27606739a1a7f"
+ }
+}

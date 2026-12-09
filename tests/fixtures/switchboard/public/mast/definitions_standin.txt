@@ -1,0 +1,1 @@
+Stand-in definitions for CPU tests. step_repetition: repeating a completed step. no_or_incorrect_verification: the output was not checked. Other modes as in the pinned MAST definitions.

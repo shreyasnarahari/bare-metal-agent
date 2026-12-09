@@ -1,5 +1,6 @@
 """Structure, canonical cells, honesty, plan documents, the real CPU and kernel gates, and fake-backed live-cell wiring
-(capacity, tokenizer, unscored kernel smoke with a Drive restore, bounded autotune with a confirmed reuse) of the
+(capacity, tokenizer, unscored kernel smoke with a Drive restore, bounded autotune with a confirmed reuse, and the part 5
+public-environment, scored matrix, ledger, budget, MAST, MARBLE, router, heterogeneous, and report cells) of the
 Switchboard notebook."""
 
 import ast
@@ -23,10 +24,14 @@ SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "ha
 SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup")
 LIVE_CELLS = ("switchboard-capacity-probe", "switchboard-tokenizer-probe", "switchboard-kernel-smoke",
               "switchboard-supervision-smoke", "switchboard-orchestrator-smoke", "switchboard-ledger-smoke",
-              "switchboard-topology-smoke", "switchboard-topology-report", "switchboard-autotune")
+              "switchboard-topology-smoke", "switchboard-topology-report", "switchboard-public-environment",
+              "switchboard-autotune")
+SCORED_CELLS = ("switchboard-matrix", "switchboard-ledger-matrix", "switchboard-budget-curve", "switchboard-mast",
+                "switchboard-marble", "switchboard-router", "switchboard-heterogeneous-probe", "switchboard-report")
 PART_2_GATES = ("switchboard-supervision-gate", "switchboard-brief-gate", "switchboard-replay-gate")
 PART_3_GATES = ("switchboard-orchestrator-gate", "switchboard-ledger-gate")
 PART_4_GATES = ("switchboard-topology-gate", "switchboard-suite-gate")
+PART_5_GATES = ("switchboard-eval-gate", "switchboard-public-gate", "switchboard-router-gate", "switchboard-power-plan")
 CELL_IDS = [
     "introduction",
     "environment",
@@ -42,8 +47,10 @@ CELL_IDS = [
     *PART_2_GATES,
     *PART_3_GATES,
     *PART_4_GATES,
+    *PART_5_GATES,
     "switchboard-live-notes",
     *LIVE_CELLS,
+    *SCORED_CELLS,
     "steadyhand-server-stop",
     "cleanup",
 ]
@@ -102,7 +109,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb",
     ))
-    assert "Parts 1–4 of 5 run on CPU. Part 5 is pending" in intro
+    assert "Parts 1–5 of 5 run on CPU." in intro and "Part 5 is pending" not in intro
+    assert "held-out rule router" in intro and "record-only report" in intro
     assert "src/switchboard/" in intro and "least-privilege Steadyhand workers" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
     assert "Plumbline/Handoff.md" in intro and "Switchboard/Handoff.md" in intro
@@ -110,8 +118,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("switchboard-plan")
     assert all(f"{part}." in plan for part in range(1, 6)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 4
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 1
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 5
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 0
     assert plan.index("**Implemented on CPU") < plan.index("2. **Supervision")
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
@@ -121,7 +129,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
     assert "never blocks the next numbered implementation part" in plan and "Unrelated dirty files" in plan
 
     notes = notebook_source("switchboard-live-notes")
-    assert all(f"`{cell_id}`" in notes for cell_id in LIVE_CELLS)
+    assert all(f"`{cell_id}`" in notes for cell_id in (*LIVE_CELLS, *SCORED_CELLS))
     assert "fresh T4 and L4" in notes and "did_not_fit" in notes and "unsupported" in notes
     assert "total_context = per_slot_context * total_slots" in notes and "never context" in notes
     assert "unscored control-plane evidence" in notes and "never accuracy or throughput" in notes
@@ -216,7 +224,7 @@ def gated(tmp_path_factory):
     the kernel tests cover traced runs)."""
     tmp = tmp_path_factory.mktemp("switchboard-gate")
     names = ("SWITCHBOARD_LOCAL", "SWITCHBOARD_PHASE", "SWITCHBOARD_RUN_ID", "SWITCHBOARD_AFFINITY", "SWITCHBOARD_TRIALS",
-             "SWITCHBOARD_TRACE_HEAP")
+             "SWITCHBOARD_TRACE_HEAP", "SWITCHBOARD_APPROVED_SCOPE", "SWITCHBOARD_APPROVED_BY")
     saved = {name: os.environ.get(name) for name in names}
     os.environ["SWITCHBOARD_LOCAL"] = str(tmp / "local")
     for name in names[1:]:
@@ -224,7 +232,8 @@ def gated(tmp_path_factory):
     os.environ["SWITCHBOARD_TRACE_HEAP"] = "0"
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
     try:
-        for cell_id in ("switchboard-settings", "switchboard-cpu-gate", "switchboard-kernel-gate", *PART_2_GATES, *PART_3_GATES, *PART_4_GATES):
+        for cell_id in ("switchboard-settings", "switchboard-cpu-gate", "switchboard-kernel-gate", *PART_2_GATES,
+                        *PART_3_GATES, *PART_4_GATES, *PART_5_GATES):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -287,9 +296,13 @@ def test_the_live_cells_follow_the_part_1_contract():
     assert ids[start:start + len(LIVE_CELLS)] == list(LIVE_CELLS)
     assert ids.index("switchboard-kernel-gate") == ids.index("switchboard-cpu-gate") + 1
     start = ids.index("switchboard-kernel-gate") + 1
-    expected_gates = PART_2_GATES + PART_3_GATES + PART_4_GATES
+    expected_gates = PART_2_GATES + PART_3_GATES + PART_4_GATES + PART_5_GATES
     assert ids[start:start + len(expected_gates)] == list(expected_gates)
+    start = ids.index("switchboard-autotune") + 1
+    assert ids[start:start + len(SCORED_CELLS)] == list(SCORED_CELLS)
+    assert ids.index("switchboard-public-environment") < ids.index("switchboard-autotune") < ids.index("switchboard-matrix")
     assert ids[-2:] == ["steadyhand-server-stop", "cleanup"] and "switchboard-live-status" not in ids
+    assert ids[-3] == "switchboard-report"
     capacity = notebook_source("switchboard-capacity-probe")
     assert "def stop_steadyhand_runtime():" in capacity and "global SWITCHBOARD_ACTIVE" in capacity
     assert "team_capacity(" in capacity and "fit_waypoint_server(" in capacity and "capacity_summary(" in capacity
@@ -496,8 +509,15 @@ def live(tmp_path, monkeypatch):
         monkeypatch.setenv(name, str(value))
     for name in ("SWITCHBOARD_PHASE", "SWITCHBOARD_RUN_ID", "SWITCHBOARD_AFFINITY", "SWITCHBOARD_TRIALS",
                  "SWITCHBOARD_MAX_TOKENS", "SWITCHBOARD_SMOKE_TEAMS", "SWITCHBOARD_AUTOTUNE_TEAMS",
-                 "SWITCHBOARD_AUTOTUNE_CANDIDATES"):
+                 "SWITCHBOARD_AUTOTUNE_CANDIDATES", "SWITCHBOARD_APPROVED_SCOPE", "SWITCHBOARD_APPROVED_BY",
+                 "SWITCHBOARD_MARBLE_EGRESS", "SWITCHBOARD_MARBLE_SHIMS", "SWITCHBOARD_HETEROGENEOUS",
+                 "SWITCHBOARD_MAST_LABELS", "SWITCHBOARD_BWRAP"):
         monkeypatch.delenv(name, raising=False)
+    import bulkhead.probe
+
+    monkeypatch.setenv("SWITCHBOARD_PUBLIC_PROVISION", "0")  # never fetch or build in tests
+    monkeypatch.setenv("SWITCHBOARD_EVAL_CACHE", str(tmp_path / "eval-cache"))
+    monkeypatch.setattr(bulkhead.probe, "resolve_bwrap", lambda explicit: None)  # no real host probe
     drive = tmp_path / "drive"
     runtime_files = {
         "server_bin": "/fake/llama-server", "build": tmp_path / "build", "model": model, "profile_name": "qwen3",
@@ -696,3 +716,74 @@ def test_part_4_cells_validate_source_controls_and_equal_caps(gated):
     assert gated["SWITCHBOARD_TOPOLOGY_GATE"]["passed"]
     assert len(gated["SWITCHBOARD_SUITE_GATE"]["main_ids"]) == 40
     assert len(gated["SWITCHBOARD_SUITE_GATE"]["conflict_ids"]) == 5
+
+
+def test_part_5_cpu_cells_run_the_matrix_public_router_gates_and_a_hypothetical_power_plan(gated):
+    for name in ("SWITCHBOARD_EVAL_GATE", "SWITCHBOARD_PUBLIC_GATE", "SWITCHBOARD_ROUTER_GATE"):
+        assert gated[name]["passed"] and all(gated[name]["checks"].values()), name
+        assert "not_a" in gated[name]["evidence"]
+    assert gated["SWITCHBOARD_EVAL_GATE"]["planned"] == {"main": 800, "ledger": 40}
+    plan = gated["SWITCHBOARD_POWER_PLAN"]
+    assert plan["hypothetical"] is True and plan["status"] == "planned" and plan["approved_scope"] is None
+    records = gated["_tmp"] / "records" / "t4" / "switchboard"
+    for name in ("eval-gate.json", "public-gate.json", "router-gate.json", "power-plan.json"):
+        assert (records / name).is_file()
+    from switchboard.eval.live import final_live_evidence
+
+    assert final_live_evidence(records)["live"] is False  # CPU gate records never count as live evidence
+
+
+def test_part_5_live_cells_run_on_fakes_with_unsupported_public_paths_resume_and_report(live, monkeypatch, tmp_path):
+    for name, value in {"SWITCHBOARD_AUTOTUNE_TEAMS": "1", "SWITCHBOARD_AUTOTUNE_CANDIDATES": "1",
+                        "SWITCHBOARD_APPROVED_SCOPE": "wp_sb_parallel_orders:1", "SWITCHBOARD_APPROVED_BY": "test-reviewer",
+                        "SWITCHBOARD_LEDGER_TRIALS": "1", "SWITCHBOARD_BUDGET_TASKS": "wp_sb_parallel_orders",
+                        "SWITCHBOARD_BUDGET_CAPS": "65536"}.items():
+        monkeypatch.setenv(name, value)
+    records = live["SWITCHBOARD_RECORDS"]
+    run_cell("switchboard-power-plan", live)
+    assert live["SWITCHBOARD_POWER_PLAN"]["status"] == "approved"
+    assert live["SWITCHBOARD_POWER_PLAN"]["approved_scope"]["label"] == "declared_subset"
+    for cell_id in LIVE_CELLS:
+        run_cell(cell_id, live)
+    environment = live["SWITCHBOARD_PUBLIC_ENVIRONMENT"]
+    assert environment["scenarios"]["database"]["reason"] == "unsupported:docker_sudo_required"
+    assert all(item["status"] == "unsupported" for item in environment["scenarios"].values())
+    assert environment["mast"]["status"] == "unsupported" and environment["sandbox"] is None
+    for cell_id in SCORED_CELLS[:-1]:
+        run_cell(cell_id, live)
+    matrix = live["SWITCHBOARD_MATRIX"]
+    assert matrix["status"] == "complete" and matrix["scope"] == "declared_subset" and matrix["committed"] == 5
+    assert matrix["planned_units"] == 5 and matrix["evidence_class"] == "live" and matrix["resumed"] is False
+    assert live["SWITCHBOARD_LEDGER_MATRIX"]["run_units"] == 10
+    assert list(live["SWITCHBOARD_BUDGET_CURVE"]["segments"]) == ["65536"]
+    assert live["SWITCHBOARD_MAST"]["status"] == "not_run"
+    assert json.loads((records / "mast" / "sb5-mast-t4" / "selection.json").read_text())["count"] == 0
+    marble = live["SWITCHBOARD_MARBLE"]
+    assert marble["database"]["reason"] == "unsupported:docker_sudo_required"
+    assert all(item["status"] == "unsupported" and item["scope"]["official"] is False for item in marble.values())
+    assert live["SWITCHBOARD_ROUTER"]["status"] == "not_run"
+    assert live["SWITCHBOARD_HETEROGENEOUS"]["status"] == "not_run" and live["SWITCHBOARD_HETEROGENEOUS"]["primary"] is False
+    from switchboard.eval.live import phase_coverage
+
+    coverage = phase_coverage(records)
+    assert coverage["matrix"]["status"] == "complete" and coverage["router"]["status"] == "not_run"
+    # A fresh local root restores the matrix from Drive and replays every sealed unit without a model call.
+    calls = len(live["SWITCHBOARD_ACTIVE"]["client"].supervised_calls)
+    shutil.rmtree(live["SWITCHBOARD_MATRIX_LOCAL"])
+    run_cell("switchboard-matrix", live)
+    assert live["SWITCHBOARD_MATRIX"]["resumed"] is True and live["SWITCHBOARD_MATRIX"]["committed"] == 5
+    assert live["SWITCHBOARD_MATRIX"]["throughput"]["correct_per_minute"] is None
+    assert len(live["SWITCHBOARD_ACTIVE"]["client"].supervised_calls) == calls
+    # The fakes write capacity, parity, and a complete live-labelled matrix, so the report path runs end to end here.
+    live["PROJECT_DIR"] = tmp_path / "project"
+    run_cell("switchboard-report", live)
+    paths = live["SWITCHBOARD_REPORT"]["paths"]
+    from switchboard.eval.report import REPORT_FILES
+
+    assert sorted(paths) == sorted(REPORT_FILES) and all(path.is_file() for path in paths.values())
+    text = paths["RESULTS.md"].read_text(encoding="utf-8")
+    assert "## 10. Limitations" in text and "never results" in text
+    assert paths["success_by_topology.svg"].read_text().startswith("<svg")
+    assert (records / "final-report" / "sb5-report-t4-wide" / "RESULTS.md").is_file()
+    no_secrets(records)
+    no_secrets(live["SWITCHBOARD_LOCAL"])

@@ -1,0 +1,30 @@
+coordinate_mode: graph
+llm: "gpt-4o-mini"
+environment:
+  type: Coding
+  name: "Coding Environment"
+  workspace_dir: "workspace"
+  max_iterations: 2
+task:
+  content: |-
+    Software Development Task:
+
+    Please write a program called Placeholder.
+    1. Implementation requirements:
+       - placeholder requirement
+
+
+    2. Project structure:
+       - solution.py (main implementation)
+  output_format: |
+    solution.py
+agents:
+  - type: BaseAgent
+    agent_id: agent1
+  - type: BaseAgent
+    agent_id: agent2
+metrics:
+  evaluate_llm: "gpt-4o"
+output:
+  format: jsonl
+  file_path: "result/development_output.jsonl"

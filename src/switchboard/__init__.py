@@ -12,8 +12,9 @@ and termination/deadlock detection (``switchboard.kernel``), the phase runtime a
 and verified Drive copies (``switchboard.checkpoint``), recorded-scheduling replay and exact resume
 (``switchboard.replay``), and the bounded unscored autotune/frozen shape plus the 50-agent/10,000-message and
 planted-deadlock CPU gate (``switchboard.eval``). Scripted actors and CPU gates are control-plane evidence, never
-model results. Subsequent parts add supervised Briefs, verified artifacts, a Decision Ledger, and five
-topology adapters over a shared budget and replay contract.
+model results. Parts 2-4 add supervised Briefs, verified artifacts, a Decision Ledger, and five topology adapters over
+a shared budget and replay contract; part 5 adds the scored matrix, MAST/MARBLE adapters, the held-out router, and the
+record-only report (``switchboard.eval``).
 
 Importing this package has no side effects: it starts no thread, pool, event loop, server, or sandbox, and reads no
 file. Submodules are imported explicitly.
