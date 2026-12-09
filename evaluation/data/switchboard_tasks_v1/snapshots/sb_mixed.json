@@ -1,0 +1,15 @@
+{
+  "agent_visible": null,
+  "bytes": 2041,
+  "derived": [],
+  "environment": "store",
+  "files": {
+    "sb_mixed.json": "d6e1d69d09f086a389c05817a1faa7e234780c3a577c802000d5b750d4a81e3d"
+  },
+  "fixture_id": "sb_mixed",
+  "fixtures": "waypoint_fixtures_v1",
+  "schema": "plumbline_snapshot",
+  "sha256": "5da2658f84d5548dfa16270cf1e7c343b1444a20b4db9a4b111974ea531c741f",
+  "snapshot_id": "sb_mixed",
+  "version": 1
+}

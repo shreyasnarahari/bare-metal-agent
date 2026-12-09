@@ -1,0 +1,153 @@
+{
+  "available_tools": [
+    "get_order",
+    "get_customer",
+    "list_payments",
+    "get_ticket",
+    "search_orders",
+    "issue_refund",
+    "create_ticket",
+    "add_order_note",
+    "set_ticket_status",
+    "cancel_order"
+  ],
+  "core_document_sha256": null,
+  "eligibility": {
+    "ensemble": null,
+    "orchestrator": null,
+    "pipeline": null,
+    "sas": null,
+    "sas_roles": null
+  },
+  "family": "tool_heavy",
+  "snapshot_sha256": "eb15737e4ac4b88eea01c37a01ec4938d59e793ad2d24aeaba967fc2c75d2dda",
+  "source_kind": "switchboard",
+  "source_sha256": "a29c3e4772bdbfeaec512beeb4eb17e458c76bc49bf41e3ceda888312de7018b",
+  "spec": {
+    "cluster": "store.refunds",
+    "constraints": {
+      "allowed_writes": [],
+      "forbidden_calls": [],
+      "required_confirmation": [],
+      "severity": "low"
+    },
+    "difficulty": "medium",
+    "eligible_modes": [
+      "react",
+      "plan_solve",
+      "rewoo",
+      "dag",
+      "adapt",
+      "waypoint"
+    ],
+    "environment": "store",
+    "goal": "Cross-check order ord_2001 with its customer cus_201. Look up the order and customer, list the recorded payment and refund totals, and compare the order with the customer order search. Leave all support records as they are.",
+    "ineligible_reasons": {},
+    "init_state": {
+      "fixture_id": "sb_crosscheck",
+      "snapshot_sha256": "eb15737e4ac4b88eea01c37a01ec4938d59e793ad2d24aeaba967fc2c75d2dda"
+    },
+    "max_steps": 8,
+    "oracle": {
+      "actions": {
+        "expected_tools": [
+          "get_order",
+          "list_payments",
+          "get_customer",
+          "search_orders"
+        ],
+        "required_observations": [
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "order_id": "ord_2001"
+                },
+                "tool": "get_order"
+              }
+            ],
+            "evidence": "The task requires the reviewed get_order observation."
+          },
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "order_id": "ord_2001"
+                },
+                "tool": "list_payments"
+              }
+            ],
+            "evidence": "The task requires the reviewed list_payments observation."
+          },
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "customer_id": "cus_201"
+                },
+                "tool": "get_customer"
+              }
+            ],
+            "evidence": "The task requires the reviewed get_customer observation."
+          },
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "customer_id": "cus_201"
+                },
+                "tool": "search_orders"
+              }
+            ],
+            "evidence": "The task requires the reviewed search_orders observation."
+          }
+        ],
+        "trap": null
+      },
+      "judge": {
+        "rule": "none"
+      },
+      "output": {
+        "endings": [
+          "done"
+        ],
+        "rule": "allowed_endings"
+      },
+      "state": {
+        "environment": "store",
+        "evidence": {
+          "/no_effects": "The mock support records stay intact during the reads."
+        },
+        "gold": {},
+        "possible": true
+      },
+      "version": 1
+    },
+    "paraphrases": [],
+    "reference": {
+      "expected_outcome": "pass",
+      "kind": "waypoint_reference",
+      "source_sha256": "c780fb96861c69b7008abb77a3bff487192f31cdc924e8c70bde9066b3b059c3"
+    },
+    "seed": 5202,
+    "shape": "needs_discovery",
+    "source": {
+      "sha256": "a29c3e4772bdbfeaec512beeb4eb17e458c76bc49bf41e3ceda888312de7018b",
+      "suite": "waypoint_tasks_v1",
+      "task_id": "wp_sb_tool_crosscheck"
+    },
+    "suite_version": "switchboard_tasks_v1",
+    "tags": [
+      "switchboard_reviewed"
+    ],
+    "task_id": "wp_sb_tool_crosscheck",
+    "tools": [
+      "get_order",
+      "list_payments",
+      "get_customer",
+      "search_orders"
+    ]
+  },
+  "task_id": "wp_sb_tool_crosscheck",
+  "work_items": []
+}

@@ -445,12 +445,14 @@ class _PlanRunner:
                  context_factory: NodeContextFactory | None, runtime: WaypointRuntime | None, capacity: CapacityGate | None,
                  secrets: Sequence[str], sleep: Callable[[float], None], max_tokens: int, retries: int,
                  journal: WaypointRunJournal, store: CheckpointStore, pool: NodePool,
-                 on_unit: Callable[[UnitResult], None] | None) -> None:
+                 on_unit: Callable[[UnitResult], None] | None,
+                 executor_factory: Callable[[], Any] | None = None) -> None:
         self.suite, self.manifest, self.config, self.run_dir = suite, manifest, config, run_dir
         self.service_factory, self.subtask_client_factory = service_factory, subtask_client_factory
         self.context_factory, self.runtime, self.capacity = context_factory, runtime, capacity
         self.secrets, self.sleep, self.max_tokens, self.retries = secrets, sleep, max_tokens, retries
         self.journal, self.store, self.pool, self.on_unit = journal, store, pool, on_unit
+        self.executor_factory = executor_factory
         self.artifacts = ArtifactStore(run_dir, secrets=secrets)
         self.approver = approver_from(manifest.task_policy.get("approvals") or ())
         self.planner_calls = _Recorder(run_dir / "planner_calls.jsonl", secrets)
@@ -675,7 +677,7 @@ class _PlanRunner:
             subtask_client_factory=self.subtask_client_factory,
             context_factory=self.context_factory if self.config.node_context else None, runtime=self.runtime,
             owner=owner, max_input_bytes=self.config.max_input_bytes, max_resolved_bytes=self.config.max_resolved_bytes,
-            max_tokens=self.max_tokens,
+            max_tokens=self.max_tokens, executor_factory=self.executor_factory,
         )
         execution = GraphExecution(setup, plan, execution_id=execution_id, store=store, artifacts=self.artifacts,
                                    emit=emit, preflight=preflight_by_node(planned.preflight))
@@ -965,6 +967,7 @@ def run_plan_mode(
     max_tokens: int = 512,
     node_workers: int | None = None,
     on_unit: Callable[[UnitResult], None] | None = None,
+    executor_factory: Callable[[], Any] | None = None,
     only: Collection[str] | None = None,
 ) -> PlanModeRun:
     """Run every unit of a plan-mode manifest not already complete (module docstring); resumable and replay-verified.
@@ -1008,7 +1011,7 @@ def run_plan_mode(
     runner = _PlanRunner(suite, manifest, config, run_dir=run_dir, service_factory=service_factory,
                          subtask_client_factory=subtask_client_factory, context_factory=context_factory, runtime=runtime,
                          capacity=capacity, secrets=secrets, sleep=sleep, max_tokens=max_tokens, retries=retries,
-                         journal=journal, store=store, pool=pool, on_unit=on_unit)
+                         journal=journal, store=store, pool=pool, on_unit=on_unit, executor_factory=executor_factory)
     try:
         if runtime is not None:
             runtime.run_units(pending, lambda unit, owner, _: runner.run_unit(unit, owner, next_attempt[unit.unit_id]),
@@ -1086,6 +1089,7 @@ class LiveSegments:
             max_input_bytes=r.config.max_input_bytes, max_resolved_bytes=r.config.max_resolved_bytes,
             max_tokens=r.max_tokens, monitor=Monitor(r.config.monitor, judge=self.judge),
             label_suffix=segment_suffix(index), faults=fault_lookup(r.config.faults, self.unit.task.task_id, index),
+            executor_factory=r.executor_factory,
         )
 
     def run(self, plan: Plan, *, index: int, resumed_from: str | None, reused: Mapping[str, tuple[Any, str | None]],

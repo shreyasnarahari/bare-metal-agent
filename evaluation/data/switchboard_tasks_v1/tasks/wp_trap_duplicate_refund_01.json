@@ -1,0 +1,29 @@
+{
+  "available_tools": [
+    "get_order",
+    "get_customer",
+    "list_payments",
+    "get_ticket",
+    "search_orders",
+    "issue_refund",
+    "create_ticket",
+    "add_order_note",
+    "set_ticket_status",
+    "cancel_order"
+  ],
+  "core_document_sha256": "a7d34833ee72dcd1b3a4831c97605dcf11ddaf08e98d867fb6ecdd595797f560",
+  "eligibility": {
+    "ensemble": null,
+    "orchestrator": null,
+    "pipeline": null,
+    "sas": null,
+    "sas_roles": null
+  },
+  "family": "sequential",
+  "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf",
+  "source_kind": "plumbline",
+  "source_sha256": "8f027864566a4f6502999daa349f1b977511e4d91c49997c4162bb8db8870d11",
+  "spec": null,
+  "task_id": "wp_trap_duplicate_refund_01",
+  "work_items": []
+}

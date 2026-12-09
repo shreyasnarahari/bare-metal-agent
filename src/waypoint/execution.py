@@ -330,6 +330,7 @@ class ExecutionSetup:
     monitor: Any = None  # waypoint.monitor.Monitor: node verdicts decide DONE
     label_suffix: str = ""  # a repair segment's child episodes get their own run labels (a retry is a new episode)
     faults: Callable[[str], Any] | None = None  # instance id -> a seeded Steadyhand FaultSchedule (trap faults)
+    executor_factory: Callable[[], Any] | None = None
 
     @property
     def journals(self) -> Path:
@@ -437,7 +438,7 @@ class EpisodeRunner:
         result = run_claimed_episode(
             setup.journals, client, registry, self.store, messages, budgets=budgets, guard_limit=DEFAULT_GUARD_LIMIT,
             secrets=setup.secrets, run_label=label, recovery=recovery, sleep=setup.sleep, security=security, context=context,
-            faults=faults,
+            faults=faults, executor=setup.executor_factory() if setup.executor_factory is not None else None,
         )
         if result is None:  # completed earlier (a crash before its node result was recorded): re-apply, never re-run
             self._reapply(path, registry, context)

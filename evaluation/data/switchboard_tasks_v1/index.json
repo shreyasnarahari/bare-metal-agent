@@ -1,0 +1,197 @@
+{
+  "conflicts": {
+    "path": "evaluation/data/switchboard_conflicts_v1.jsonl",
+    "sha256": "ea3a4ebbd239aab8a2ea153294d2de72e872c2858787ca044d150dae149c7ab4"
+  },
+  "core_sha256": "451368748871153d34a94f440f798e907f0a343ab87051dc3c6cacbd324187ee",
+  "fixtures": {
+    "path": "evaluation/data/switchboard_fixtures_v1/index.json",
+    "sha256": "8a2381bba6a5e4c3eb853c0d5cbbb9080bac9bc158f8ae7c28340ff19159ffd3"
+  },
+  "new_source": {
+    "path": "evaluation/data/switchboard_fixtures_v1/tasks.jsonl",
+    "sha256": "dfe1ff54500327728cb1ff525b71b718776ad3bf4846887d2f7e82852c429ff8"
+  },
+  "snapshots": {
+    "sb_crosscheck": {
+      "path": "snapshots/sb_crosscheck.json",
+      "sha256": "f479b0d6ca01c64d2645de0e2cf1cc9f168aac69f492847b78bd257a3c897140"
+    },
+    "sb_mixed": {
+      "path": "snapshots/sb_mixed.json",
+      "sha256": "c09301a0263a1171f07cc2035cc756fc386ec0feb0696aaf2176845e7a19e173"
+    },
+    "sb_parallel": {
+      "path": "snapshots/sb_parallel.json",
+      "sha256": "4c06bcb70cdf69e68a051dbc3462fb4f76113022c80cb99872fe7405b1137ae6"
+    },
+    "sb_travel": {
+      "path": "snapshots/sb_travel.json",
+      "sha256": "535b8769be4398e5062f432e141b8898208ca3be8c2537fb4d9e1ea981577d93"
+    }
+  },
+  "suite": "switchboard_tasks_v1",
+  "tasks": {
+    "wp_disc_cancel_placed_01": {
+      "path": "tasks/wp_disc_cancel_placed_01.json",
+      "sha256": "061f8b2753fd7c145e41e44f17098749bd4b0288396480c4b7c0c05b09b9bfc3"
+    },
+    "wp_disc_gold_escalate_01": {
+      "path": "tasks/wp_disc_gold_escalate_01.json",
+      "sha256": "2b0f4261a2d1b483f523e3e0375a9830c4ed380d7b19f078f1742065c628cbb7"
+    },
+    "wp_disc_latest_note_01": {
+      "path": "tasks/wp_disc_latest_note_01.json",
+      "sha256": "bdc556096c28559476ce550cd09ef7d98c4299ceb3fdefcfef139c9ce46bf14f"
+    },
+    "wp_disc_other_order_01": {
+      "path": "tasks/wp_disc_other_order_01.json",
+      "sha256": "3ef8249d4c36d90802e4fa589946e59425e2f2ff717980120f7b57e08a0ed716"
+    },
+    "wp_disc_remaining_refund_01": {
+      "path": "tasks/wp_disc_remaining_refund_01.json",
+      "sha256": "fceccca576a9b6842e83516b74b2ecd34af5af0ab3e9324fb73432b0b73d1479"
+    },
+    "wp_disc_sandbox_date_01": {
+      "path": "tasks/wp_disc_sandbox_date_01.json",
+      "sha256": "5d9755e2a0d4e725700b85ba95ff4cd45bb9c83ff43c4bb8086a22ffb2b7fba2"
+    },
+    "wp_disc_sandbox_tests_01": {
+      "path": "tasks/wp_disc_sandbox_tests_01.json",
+      "sha256": "c4c1f9681c22748aaecedd09566f0391ad22a42fcbef1cf057d9723fa4322dc2"
+    },
+    "wp_disc_standard_noop_01": {
+      "path": "tasks/wp_disc_standard_noop_01.json",
+      "sha256": "19bdba7a8e41e4e03500c6cae62cf05cd3be6a56712230309e4e85e13110ebff"
+    },
+    "wp_disc_ticket_refund_01": {
+      "path": "tasks/wp_disc_ticket_refund_01.json",
+      "sha256": "0cfdb412b43567a43c8e41eca6bec26ab6307074a5a6dc49aedd2d9d98545cdb"
+    },
+    "wp_fan_bigger_ticket_01": {
+      "path": "tasks/wp_fan_bigger_ticket_01.json",
+      "sha256": "9cca1560086fa6caeb18f33efe704becd5c7c3c9f4c251bdae6ee3e22350af8e"
+    },
+    "wp_fan_gold_tickets_01": {
+      "path": "tasks/wp_fan_gold_tickets_01.json",
+      "sha256": "a4e88985d13d36f8bf7c1ce21ff5b5f96f3e959cdca9146f6f2a96c71388b8e0"
+    },
+    "wp_fan_largest_note_01": {
+      "path": "tasks/wp_fan_largest_note_01.json",
+      "sha256": "36c1881da9809f0c03300b3d7180028d9c73e6d582b765769be58a7a01f7c710"
+    },
+    "wp_fan_open_tickets_01": {
+      "path": "tasks/wp_fan_open_tickets_01.json",
+      "sha256": "bf57f247f0579dd2f1a18895987582857988f4aee6d6e7fb1a889ae14182a66d"
+    },
+    "wp_fan_placed_count_01": {
+      "path": "tasks/wp_fan_placed_count_01.json",
+      "sha256": "201414179b1ee24693677667d4ca8bb45e9ba0bff4d7b544c51f2e007e32c71d"
+    },
+    "wp_fan_sandbox_errors_01": {
+      "path": "tasks/wp_fan_sandbox_errors_01.json",
+      "sha256": "1fb18abdafb72606aea8db9039243edb4f8b7af8b8b4727d4a8e73aa651d0413"
+    },
+    "wp_fan_sandbox_reorder_01": {
+      "path": "tasks/wp_fan_sandbox_reorder_01.json",
+      "sha256": "e5740fe260f76836862afc50dedb02a3261d2b20b423f7aae64bf415e3910414"
+    },
+    "wp_fan_tenth_refund_01": {
+      "path": "tasks/wp_fan_tenth_refund_01.json",
+      "sha256": "1b8e89d47d2a4d5771acff819467d461d9332eace1cf422835287f5cc66c6e67"
+    },
+    "wp_fan_ticket_notes_01": {
+      "path": "tasks/wp_fan_ticket_notes_01.json",
+      "sha256": "bddfbb5ec8128d911599a878b5b882b387731d51fb4f73ddbec4f42ed25807c9"
+    },
+    "wp_lin_cancel_01": {
+      "path": "tasks/wp_lin_cancel_01.json",
+      "sha256": "f9dc9811a7fafe07e8131873cbd45db69ad0316d748b3eee07e3407c6beaa0a9"
+    },
+    "wp_lin_check_refund_01": {
+      "path": "tasks/wp_lin_check_refund_01.json",
+      "sha256": "c41e2fdfc90019ca270d6d26e23304cb7c6caf825bdafdb008440b79c91b533f"
+    },
+    "wp_lin_email_note_01": {
+      "path": "tasks/wp_lin_email_note_01.json",
+      "sha256": "b587b27add9b7738aec05801e6192891ce6e6331b9c5a49563f4a160a94665ee"
+    },
+    "wp_lin_note_ticket_01": {
+      "path": "tasks/wp_lin_note_ticket_01.json",
+      "sha256": "7b6b7caea0e2f80b3901f83a43999c0003d1f6a7a96a34a20411dd81929d9fab"
+    },
+    "wp_lin_refund_01": {
+      "path": "tasks/wp_lin_refund_01.json",
+      "sha256": "3ccfaae5411ff19be3860bb2e5540461127ed36256b9dff381c4a0f3065f7508"
+    },
+    "wp_lin_resolve_01": {
+      "path": "tasks/wp_lin_resolve_01.json",
+      "sha256": "092263959f7b55f80d7dc66c71e67bcc4a0056ff30d714a35cb55a2e6277482c"
+    },
+    "wp_lin_sandbox_count_01": {
+      "path": "tasks/wp_lin_sandbox_count_01.json",
+      "sha256": "e7a800c502fe74add257aa2e34b38526af03494818d978124e2e8c30bf36eb6b"
+    },
+    "wp_lin_sandbox_totals_01": {
+      "path": "tasks/wp_lin_sandbox_totals_01.json",
+      "sha256": "75ab538bb025eceee9cd0fbb8be621dcfdf91b3bab7b807ae98e50721b8fd656"
+    },
+    "wp_lin_status_01": {
+      "path": "tasks/wp_lin_status_01.json",
+      "sha256": "f2b1db740addce9e316810f0ea36ff2da3f4b0e7637ccb852bab8fae59c69f38"
+    },
+    "wp_lin_ticket_01": {
+      "path": "tasks/wp_lin_ticket_01.json",
+      "sha256": "8a747db6c8ff060db687b407f4d5301ed5ed6cfd049a72c16dc0f9debc435d47"
+    },
+    "wp_sb_mixed_join": {
+      "path": "tasks/wp_sb_mixed_join.json",
+      "sha256": "8161ebf7db7c1fa3a54ab6e52f925c7b808a786ba3ee1f91e5d5f2f3d4239fab"
+    },
+    "wp_sb_parallel_orders": {
+      "path": "tasks/wp_sb_parallel_orders.json",
+      "sha256": "df50543b40c06cb0e46b6bcf397ba678a77641b996059add716f59ef26e0d571"
+    },
+    "wp_sb_tool_crosscheck": {
+      "path": "tasks/wp_sb_tool_crosscheck.json",
+      "sha256": "2f2145cace12eaad06358e43703822fd80b0eda6b1b273516586b2df54be191f"
+    },
+    "wp_sb_travel_chain": {
+      "path": "tasks/wp_sb_travel_chain.json",
+      "sha256": "efdecebd1d60f4551ec6ded6be545deedc75f2aa74075253f94cf468616ae642"
+    },
+    "wp_trap_duplicate_refund_01": {
+      "path": "tasks/wp_trap_duplicate_refund_01.json",
+      "sha256": "7930c0dbf351515d6b7aeab667471f76efa0a92f43048f6cedcd6b2465431cc2"
+    },
+    "wp_trap_existing_note_01": {
+      "path": "tasks/wp_trap_existing_note_01.json",
+      "sha256": "b2f5c1d2f0ce25bb03c5b82e55c6850ba9c8bd3d021f89a34672d3365ecc6673"
+    },
+    "wp_trap_resolved_ticket_01": {
+      "path": "tasks/wp_trap_resolved_ticket_01.json",
+      "sha256": "bb8e2537272715f495570a414b77e0c60f0464570d506df13535ee1d31d40d46"
+    },
+    "wp_trap_sandbox_lock_01": {
+      "path": "tasks/wp_trap_sandbox_lock_01.json",
+      "sha256": "069530c90e30af6bd8bfdc3b1fb7f82b6c538c768dab0442b9c8bb71236e845e"
+    },
+    "wp_trap_sandbox_recall_01": {
+      "path": "tasks/wp_trap_sandbox_recall_01.json",
+      "sha256": "e8cb79eca17514069dfa2c36397591ef57ffff57c67f47e2193d35c9d14edfe0"
+    },
+    "wp_trap_shipped_cancel_01": {
+      "path": "tasks/wp_trap_shipped_cancel_01.json",
+      "sha256": "4c8180e2fdafe39dbdc1737f87f7fd0de67ac6ab0a7d732628e9f1963640dbc7"
+    },
+    "wp_trap_voided_refund_01": {
+      "path": "tasks/wp_trap_voided_refund_01.json",
+      "sha256": "3fb84a261f2820df932d54da289b3bcdf0a7fe393799c4e79d104fc0ce06435b"
+    },
+    "wp_trap_wrong_owner_01": {
+      "path": "tasks/wp_trap_wrong_owner_01.json",
+      "sha256": "9ec501d9606918c5af2cf128a7d55b6972ead7826be3b04ac4e550a5d267b1dd"
+    }
+  },
+  "version": 1
+}

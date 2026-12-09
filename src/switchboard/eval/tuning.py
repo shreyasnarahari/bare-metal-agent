@@ -74,6 +74,8 @@ def switchboard_dimensions(plan: Any, envelope: Any, budget: Any) -> tuple[list[
     dims, fixed = plumbline_dimensions(plan, envelope, budget)
     fixed = dict(fixed)
     fixed.pop("user_judge_slot_policy", None)
+    fixed["budget_broker"] = {"value": "equal, fixed by the topology workload",
+                              "reason": "the episode-worker and control-slot candidates keep equal task caps"}
     fixed["control_slot"] = {"value": "tuned after the shape", "reason": "measured by tune_control_slot on the "
                              "selected plan (shared first, reserved only with two or more agent slots)"}
     return dims, fixed

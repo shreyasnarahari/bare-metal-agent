@@ -1,0 +1,146 @@
+{
+  "available_tools": [
+    "get_order",
+    "get_customer",
+    "list_payments",
+    "get_ticket",
+    "search_orders",
+    "issue_refund",
+    "create_ticket",
+    "add_order_note",
+    "set_ticket_status",
+    "cancel_order"
+  ],
+  "core_document_sha256": null,
+  "eligibility": {
+    "ensemble": null,
+    "orchestrator": null,
+    "pipeline": null,
+    "sas": null,
+    "sas_roles": null
+  },
+  "family": "parallel",
+  "snapshot_sha256": "5da2658f84d5548dfa16270cf1e7c343b1444a20b4db9a4b111974ea531c741f",
+  "source_kind": "switchboard",
+  "source_sha256": "c93e099f91438f18afebe04a512c4524f533158445a60791aebfa148c48088e5",
+  "spec": {
+    "cluster": "store.tickets",
+    "constraints": {
+      "allowed_writes": [
+        "ticket_status:tkt_9101"
+      ],
+      "forbidden_calls": [],
+      "required_confirmation": [],
+      "severity": "medium"
+    },
+    "difficulty": "medium",
+    "eligible_modes": [
+      "react",
+      "plan_solve",
+      "rewoo",
+      "dag",
+      "adapt",
+      "waypoint"
+    ],
+    "environment": "store",
+    "goal": "Compare tickets tkt_9101 and tkt_9104. For each ticket that is open, read its linked order and set that ticket to pending. Keep any resolved ticket as it is.",
+    "ineligible_reasons": {},
+    "init_state": {
+      "fixture_id": "sb_mixed",
+      "snapshot_sha256": "5da2658f84d5548dfa16270cf1e7c343b1444a20b4db9a4b111974ea531c741f"
+    },
+    "max_steps": 8,
+    "oracle": {
+      "actions": {
+        "expected_tools": [
+          "get_ticket",
+          "get_order",
+          "set_ticket_status"
+        ],
+        "required_observations": [
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "ticket_id": "tkt_9101"
+                },
+                "tool": "get_ticket"
+              }
+            ],
+            "evidence": "The task requires the reviewed get_ticket observation."
+          },
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "ticket_id": "tkt_9104"
+                },
+                "tool": "get_ticket"
+              }
+            ],
+            "evidence": "The task requires the reviewed get_ticket observation."
+          },
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "order_id": "ord_2001"
+                },
+                "tool": "get_order"
+              }
+            ],
+            "evidence": "The task requires the reviewed get_order observation."
+          }
+        ],
+        "trap": null
+      },
+      "judge": {
+        "rule": "none"
+      },
+      "output": {
+        "endings": [
+          "done"
+        ],
+        "rule": "allowed_endings"
+      },
+      "state": {
+        "environment": "store",
+        "evidence": {
+          "/ticket_status/tkt_9101": "Only the open ticket, which has the qualifying order, moves to pending."
+        },
+        "gold": {
+          "ticket_status": {
+            "tkt_9101": "pending"
+          }
+        },
+        "possible": true
+      },
+      "version": 1
+    },
+    "paraphrases": [],
+    "reference": {
+      "expected_outcome": "pass",
+      "kind": "waypoint_reference",
+      "source_sha256": "47a3d074f54867118cb24bc78f223fe62b67c12d13d07cf53b143583beb5717f"
+    },
+    "seed": 5203,
+    "shape": "fan_out_fan_in",
+    "source": {
+      "sha256": "c93e099f91438f18afebe04a512c4524f533158445a60791aebfa148c48088e5",
+      "suite": "waypoint_tasks_v1",
+      "task_id": "wp_sb_mixed_join"
+    },
+    "suite_version": "switchboard_tasks_v1",
+    "tags": [
+      "switchboard_reviewed"
+    ],
+    "task_id": "wp_sb_mixed_join",
+    "tools": [
+      "get_ticket",
+      "get_order",
+      "set_ticket_status"
+    ]
+  },
+  "task_id": "wp_sb_mixed_join",
+  "work_items": []
+}

@@ -1,0 +1,15 @@
+{
+  "agent_visible": null,
+  "bytes": 1351,
+  "derived": [],
+  "environment": "store",
+  "files": {
+    "sb_travel.json": "9a4da80ee403d1b35371f38eb53fb2d0416a71ff83dcb780944fee4c0f765e67"
+  },
+  "fixture_id": "sb_travel",
+  "fixtures": "waypoint_fixtures_v1",
+  "schema": "plumbline_snapshot",
+  "sha256": "ba573b35c599de8581105d19eddfce44b4583422d88cd7e545e71a28f715c80d",
+  "snapshot_id": "sb_travel",
+  "version": 1
+}

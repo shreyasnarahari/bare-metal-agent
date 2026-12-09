@@ -1,0 +1,29 @@
+{
+  "available_tools": [
+    "get_order",
+    "get_customer",
+    "list_payments",
+    "get_ticket",
+    "search_orders",
+    "issue_refund",
+    "create_ticket",
+    "add_order_note",
+    "set_ticket_status",
+    "cancel_order"
+  ],
+  "core_document_sha256": "978e385f54c2af5c7390c66911b5682db1a127fc3216a6247fa4d34983cbe9d1",
+  "eligibility": {
+    "ensemble": null,
+    "orchestrator": null,
+    "pipeline": null,
+    "sas": null,
+    "sas_roles": null
+  },
+  "family": "parallel",
+  "snapshot_sha256": "7eca1d8569a5f3ecbc5827cc8c4efe4c2924d58073ced05db8408a944fd830bf",
+  "source_kind": "plumbline",
+  "source_sha256": "7d2a50f7d61311a926ac233927361357bc4ad49d933b62b7e3baf440def36add",
+  "spec": null,
+  "task_id": "wp_fan_placed_count_01",
+  "work_items": []
+}

@@ -1,0 +1,91 @@
+{
+  "clock": "2026-11-20T10:00:00+05:30",
+  "counters": {
+    "note": 22,
+    "refund": 7103,
+    "ticket": 9107
+  },
+  "customers": [
+    {
+      "customer_id": "cus_201",
+      "email": "kavya.menon@example.com",
+      "name": "Kavya Menon",
+      "tier": "gold"
+    },
+    {
+      "customer_id": "cus_205",
+      "email": "sana.qureshi@example.com",
+      "name": "Sana Qureshi",
+      "tier": "standard"
+    }
+  ],
+  "orders": [
+    {
+      "cancelled_at": null,
+      "customer_id": "cus_201",
+      "items": [
+        {
+          "name": "Noise-cancelling headphones",
+          "quantity": 1,
+          "sku": "HDP-410",
+          "unit_price_inr": "2499.00"
+        }
+      ],
+      "notes": [],
+      "order_id": "ord_2001",
+      "placed_at": "2026-11-02T10:15:00+05:30",
+      "status": "delivered",
+      "total_inr": "2499.00"
+    }
+  ],
+  "payments": [
+    {
+      "amount_inr": "2499.00",
+      "created_at": "2026-11-02T10:16:00+05:30",
+      "method": "upi",
+      "order_id": "ord_2001",
+      "payment_id": "pay_5101",
+      "status": "captured"
+    }
+  ],
+  "refunds": [],
+  "tickets": [
+    {
+      "created_at": "2026-11-15T10:00:00+05:30",
+      "customer_id": "cus_201",
+      "order_id": "ord_2001",
+      "status": "open",
+      "subject": "Headphones left ear cup crackles",
+      "ticket_id": "tkt_9101",
+      "transitions": [
+        {
+          "at": "2026-11-15T10:00:00+05:30",
+          "status": "open"
+        }
+      ]
+    },
+    {
+      "created_at": "2026-11-03T08:00:00+05:30",
+      "customer_id": "cus_205",
+      "order_id": "ord_2011",
+      "status": "resolved",
+      "subject": "Yoga mat smaller than listed",
+      "ticket_id": "tkt_9104",
+      "transitions": [
+        {
+          "at": "2026-11-03T08:00:00+05:30",
+          "status": "open"
+        },
+        {
+          "at": "2026-11-04T10:00:00+05:30",
+          "status": "pending"
+        },
+        {
+          "at": "2026-11-06T16:00:00+05:30",
+          "status": "resolved"
+        }
+      ]
+    }
+  ],
+  "version": "sb_mixed"
+}

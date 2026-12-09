@@ -46,7 +46,7 @@ CHECKPOINT_VERSION = 1
 KERNEL = "kernel"  # the reserved pseudo-sender of task input and kernel control messages; it has no mailbox
 KERNEL_CONTROL = "kernel_control"  # the only evidence kind part 1 admits as a team "topology"
 TOPOLOGIES = ("sas", "sas_roles", "orchestrator", "pipeline", "ensemble")
-ENABLED_TOPOLOGIES = frozenset({KERNEL_CONTROL, "orchestrator"})
+ENABLED_TOPOLOGIES = frozenset({KERNEL_CONTROL, *TOPOLOGIES})
 
 AGENT_ID = re.compile(r"[a-z][a-z0-9_]{0,47}")
 ROLE_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")

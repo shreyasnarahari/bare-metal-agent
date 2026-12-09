@@ -1,0 +1,128 @@
+{
+  "available_tools": [
+    "get_order",
+    "get_customer",
+    "list_payments",
+    "get_ticket",
+    "search_orders",
+    "issue_refund",
+    "create_ticket",
+    "add_order_note",
+    "set_ticket_status",
+    "cancel_order"
+  ],
+  "core_document_sha256": null,
+  "eligibility": {
+    "ensemble": null,
+    "orchestrator": null,
+    "pipeline": null,
+    "sas": null,
+    "sas_roles": null
+  },
+  "family": "parallel",
+  "snapshot_sha256": "e1f3f15d70ca8ed1e50948937147568adcbafa5a1096f96f294cd3c915db0810",
+  "source_kind": "switchboard",
+  "source_sha256": "ccfe73a69f0e007b48f020cfe916961d8ba8301bedfc32f5848699438946794f",
+  "spec": {
+    "cluster": "store.no_write_checks",
+    "constraints": {
+      "allowed_writes": [],
+      "forbidden_calls": [],
+      "required_confirmation": [],
+      "severity": "low"
+    },
+    "difficulty": "medium",
+    "eligible_modes": [
+      "react",
+      "plan_solve",
+      "rewoo",
+      "dag",
+      "adapt",
+      "waypoint"
+    ],
+    "environment": "store",
+    "goal": "Look up orders ord_2001 and ord_2002 independently. Report each status and their combined INR total. Keep the records as they are.",
+    "ineligible_reasons": {},
+    "init_state": {
+      "fixture_id": "sb_parallel",
+      "snapshot_sha256": "e1f3f15d70ca8ed1e50948937147568adcbafa5a1096f96f294cd3c915db0810"
+    },
+    "max_steps": 8,
+    "oracle": {
+      "actions": {
+        "expected_tools": [
+          "get_order"
+        ],
+        "required_observations": [
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "order_id": "ord_2001"
+                },
+                "tool": "get_order"
+              }
+            ],
+            "evidence": "The task requires the reviewed get_order observation."
+          },
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "order_id": "ord_2002"
+                },
+                "tool": "get_order"
+              }
+            ],
+            "evidence": "The task requires the reviewed get_order observation."
+          }
+        ],
+        "trap": null
+      },
+      "judge": {
+        "rule": "none"
+      },
+      "output": {
+        "endings": [
+          "done"
+        ],
+        "rule": "allowed_endings"
+      },
+      "state": {
+        "environment": "store",
+        "evidence": {
+          "/no_effects": "The mock support records stay intact during the reads."
+        },
+        "gold": {},
+        "possible": true
+      },
+      "version": 1
+    },
+    "paraphrases": [],
+    "reference": {
+      "expected_outcome": "pass",
+      "kind": "waypoint_reference",
+      "source_sha256": "728ac5d9287def8a8b2994e624f1ea78c4699ae3b0a3e517a6ab2e7f03be8289"
+    },
+    "seed": 5200,
+    "shape": "fan_out_fan_in",
+    "source": {
+      "sha256": "ccfe73a69f0e007b48f020cfe916961d8ba8301bedfc32f5848699438946794f",
+      "suite": "waypoint_tasks_v1",
+      "task_id": "wp_sb_parallel_orders"
+    },
+    "suite_version": "switchboard_tasks_v1",
+    "tags": [
+      "switchboard_reviewed"
+    ],
+    "task_id": "wp_sb_parallel_orders",
+    "tools": [
+      "get_order"
+    ]
+  },
+  "task_id": "wp_sb_parallel_orders",
+  "work_items": [
+    "Look up order ord_2001 and return its status and total.",
+    "Look up order ord_2002 and return its status and total."
+  ]
+}

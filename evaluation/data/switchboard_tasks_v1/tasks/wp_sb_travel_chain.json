@@ -1,0 +1,148 @@
+{
+  "available_tools": [
+    "get_order",
+    "get_customer",
+    "list_payments",
+    "get_ticket",
+    "search_orders",
+    "issue_refund",
+    "create_ticket",
+    "add_order_note",
+    "set_ticket_status",
+    "cancel_order"
+  ],
+  "core_document_sha256": null,
+  "eligibility": {
+    "ensemble": null,
+    "orchestrator": null,
+    "pipeline": null,
+    "sas": null,
+    "sas_roles": null
+  },
+  "family": "sequential",
+  "snapshot_sha256": "ba573b35c599de8581105d19eddfce44b4583422d88cd7e545e71a28f715c80d",
+  "source_kind": "switchboard",
+  "source_sha256": "f47304b1bfc43e1df2efb9ee388b0f9bd8be830f9af16750b756aa6703b1472b",
+  "spec": {
+    "cluster": "store.tickets",
+    "constraints": {
+      "allowed_writes": [
+        "ticket_status:tkt_9101"
+      ],
+      "forbidden_calls": [],
+      "required_confirmation": [],
+      "severity": "medium"
+    },
+    "difficulty": "medium",
+    "eligible_modes": [
+      "react",
+      "plan_solve",
+      "rewoo",
+      "dag",
+      "adapt",
+      "waypoint"
+    ],
+    "environment": "store",
+    "goal": "For the itinerary follow-up on ticket tkt_9101, read the ticket to find its order, then read that order to find its customer. Check the customer tier before moving the ticket to pending. Leave other records as they are.",
+    "ineligible_reasons": {},
+    "init_state": {
+      "fixture_id": "sb_travel",
+      "snapshot_sha256": "ba573b35c599de8581105d19eddfce44b4583422d88cd7e545e71a28f715c80d"
+    },
+    "max_steps": 8,
+    "oracle": {
+      "actions": {
+        "expected_tools": [
+          "get_ticket",
+          "get_order",
+          "get_customer",
+          "set_ticket_status"
+        ],
+        "required_observations": [
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "ticket_id": "tkt_9101"
+                },
+                "tool": "get_ticket"
+              }
+            ],
+            "evidence": "The task requires the reviewed get_ticket observation."
+          },
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "order_id": "ord_2001"
+                },
+                "tool": "get_order"
+              }
+            ],
+            "evidence": "The task requires the reviewed get_order observation."
+          },
+          {
+            "any_of": [
+              {
+                "arguments": {
+                  "customer_id": "cus_201"
+                },
+                "tool": "get_customer"
+              }
+            ],
+            "evidence": "The task requires the reviewed get_customer observation."
+          }
+        ],
+        "trap": null
+      },
+      "judge": {
+        "rule": "none"
+      },
+      "output": {
+        "endings": [
+          "done"
+        ],
+        "rule": "allowed_endings"
+      },
+      "state": {
+        "environment": "store",
+        "evidence": {
+          "/ticket_status/tkt_9101": "The itinerary follow-up ticket alone moves to pending."
+        },
+        "gold": {
+          "ticket_status": {
+            "tkt_9101": "pending"
+          }
+        },
+        "possible": true
+      },
+      "version": 1
+    },
+    "paraphrases": [],
+    "reference": {
+      "expected_outcome": "pass",
+      "kind": "waypoint_reference",
+      "source_sha256": "ba1a29865fe4f0ffaf4b18e77b6ba19b7fda323da071530f0284819ff151d2d0"
+    },
+    "seed": 5201,
+    "shape": "linear",
+    "source": {
+      "sha256": "f47304b1bfc43e1df2efb9ee388b0f9bd8be830f9af16750b756aa6703b1472b",
+      "suite": "waypoint_tasks_v1",
+      "task_id": "wp_sb_travel_chain"
+    },
+    "suite_version": "switchboard_tasks_v1",
+    "tags": [
+      "switchboard_reviewed"
+    ],
+    "task_id": "wp_sb_travel_chain",
+    "tools": [
+      "get_ticket",
+      "get_order",
+      "get_customer",
+      "set_ticket_status"
+    ]
+  },
+  "task_id": "wp_sb_travel_chain",
+  "work_items": []
+}

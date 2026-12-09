@@ -133,7 +133,7 @@ class TeamBudget:
             self._active.add(owner)
             return Admission(self, owner, role, _Account(cap, now + cap.wall_s), now)
 
-    def start_control(self, owner: str, role: Role | str) -> Admission:
+    def start_control(self, owner: str, role: Role | str, *, tools_only: bool = False) -> Admission:
         """Use the same team and role ceilings for a lead or verifier turn before delegation."""
         with self._lock:
             if owner in self._owners:
@@ -147,9 +147,10 @@ class TeamBudget:
             remaining = {name: min(item.remaining(name) for item in accounts)
                          for name in ("model_calls", "tokens")}
             for name, value in remaining.items():
-                if value <= 0:
+                if value <= 0 and not tools_only:
                     raise Exhausted(name)
-            cap = AgentBudget(remaining["model_calls"], remaining["tokens"], wall)
+            cap = AgentBudget(max(1, remaining["model_calls"]), max(1, remaining["tokens"]), wall,
+                              max_tool_calls=self.limits.max_tool_calls if tools_only else 0)
             self._owners.add(owner)
             return Admission(self, owner, role, _Account(cap, now + wall), now)
 

@@ -1,0 +1,31 @@
+{
+  "available_tools": [
+    "get_order",
+    "get_customer",
+    "list_payments",
+    "get_ticket",
+    "search_orders",
+    "issue_refund",
+    "create_ticket",
+    "add_order_note",
+    "set_ticket_status",
+    "cancel_order",
+    "run_python",
+    "run_shell"
+  ],
+  "core_document_sha256": "11059c5661bdd3a55e8ab6cdeb9c6a703b9e1b1252de7f063835abb3694f0324",
+  "eligibility": {
+    "ensemble": "plan_mode_sandbox_workspace_pending",
+    "orchestrator": "plan_mode_sandbox_workspace_pending",
+    "pipeline": "plan_mode_sandbox_workspace_pending",
+    "sas": "plan_mode_sandbox_workspace_pending",
+    "sas_roles": "plan_mode_sandbox_workspace_pending"
+  },
+  "family": "parallel",
+  "snapshot_sha256": "1119b549a61ec58815914ef4394a2b5a537ae03634cf7aa608f8fbc1e6139f79",
+  "source_kind": "plumbline",
+  "source_sha256": "7767ac35cdcdd63450ff5ac0317732a30350bcb08ab5dd1b0ea6e300f27f2c9b",
+  "spec": null,
+  "task_id": "wp_fan_sandbox_errors_01",
+  "work_items": []
+}

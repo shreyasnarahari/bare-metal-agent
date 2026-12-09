@@ -1,0 +1,79 @@
+{
+  "clock": "2026-11-20T10:00:00+05:30",
+  "counters": {
+    "note": 22,
+    "refund": 7103,
+    "ticket": 9107
+  },
+  "customers": [
+    {
+      "customer_id": "cus_201",
+      "email": "kavya.menon@example.com",
+      "name": "Kavya Menon",
+      "tier": "gold"
+    }
+  ],
+  "orders": [
+    {
+      "cancelled_at": null,
+      "customer_id": "cus_201",
+      "items": [
+        {
+          "name": "Noise-cancelling headphones",
+          "quantity": 1,
+          "sku": "HDP-410",
+          "unit_price_inr": "2499.00"
+        }
+      ],
+      "notes": [],
+      "order_id": "ord_2001",
+      "placed_at": "2026-11-02T10:15:00+05:30",
+      "status": "delivered",
+      "total_inr": "2499.00"
+    },
+    {
+      "cancelled_at": null,
+      "customer_id": "cus_201",
+      "items": [
+        {
+          "name": "Mystery novel box set",
+          "quantity": 1,
+          "sku": "BKS-120",
+          "unit_price_inr": "899.00"
+        }
+      ],
+      "notes": [
+        {
+          "created_at": "2026-11-16T12:45:00+05:30",
+          "note_id": "note_21",
+          "text": "Gift receipt requested"
+        }
+      ],
+      "order_id": "ord_2002",
+      "placed_at": "2026-11-16T12:40:00+05:30",
+      "status": "shipped",
+      "total_inr": "899.00"
+    }
+  ],
+  "payments": [
+    {
+      "amount_inr": "2499.00",
+      "created_at": "2026-11-02T10:16:00+05:30",
+      "method": "upi",
+      "order_id": "ord_2001",
+      "payment_id": "pay_5101",
+      "status": "captured"
+    },
+    {
+      "amount_inr": "899.00",
+      "created_at": "2026-11-16T12:41:00+05:30",
+      "method": "card",
+      "order_id": "ord_2002",
+      "payment_id": "pay_5102",
+      "status": "captured"
+    }
+  ],
+  "refunds": [],
+  "tickets": [],
+  "version": "sb_parallel"
+}

@@ -1,0 +1,26 @@
+{
+  "checks": {},
+  "fixtures": {
+    "sb_crosscheck": {
+      "environment": "store",
+      "store": "sb_crosscheck.json"
+    },
+    "sb_mixed": {
+      "environment": "store",
+      "store": "sb_mixed.json"
+    },
+    "sb_parallel": {
+      "environment": "store",
+      "store": "sb_parallel.json"
+    },
+    "sb_travel": {
+      "environment": "store",
+      "store": "sb_travel.json"
+    }
+  },
+  "limits": {
+    "max_file_bytes": 65536,
+    "max_fixture_bytes": 262144
+  },
+  "version": "waypoint_fixtures_v1"
+}

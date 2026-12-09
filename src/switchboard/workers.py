@@ -229,7 +229,8 @@ class BudgetedClient:
     def __init__(self, client: SteadyhandClient, runtime: SwitchboardRuntime, admission: Admission,
                  cancel: threading.Event, trace: AttemptTrace, tokenizer: Tokenizer, *,
                  allowed: tuple[str, ...], final_schema: Mapping[str, Any] | None, identity: Mapping[str, Any],
-                 request_timeout_s: float, owner: str, on_model_dispatch: Callable[[], None] | None = None) -> None:
+                 request_timeout_s: float, owner: str, on_model_dispatch: Callable[[], None] | None = None,
+                 logical_role: str | None = None, occurrence: int | None = None) -> None:
         self.client = client
         self.runtime = runtime
         self.admission = admission
@@ -243,6 +244,8 @@ class BudgetedClient:
         self.on_model_dispatch = on_model_dispatch
         self.owner = owner
         self.timings: dict[str, Any] = {}
+        self.logical_role = logical_role
+        self.occurrence = occurrence
 
     def settings(self) -> dict[str, Any]:
         return {**self.client.settings(), "switchboard": self.identity}
@@ -273,11 +276,13 @@ class BudgetedClient:
             with self.runtime.leased(self.owner, self.admission.role, boundary=check) as lease:
                 now = check()
                 from toolsmith.timings import sanitize_backend_fields
-                measured = "team_event_seq" in self.trace.records[0]
+                measured = self.logical_role is not None or "team_event_seq" in self.trace.records[0] or self.trace.records[0].get("brokered_run", False)
                 if measured:
                     self.trace.emit("slot_lease", slot_id=lease.slot_id, began=now, queue_s=lease.waited_s)
                 index = self.trace.emit("model_started", prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
-                                        prompt_tokens=count, completion_cap=reservation.cap)
+                                        prompt_tokens=count, completion_cap=reservation.cap,
+                                        **({"logical_role": self.logical_role, "occurrence": self.occurrence,
+                                            "slot_id": lease.slot_id} if self.logical_role is not None else {}))
                 timeout = min(self.request_timeout_s, self.admission.deadline - now)
                 if self.on_model_dispatch is not None:
                     self.on_model_dispatch()
@@ -387,6 +392,8 @@ class WorkerRunner:
         request_timeout_s: float = 30.0,
         artifact_bytes: Callable[[str], int] | None = None,
         on_model_dispatch: Callable[[], None] | None = None,
+        capture_final_state: bool = False,
+        brokered_run: bool = False,
     ) -> None:
         if client.slot_context is None or not client.service.use_grammars or request_timeout_s <= 0:
             raise ValueError("workers require a bounded grammar-enabled Steadyhand client")
@@ -410,6 +417,8 @@ class WorkerRunner:
         self.team_artifacts: TeamArtifactStore | None = None
         self.on_model_dispatch = on_model_dispatch
         self.on_durable: Callable[[], None] | None = None
+        self.capture_final_state = capture_final_state
+        self.brokered_run = brokered_run
         self.runtime_owner = canonical_hash(self.run_dir.resolve().as_posix())[:24]
         self.restore_budget()
 
@@ -492,7 +501,8 @@ class WorkerRunner:
             try:
                 trace.emit("worker_started", identity=checked.identity(), agent_id=agent, attempt=attempt,
                            ledger_version=ledger_version, role=role,
-                           **({"team_event_seq": team_event_seq} if self.team_artifacts is not None else {}))
+                           **({"team_event_seq": team_event_seq} if self.team_artifacts is not None else {}),
+                           **({"brokered_run": True} if self.brokered_run else {}))
                 status, code = self._execute(checked, directory, admission, cap, cancel, trace, agent, decisions)
                 return self._finish(checked, directory, agent, attempt, ledger_version, trace, status, code,
                                     admission.usage(), admission=admission)
@@ -519,7 +529,8 @@ class WorkerRunner:
             directory.mkdir(parents=True, exist_ok=True)
             _fsync_directory(directory.parent)
             trace = AttemptTrace(directory, self.on_durable)
-            trace.emit("worker_started", role=role, agent_id=agent, request_sha256=request_sha256)
+            trace.emit("worker_started", role=role, agent_id=agent, request_sha256=request_sha256,
+                       **({"team_event_seq": None, "brokered_run": True} if self.brokered_run else {}))
             options = dict(request["options"])
             schema = options.pop("final_schema", None)
             if self.team_artifacts is not None and role == Role.VERIFIER.value:
@@ -605,8 +616,9 @@ class WorkerRunner:
         backend = _BoundedBackend(self.backend, admission, cancel) if self.backend is not None else None
         try:
             boundary(cancel, admission.boundary)
+            store = self.store_factory()
             episode = run_claimed_episode(
-                directory, client, delegation.registry, self.store_factory(), messages,
+                directory, client, delegation.registry, store, messages,
                 budgets=Budgets(cap.max_calls, cap.max_tokens, cap.max_tokens),
                 cancel=cancel, secrets=self.secrets, run_label=admission.owner, security=delegation.security,
                 backend=backend, executor=_WorkerExecutor(admission, cancel, trace), context=context,
@@ -614,6 +626,8 @@ class WorkerRunner:
             )
             if episode is None:
                 return ResultStatus.INFRASTRUCTURE, "worker_claim_unavailable"
+            if self.capture_final_state:
+                _atomic(directory / "final_store.json", store.to_dict())
             boundary(cancel, admission.boundary)
             return None, None
         except AttemptCancelled:

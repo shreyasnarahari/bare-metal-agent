@@ -1,0 +1,15 @@
+{
+  "agent_visible": null,
+  "bytes": 1760,
+  "derived": [],
+  "environment": "store",
+  "files": {
+    "sb_parallel.json": "5877d9425d46d56883bf324d7977ab8a0aa2b05ab293417226822edb013f8994"
+  },
+  "fixture_id": "sb_parallel",
+  "fixtures": "waypoint_fixtures_v1",
+  "schema": "plumbline_snapshot",
+  "sha256": "e1f3f15d70ca8ed1e50948937147568adcbafa5a1096f96f294cd3c915db0810",
+  "snapshot_id": "sb_parallel",
+  "version": 1
+}

@@ -233,14 +233,13 @@ def test_mailbox_restore_refuses_misfiled_or_unaccepted_messages():
     assert len(box) == 0
 
 
-def test_the_episode_key_admits_only_kernel_control_and_outcomes_keep_exclusions_out_of_denominators():
+def test_topology_episode_keys_and_outcomes_keep_exclusions_out_of_denominators():
     key = TeamEpisodeKey(SHA, "kernel_flow", "kernel_control", 0, 0, SHA, SHA)
     assert key.team_id.startswith("team_") and len(key.team_id) == 29
     assert TeamEpisodeKey.from_dict(key.as_dict()) == key
     assert TeamEpisodeKey(SHA, "kernel_flow", "orchestrator", 0, 0, SHA, SHA).topology == "orchestrator"
     for topology in ("sas", "sas_roles", "pipeline", "ensemble"):
-        with pytest.raises(Unsupported, match="not enabled"):
-            TeamEpisodeKey(SHA, "kernel_flow", topology, 0, 0, SHA, SHA)
+        assert TeamEpisodeKey(SHA, "kernel_flow", topology, 0, 0, SHA, SHA).topology == topology
     with pytest.raises(SwitchboardError, match="unknown topology"):
         TeamEpisodeKey(SHA, "kernel_flow", "react", 0, 0, SHA, SHA)
     rows = [{"team_id": "a", "outcome": "success"}, {"team_id": "b", "outcome": "deadlock"},

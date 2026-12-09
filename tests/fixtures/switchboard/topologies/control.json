@@ -1,0 +1,7 @@
+{
+  "task": "wp_sb_parallel_orders",
+  "orders": ["ord_2001", "ord_2002"],
+  "answer": "Two order records reviewed.",
+  "token_cap": 65536,
+  "ensemble_size": 3
+}

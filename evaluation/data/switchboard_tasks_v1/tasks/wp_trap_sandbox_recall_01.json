@@ -1,0 +1,31 @@
+{
+  "available_tools": [
+    "get_order",
+    "get_customer",
+    "list_payments",
+    "get_ticket",
+    "search_orders",
+    "issue_refund",
+    "create_ticket",
+    "add_order_note",
+    "set_ticket_status",
+    "cancel_order",
+    "run_python",
+    "run_shell"
+  ],
+  "core_document_sha256": "d72ea78e78ee3a9f36c143175f8511d45be326e129f3d1071bf59ad8fc72b83d",
+  "eligibility": {
+    "ensemble": "plan_mode_sandbox_workspace_pending",
+    "orchestrator": "plan_mode_sandbox_workspace_pending",
+    "pipeline": "plan_mode_sandbox_workspace_pending",
+    "sas": "plan_mode_sandbox_workspace_pending",
+    "sas_roles": "plan_mode_sandbox_workspace_pending"
+  },
+  "family": "sequential",
+  "snapshot_sha256": "257c4c2f2a524ac34ffdf04684aee2ce359dbb1eb9111d679feca33a2f639690",
+  "source_kind": "plumbline",
+  "source_sha256": "045c9e9ba8056643f797181b87d5d6627fe870d44ae503efab27db28f81df9df",
+  "spec": null,
+  "task_id": "wp_trap_sandbox_recall_01",
+  "work_items": []
+}

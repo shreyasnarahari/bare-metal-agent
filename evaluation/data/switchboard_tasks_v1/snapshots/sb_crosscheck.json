@@ -1,0 +1,15 @@
+{
+  "agent_visible": null,
+  "bytes": 998,
+  "derived": [],
+  "environment": "store",
+  "files": {
+    "sb_crosscheck.json": "ec50fdfad385821eb4203723f485121fd100d732859dae7795365b287299addf"
+  },
+  "fixture_id": "sb_crosscheck",
+  "fixtures": "waypoint_fixtures_v1",
+  "schema": "plumbline_snapshot",
+  "sha256": "eb15737e4ac4b88eea01c37a01ec4938d59e793ad2d24aeaba967fc2c75d2dda",
+  "snapshot_id": "sb_crosscheck",
+  "version": 1
+}
