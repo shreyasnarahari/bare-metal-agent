@@ -1,0 +1,25 @@
+{
+  "note": "Fake hardware envelopes for CPU capacity checks. They are not live hardware measurements.",
+  "help": "--flash-attn on|off|auto\n--cache-type-k f16 q8_0 q4_0\n--slot-save-path\n--parallel N\n-ub N\n",
+  "build": "b5401",
+  "envelopes": {
+    "t4": {"gpu": "Tesla T4", "compute_cap": "75", "vram_mib": 15360, "cpus": 2, "ram_mib": 12982, "disk_mib": 80000,
+           "vram_free_mib": 14900, "ram_free_mib": 11500},
+    "l4": {"gpu": "NVIDIA L4", "compute_cap": "89", "vram_mib": 23034, "cpus": 8, "ram_mib": 54000, "disk_mib": 200000,
+           "vram_free_mib": 22500, "ram_free_mib": 50000},
+    "tight_t4": {"gpu": "Tesla T4", "compute_cap": "75", "vram_mib": 15360, "cpus": 2, "ram_mib": 12982, "disk_mib": 80000,
+                 "vram_free_mib": 7000, "ram_free_mib": 11500},
+    "no_vram": {"gpu": "Tesla T4", "compute_cap": "75", "vram_mib": 15360, "cpus": 2, "ram_mib": 12982, "disk_mib": 80000,
+                "vram_free_mib": 0, "ram_free_mib": 11500}
+  },
+  "expected": {
+    "t4": {"base4b": {"wide": ["fits", 16384, 2], "tall": ["fits", 32768, 1]},
+           "base8b": {"wide": ["fits", 16384, 2], "tall": ["fits", 32768, 1]}},
+    "l4": {"base4b": {"wide": ["fits", 16384, 4], "tall": ["fits", 32768, 2]},
+           "base8b": {"wide": ["fits", 16384, 4], "tall": ["fits", 32768, 2]}},
+    "tight_t4": {"base4b": {"wide": ["fits", 16384, 1], "tall": ["did_not_fit", 32768, 0]},
+                 "base8b": {"wide": ["did_not_fit", 16384, 0], "tall": ["did_not_fit", 32768, 0]}},
+    "no_vram": {"base4b": {"wide": ["did_not_fit", 16384, 0], "tall": ["did_not_fit", 32768, 0]},
+                "base8b": {"wide": ["did_not_fit", 16384, 0], "tall": ["did_not_fit", 32768, 0]}}
+  }
+}

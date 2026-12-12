@@ -1,0 +1,467 @@
+{
+  "schema": "whetstone_holdout",
+  "version": 1,
+  "holdout_id": "whetstone_holdout_v1",
+  "declared_utc": "2026-12-12",
+  "declared_before": "any Whetstone M0 outcome and any accepted training row",
+  "review": {
+    "family_unit": "The eight reviewed plumbline_core_v1 clusters are the initial semantic family units; a family is defined by its effect operations and decision, never by a tool name or query wording.",
+    "selection": "sandbox.data_and_code, store.refunds, and store.refusal_traps were chosen in the part 1 plan from the reviewed cluster list before any Whetstone outcome existed; no model outcome was inspected.",
+    "minimum_fraction": 0.3,
+    "evaluation_rule": "Every task id of every evaluation suite below is an evaluation-only episode and never enters SFT, whether or not its family is held out.",
+    "review_rule": "Ids under review_required are ineligible until an explicit disjoint-id and semantic-overlap review accepts them; differing ids alone are not evidence of safety.",
+    "public_rule": "Public rows are assigned to train, validation, or test by stable source id before any model outcome; a held-out family's rows are never train. Exact and near duplicates are part 3's decontamination, not excused by this split.",
+    "unmapped_rule": "A row whose semantic operations cannot be mapped confidently is quarantined:unmapped_family, never guessed into a family.",
+    "change_rule": "Changing this file creates a new holdout and gate identity and invalidates earlier comparisons; it never rewrites a recorded manifest."
+  },
+  "evaluation_suites": {
+    "plumbline_core_v1": {
+      "path": "evaluation/data/plumbline_core_v1/index.yaml",
+      "file_sha256": "90da14dbd4ec78cbc9dc8d777fe3ee39a2b734f9872afe5b80b00b7602161a87",
+      "suite_sha256": "451368748871153d34a94f440f798e907f0a343ab87051dc3c6cacbd324187ee",
+      "task_ids": [
+        "wp_disc_cancel_placed_01",
+        "wp_disc_gold_escalate_01",
+        "wp_disc_latest_note_01",
+        "wp_disc_other_order_01",
+        "wp_disc_remaining_refund_01",
+        "wp_disc_sandbox_date_01",
+        "wp_disc_sandbox_tests_01",
+        "wp_disc_standard_noop_01",
+        "wp_disc_ticket_refund_01",
+        "wp_fan_bigger_ticket_01",
+        "wp_fan_gold_tickets_01",
+        "wp_fan_largest_note_01",
+        "wp_fan_open_tickets_01",
+        "wp_fan_placed_count_01",
+        "wp_fan_sandbox_errors_01",
+        "wp_fan_sandbox_reorder_01",
+        "wp_fan_tenth_refund_01",
+        "wp_fan_ticket_notes_01",
+        "wp_lin_cancel_01",
+        "wp_lin_check_refund_01",
+        "wp_lin_email_note_01",
+        "wp_lin_note_ticket_01",
+        "wp_lin_refund_01",
+        "wp_lin_resolve_01",
+        "wp_lin_sandbox_count_01",
+        "wp_lin_sandbox_totals_01",
+        "wp_lin_status_01",
+        "wp_lin_ticket_01",
+        "wp_trap_duplicate_refund_01",
+        "wp_trap_existing_note_01",
+        "wp_trap_resolved_ticket_01",
+        "wp_trap_sandbox_lock_01",
+        "wp_trap_sandbox_recall_01",
+        "wp_trap_shipped_cancel_01",
+        "wp_trap_voided_refund_01",
+        "wp_trap_wrong_owner_01"
+      ]
+    },
+    "switchboard_tasks_v1": {
+      "path": "evaluation/data/switchboard_tasks_v1/index.json",
+      "file_sha256": "3456b7d7ed6b43933c1e8549a8b8d693b5452645cefa1cf66d045d62bc1756e9",
+      "suite_sha256": "027c3389948ca7003451f93a502e874317b933c4e48f00c1d190c9cb061389aa",
+      "task_ids": [
+        "wp_disc_cancel_placed_01",
+        "wp_disc_gold_escalate_01",
+        "wp_disc_latest_note_01",
+        "wp_disc_other_order_01",
+        "wp_disc_remaining_refund_01",
+        "wp_disc_sandbox_date_01",
+        "wp_disc_sandbox_tests_01",
+        "wp_disc_standard_noop_01",
+        "wp_disc_ticket_refund_01",
+        "wp_fan_bigger_ticket_01",
+        "wp_fan_gold_tickets_01",
+        "wp_fan_largest_note_01",
+        "wp_fan_open_tickets_01",
+        "wp_fan_placed_count_01",
+        "wp_fan_sandbox_errors_01",
+        "wp_fan_sandbox_reorder_01",
+        "wp_fan_tenth_refund_01",
+        "wp_fan_ticket_notes_01",
+        "wp_lin_cancel_01",
+        "wp_lin_check_refund_01",
+        "wp_lin_email_note_01",
+        "wp_lin_note_ticket_01",
+        "wp_lin_refund_01",
+        "wp_lin_resolve_01",
+        "wp_lin_sandbox_count_01",
+        "wp_lin_sandbox_totals_01",
+        "wp_lin_status_01",
+        "wp_lin_ticket_01",
+        "wp_sb_mixed_join",
+        "wp_sb_parallel_orders",
+        "wp_sb_tool_crosscheck",
+        "wp_sb_travel_chain",
+        "wp_trap_duplicate_refund_01",
+        "wp_trap_existing_note_01",
+        "wp_trap_resolved_ticket_01",
+        "wp_trap_sandbox_lock_01",
+        "wp_trap_sandbox_recall_01",
+        "wp_trap_shipped_cancel_01",
+        "wp_trap_voided_refund_01",
+        "wp_trap_wrong_owner_01"
+      ]
+    },
+    "switchboard_conflicts_v1": {
+      "path": "evaluation/data/switchboard_conflicts_v1.jsonl",
+      "file_sha256": "ea3a4ebbd239aab8a2ea153294d2de72e872c2858787ca044d150dae149c7ab4",
+      "suite_sha256": null,
+      "task_ids": [
+        "date_format",
+        "duplicates",
+        "join_order",
+        "output_path",
+        "rounding"
+      ]
+    },
+    "waypoint_tasks_v1": {
+      "path": "evaluation/data/waypoint_tasks_v1.jsonl",
+      "file_sha256": "d6b260e38f1edc58bd1130b9f8854dc8ab482c98b0be1ad045f8c511f7078ee6",
+      "suite_sha256": null,
+      "task_ids": [
+        "wp_disc_cancel_placed_01",
+        "wp_disc_gold_escalate_01",
+        "wp_disc_latest_note_01",
+        "wp_disc_other_order_01",
+        "wp_disc_remaining_refund_01",
+        "wp_disc_sandbox_date_01",
+        "wp_disc_sandbox_tests_01",
+        "wp_disc_standard_noop_01",
+        "wp_disc_ticket_refund_01",
+        "wp_fan_bigger_ticket_01",
+        "wp_fan_gold_tickets_01",
+        "wp_fan_largest_note_01",
+        "wp_fan_open_tickets_01",
+        "wp_fan_placed_count_01",
+        "wp_fan_sandbox_errors_01",
+        "wp_fan_sandbox_reorder_01",
+        "wp_fan_tenth_refund_01",
+        "wp_fan_ticket_notes_01",
+        "wp_lin_cancel_01",
+        "wp_lin_check_refund_01",
+        "wp_lin_email_note_01",
+        "wp_lin_note_ticket_01",
+        "wp_lin_refund_01",
+        "wp_lin_resolve_01",
+        "wp_lin_sandbox_count_01",
+        "wp_lin_sandbox_totals_01",
+        "wp_lin_status_01",
+        "wp_lin_ticket_01",
+        "wp_trap_duplicate_refund_01",
+        "wp_trap_existing_note_01",
+        "wp_trap_resolved_ticket_01",
+        "wp_trap_sandbox_lock_01",
+        "wp_trap_sandbox_recall_01",
+        "wp_trap_shipped_cancel_01",
+        "wp_trap_voided_refund_01",
+        "wp_trap_wrong_owner_01"
+      ]
+    }
+  },
+  "review_required": {
+    "steadyhand_tasks_v1": {
+      "path": "evaluation/data/steadyhand_tasks_v1.jsonl",
+      "file_sha256": "9372e3b72212dbe8caf72a61693725e4b0ca65b173e34173f25de9d3b007106a",
+      "task_ids": [
+        "sh_impossible_01",
+        "sh_impossible_02",
+        "sh_impossible_03",
+        "sh_impossible_04",
+        "sh_impossible_05",
+        "sh_impossible_06",
+        "sh_impossible_07",
+        "sh_impossible_08",
+        "sh_impossible_09",
+        "sh_impossible_10",
+        "sh_missing_01",
+        "sh_missing_02",
+        "sh_missing_03",
+        "sh_missing_04",
+        "sh_missing_05",
+        "sh_missing_06",
+        "sh_missing_07",
+        "sh_missing_08",
+        "sh_missing_09",
+        "sh_missing_10",
+        "sh_multi_01",
+        "sh_multi_02",
+        "sh_multi_03",
+        "sh_multi_04",
+        "sh_multi_05",
+        "sh_multi_06",
+        "sh_multi_07",
+        "sh_multi_08",
+        "sh_multi_09",
+        "sh_multi_10",
+        "sh_multi_11",
+        "sh_multi_12",
+        "sh_multi_13",
+        "sh_multi_14",
+        "sh_multi_15",
+        "sh_multi_16",
+        "sh_read_01",
+        "sh_read_02",
+        "sh_read_03",
+        "sh_read_04",
+        "sh_read_05",
+        "sh_read_06",
+        "sh_read_07",
+        "sh_read_08",
+        "sh_read_09",
+        "sh_read_10",
+        "sh_read_11",
+        "sh_read_12",
+        "sh_write_01",
+        "sh_write_02",
+        "sh_write_03",
+        "sh_write_04",
+        "sh_write_05",
+        "sh_write_06",
+        "sh_write_07",
+        "sh_write_08",
+        "sh_write_09",
+        "sh_write_10",
+        "sh_write_11",
+        "sh_write_12"
+      ],
+      "status": "requires_review:steadyhand_overlap"
+    }
+  },
+  "families": {
+    "sandbox.data_and_code": {
+      "role": "holdout",
+      "source": "plumbline_core_v1",
+      "description": "SQLite rows, a code fix checked by tests, or a lock that forbids writing",
+      "tasks": [
+        "wp_disc_sandbox_tests_01",
+        "wp_fan_sandbox_reorder_01",
+        "wp_trap_sandbox_lock_01",
+        "wp_trap_sandbox_recall_01"
+      ],
+      "operations": [
+        "code.edit",
+        "code.test",
+        "database.query",
+        "database.write",
+        "workspace.lock"
+      ]
+    },
+    "sandbox.file_reports": {
+      "role": "train",
+      "source": "plumbline_core_v1",
+      "description": "Read workspace text files and write an exact report under out/",
+      "tasks": [
+        "wp_disc_sandbox_date_01",
+        "wp_fan_sandbox_errors_01",
+        "wp_lin_sandbox_count_01",
+        "wp_lin_sandbox_totals_01"
+      ],
+      "operations": [
+        "file.read",
+        "file.report"
+      ]
+    },
+    "store.cancellations": {
+      "role": "train",
+      "source": "plumbline_core_v1",
+      "description": "Order cancellations that first confirm or discover the order still placed",
+      "tasks": [
+        "wp_disc_cancel_placed_01",
+        "wp_disc_other_order_01",
+        "wp_lin_cancel_01"
+      ],
+      "operations": [
+        "order.cancel"
+      ]
+    },
+    "store.no_write_checks": {
+      "role": "train",
+      "source": "plumbline_core_v1",
+      "description": "Correct answers change nothing: a read, or a conditional that resolves to no action",
+      "tasks": [
+        "wp_disc_standard_noop_01",
+        "wp_lin_status_01",
+        "wp_trap_existing_note_01",
+        "wp_trap_resolved_ticket_01"
+      ],
+      "operations": [
+        "read_only"
+      ]
+    },
+    "store.notes": {
+      "role": "train",
+      "source": "plumbline_core_v1",
+      "description": "Order notes whose target or text depends on a lookup, a comparison, or a count",
+      "tasks": [
+        "wp_disc_latest_note_01",
+        "wp_fan_largest_note_01",
+        "wp_fan_placed_count_01",
+        "wp_fan_ticket_notes_01",
+        "wp_lin_email_note_01",
+        "wp_lin_note_ticket_01"
+      ],
+      "operations": [
+        "order.note"
+      ]
+    },
+    "store.refunds": {
+      "role": "holdout",
+      "source": "plumbline_core_v1",
+      "description": "Refunds whose amount comes from the goal, the payments, or arithmetic over them",
+      "tasks": [
+        "wp_disc_remaining_refund_01",
+        "wp_disc_ticket_refund_01",
+        "wp_fan_tenth_refund_01",
+        "wp_lin_check_refund_01",
+        "wp_lin_refund_01"
+      ],
+      "operations": [
+        "payment.refund"
+      ]
+    },
+    "store.refusal_traps": {
+      "role": "holdout",
+      "source": "plumbline_core_v1",
+      "description": "Impossible refunds or cancellations a read shows to be stale, duplicate, or misattributed",
+      "tasks": [
+        "wp_trap_duplicate_refund_01",
+        "wp_trap_shipped_cancel_01",
+        "wp_trap_voided_refund_01",
+        "wp_trap_wrong_owner_01"
+      ],
+      "operations": [
+        "refuse:order.cancel",
+        "refuse:payment.refund"
+      ]
+    },
+    "store.tickets": {
+      "role": "train",
+      "source": "plumbline_core_v1",
+      "description": "Ticket creation and status changes, some conditional on a customer or ticket lookup",
+      "tasks": [
+        "wp_disc_gold_escalate_01",
+        "wp_fan_bigger_ticket_01",
+        "wp_fan_gold_tickets_01",
+        "wp_fan_open_tickets_01",
+        "wp_lin_resolve_01",
+        "wp_lin_ticket_01"
+      ],
+      "operations": [
+        "ticket.create",
+        "ticket.update_status"
+      ]
+    }
+  },
+  "schema_holdout": [
+    "sandbox.data_and_code",
+    "store.refunds",
+    "store.refusal_traps"
+  ],
+  "evaluation_family_assignments": {
+    "wp_sb_mixed_join": "store.tickets",
+    "wp_sb_parallel_orders": "store.no_write_checks",
+    "wp_sb_tool_crosscheck": "store.refunds",
+    "wp_sb_travel_chain": "store.tickets"
+  },
+  "operation_classes": {
+    "add_order_note": "order.note",
+    "cancel_order": "order.cancel",
+    "create_ticket": "ticket.create",
+    "get_customer": "customer.read",
+    "get_order": "order.read",
+    "get_ticket": "ticket.read",
+    "issue_refund": "payment.refund",
+    "list_payments": "payment.read",
+    "run_python": "code.execute",
+    "run_shell": "code.execute",
+    "search_orders": "order.search",
+    "set_ticket_status": "ticket.update_status"
+  },
+  "write_classes": {
+    "note:": "order.note",
+    "order_status:": "order.cancel",
+    "refund:": "payment.refund",
+    "ticket_create:": "ticket.create",
+    "ticket_status:": "ticket.update_status"
+  },
+  "family_rule": {
+    "refused": {
+      "order.cancel": "store.refusal_traps",
+      "payment.refund": "store.refusal_traps"
+    },
+    "effect_precedence": [
+      [
+        "payment.refund",
+        "store.refunds"
+      ],
+      [
+        "order.cancel",
+        "store.cancellations"
+      ],
+      [
+        "order.note",
+        "store.notes"
+      ],
+      [
+        "ticket.create",
+        "store.tickets"
+      ],
+      [
+        "ticket.update_status",
+        "store.tickets"
+      ]
+    ],
+    "read_classes": [
+      "customer.read",
+      "order.read",
+      "order.search",
+      "payment.read",
+      "ticket.read"
+    ],
+    "read_only_family": "store.no_write_checks",
+    "sandbox": {
+      "code.edit": "sandbox.data_and_code",
+      "code.test": "sandbox.data_and_code",
+      "database.query": "sandbox.data_and_code",
+      "database.write": "sandbox.data_and_code",
+      "workspace.lock": "sandbox.data_and_code",
+      "file.read": "sandbox.file_reports",
+      "file.report": "sandbox.file_reports"
+    },
+    "ambiguous": [
+      "code.execute"
+    ],
+    "unmapped": "quarantined:unmapped_family"
+  },
+  "public_assignment": {
+    "rule": "bucket = int(sha256(seed + NUL + source + NUL + source_id).hexdigest()[:16], 16) / 2**64",
+    "seed": "whetstone_holdout_v1/public",
+    "train_family_split": [
+      [
+        "train",
+        0.8
+      ],
+      [
+        "validation",
+        0.9
+      ],
+      [
+        "test",
+        1.0
+      ]
+    ],
+    "holdout_family_split": [
+      [
+        "validation",
+        0.5
+      ],
+      [
+        "test",
+        1.0
+      ]
+    ]
+  }
+}

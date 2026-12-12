@@ -1,0 +1,91 @@
+{
+  "note": "Configurations the contract must refuse, with the refusal each one raises.",
+  "cohorts": [
+    {
+      "case": "student_thinking",
+      "cohort_id": "student-think",
+      "profile": "base4b",
+      "grammar": false,
+      "thinking": true,
+      "error": "ThinkingUnsupported",
+      "match": "no enable_thinking switch"
+    },
+    {
+      "case": "grammar_with_thinking",
+      "cohort_id": "teacher-think-grammar",
+      "profile": "base8b",
+      "grammar": true,
+      "thinking": true,
+      "error": "ConfigurationError",
+      "match": "require non-thinking"
+    },
+    {
+      "case": "undeclared_profile",
+      "cohort_id": "qwen35-grammar",
+      "profile": "base9b",
+      "grammar": true,
+      "thinking": false,
+      "error": "ConfigurationError",
+      "match": "explicit profile"
+    }
+  ],
+  "aliases": [
+    "small",
+    "base",
+    "qwen",
+    "student",
+    "latest",
+    "main"
+  ],
+  "manifest_edits": [
+    {
+      "path": [
+        "code",
+        "commit"
+      ],
+      "value": "0000000000000000000000000000000000000000",
+      "field": "code.commit"
+    },
+    {
+      "path": [
+        "generation",
+        "agent",
+        "max_tokens"
+      ],
+      "value": 1024,
+      "field": "generation.agent.max_tokens"
+    },
+    {
+      "path": [
+        "holdout",
+        "file_sha256"
+      ],
+      "value": "1111111111111111111111111111111111111111111111111111111111111111",
+      "field": "holdout.file_sha256"
+    },
+    {
+      "path": [
+        "plumbline",
+        "experiment_sha256"
+      ],
+      "value": "2222222222222222222222222222222222222222222222222222222222222222",
+      "field": "plumbline.experiment_sha256"
+    },
+    {
+      "path": [
+        "serving",
+        "kv_cache"
+      ],
+      "value": "f16",
+      "field": "serving.kv_cache"
+    },
+    {
+      "path": [
+        "runtime",
+        "episode_workers"
+      ],
+      "value": 99,
+      "field": "runtime.episode_workers"
+    }
+  ]
+}

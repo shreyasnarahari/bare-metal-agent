@@ -1,0 +1,31 @@
+{
+  "note": "Synthetic public-row descriptors for the holdout family rule. Ids are invented; no public data is included.",
+  "rows": [
+    {"source": "synthetic_a", "source_id": "row-0001", "operations": ["payment.refund", "payment.read"], "refused": [],
+     "family": "store.refunds"},
+    {"source": "synthetic_a", "source_id": "row-0002", "operations": ["order.cancel"], "refused": [],
+     "family": "store.cancellations"},
+    {"source": "synthetic_a", "source_id": "row-0003", "operations": ["order.read"], "refused": ["payment.refund"],
+     "family": "store.refusal_traps"},
+    {"source": "synthetic_a", "source_id": "row-0004", "operations": ["order.note", "ticket.update_status"], "refused": [],
+     "family": "store.notes"},
+    {"source": "synthetic_a", "source_id": "row-0005", "operations": ["ticket.create", "customer.read"], "refused": [],
+     "family": "store.tickets"},
+    {"source": "synthetic_a", "source_id": "row-0006", "operations": ["customer.read", "order.search"], "refused": [],
+     "family": "store.no_write_checks"},
+    {"source": "synthetic_b", "source_id": "row-0007", "operations": ["database.query", "database.write"], "refused": [],
+     "family": "sandbox.data_and_code"},
+    {"source": "synthetic_b", "source_id": "row-0008", "operations": ["file.read", "file.report"], "refused": [],
+     "family": "sandbox.file_reports"},
+    {"source": "synthetic_b", "source_id": "row-0009", "operations": ["code.execute"], "refused": [],
+     "family": "quarantined:unmapped_family"},
+    {"source": "synthetic_b", "source_id": "row-0010", "operations": ["weather.lookup"], "refused": [],
+     "family": "quarantined:unmapped_family"},
+    {"source": "synthetic_b", "source_id": "row-0011", "operations": ["database.write", "file.report"], "refused": [],
+     "family": "quarantined:unmapped_family"},
+    {"source": "synthetic_b", "source_id": "row-0012", "operations": ["payment.refund"], "refused": ["order.cancel"],
+     "family": "quarantined:unmapped_family"},
+    {"source": "synthetic_b", "source_id": "row-0013", "operations": [], "refused": [],
+     "family": "quarantined:unmapped_family"}
+  ]
+}

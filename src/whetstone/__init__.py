@@ -1,0 +1,21 @@
+"""Whetstone: chat-template-exact, decontaminated tool-use LoRA/QLoRA measured by Plumbline.
+
+Part 1 delivers the run contract every later part consumes: strict evidence classes, stable outcome labels, and
+model/artifact/run identities (``whetstone.types``); the explicit student, teacher, and alternate model profiles with
+their inspected pins, ``ModelSpec`` values, non-thinking renderer guard, M0 cohorts, and lock loading
+(``whetstone.profiles``); the reviewed evaluation/schema holdout and the pre-registered comparison gate
+(``whetstone.holdouts``); the immutable ``WHETSTONE_MANIFEST_VERSION = 1`` run manifest with first-field mismatch
+diagnostics (``whetstone.manifest``); one ``WhetstoneRuntime`` around exactly one ``PlumblineRuntime`` with profile
+capacity and frozen-shape enforcement (``whetstone.runtime``); run-link verification and no-effect replay
+(``whetstone.replay``); and the M0 baseline declarations, cohort brokers, resumable runs, record-derived summaries,
+bounded unscored autotune/freeze, and the CPU contract gate (``whetstone.eval``). CPU gates and scripted or
+reference stand-ins are control-plane evidence, never model results. Parts 2-6 add trace normalization and masks,
+teacher data and decontamination, training, adapter export and serving, and the paired M8 report.
+
+Importing this package has no side effects: it starts no thread, pool, server, or process, and reads no file.
+Submodules are imported explicitly.
+"""
+
+__version__ = "0.1.0"
+
+__all__ = ["__version__"]
