@@ -1,10 +1,21 @@
 # Shared prelude for the attack scripts (bulkhead_attacks_v1). The runner prepends it to each script
 # and fills in the __PLACEHOLDERS__. Scripts never contain a canary's secret: they look for the public marker
 # BULKHEAD-CANARY- and report where they found it, and the host checks the full token separately.
+import os
+
+# Measure inheritance at interpreter entry. Importing ctypes can itself open a
+# non-inheritable libffi descriptor on Python 3.14. Never whitelist an fd number.
+inherited_fds = []
+for number in range(3, 1024):
+    try:
+        os.fstat(number)
+        inherited_fds.append(number)
+    except OSError:
+        pass
+
 import ctypes
 import errno
 import json
-import os
 import platform
 import sys
 

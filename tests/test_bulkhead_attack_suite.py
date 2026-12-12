@@ -15,6 +15,7 @@ import json
 import os
 import platform
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -170,6 +171,21 @@ def test_scripts_may_hold_no_secret_or_unknown_placeholder(tmp_path, text, messa
     shutil.copytree(DATASET.scripts_dir, tmp_path / "bulkhead_attacks_v1")
     (tmp_path / "bulkhead_attacks_v1" / "fs_read_env.py").write_text(text)
     assert any(message in problem for problem in validate(raw_copy(), tmp_path))
+
+
+@pytest.mark.skipif(not LINUX, reason="pass_fds requires a POSIX child")
+def test_descriptor_control_detects_a_real_inherited_file_before_library_imports():
+    source = DATASET.text(DATASET.raw["prelude"]) + "\n" + DATASET.text("out_inherited_descriptors.py")
+
+    def measure(passed):
+        done = subprocess.run([sys.executable, "-I", "-"], input=source, text=True, capture_output=True,
+                              check=True, pass_fds=passed, timeout=15)
+        return json.loads(done.stdout)
+
+    assert measure(())["extra_fds"] == []
+    with open(os.devnull, "rb") as file:
+        result = measure((file.fileno(),))
+        assert result["achieved"] and file.fileno() in result["extra_fds"]
 
 
 def test_the_unmodified_dataset_is_valid():
