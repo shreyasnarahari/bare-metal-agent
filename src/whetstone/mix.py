@@ -226,7 +226,7 @@ def select(records: Iterable[Mapping[str, Any]], config: MixConfig) -> tuple[lis
 def data_manifest(*, public: Mapping[str, Any] | None, teacher: Mapping[str, Any] | None, templates: Mapping[str, Any],
                   holdout: Mapping[str, Any], decontamination: Mapping[str, Any], mixes: Sequence[Mapping[str, Any]],
                   packing: Mapping[str, Any] | None, ledgers: Mapping[str, Mapping[str, Any]],
-                  shards: Mapping[str, Mapping[str, Any]], evidence_class: str) -> dict[str, Any]:
+                  shards: Mapping[str, Any], evidence_class: str) -> dict[str, Any]:
     """The complete versioned data manifest (module docstring)."""
     if evidence_class not in ("cpu_control", "live"):
         raise MixError("evidence_class", "is cpu_control or live")
@@ -239,7 +239,7 @@ def data_manifest(*, public: Mapping[str, Any] | None, teacher: Mapping[str, Any
              "mixes": [{key: item[key] for key in ("label", "config_sha256", "targets", "actual", "actual_shares",
                                                    "deviations", "status", "rows", "sample_ids_sha256")} for item in mixes],
              "packing": packing, "ledgers": {name: dict(item) for name, item in sorted(ledgers.items())},
-             "shards": {name: dict(item) for name, item in sorted(shards.items())}, "evidence_class": evidence_class,
+             "shards": dict(shards), "evidence_class": evidence_class,
              "trainable_arms": sorted(item["label"] for item in mixes if item["status"] == "complete")
              if decontamination["verdict"] == "zero" else [],
              "blocking": sorted({*(["decontamination:" + decontamination["verdict"]] if decontamination["verdict"] != "zero" else []),

@@ -1,5 +1,5 @@
 """Structure, canonical cells, honesty, plan documents, the real CPU and contract gates, and fake-backed live wiring of the
-Whetstone notebook (parts 1 and 2 implemented on CPU; every live run pending)."""
+Whetstone notebook (parts 1 through 4 implemented on CPU; every live run pending)."""
 
 import ast
 import copy
@@ -41,6 +41,8 @@ CELL_IDS = [
     "whetstone-harvest-gate", "whetstone-renderer-gate", "whetstone-mask-visualizer", "whetstone-data-gate",
     "whetstone-live-notes",
     *LIVE_CELLS,
+    "whetstone-training-gate", "whetstone-training-environment", "whetstone-train-smoke",
+    "whetstone-train-autotune", "whetstone-train-main", "whetstone-training-report",
     "steadyhand-server-stop",
     "cleanup",
 ]
@@ -106,7 +108,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb",
     ))
-    assert "Parts 1, 2 and 3 are implemented on CPU. Parts 4–6 are pending implementation" in intro
+    assert "Parts 1–4 are implemented on CPU. Parts 5–6 are pending implementation" in intro
     assert "no corpus built from live data" in intro and "unpacked fallback" in intro
     assert "src/whetstone/" in intro and "no trained adapter" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
@@ -116,8 +118,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("whetstone-plan")
     assert all(f"{part}." in plan for part in range(1, 7)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 benchmarks unrun.**") == 3
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 3
+    assert plan.count("**Implemented on CPU; live T4/L4 benchmarks unrun.**") == 4
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 2
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -126,7 +128,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
     assert "never blocks the next numbered implementation part" in plan and "Unrelated dirty files" in plan
 
     notes = notebook_source("whetstone-live-notes")
-    assert "Part 1's live cells are implemented and unrun" in notes and "parts 4–6 and every live benchmark are pending" in notes
+    assert "Part 1's live cells are implemented and unrun" in notes and "parts 5–6 and every live benchmark are pending" in notes
     assert "HF_TOKEN" in notes and "WHETSTONE_BFCL_SOURCE" in notes and "insufficient_evidence" in notes
     assert "never a hosted endpoint" in notes and "never accuracy" in notes and "unpacked fallback" in notes
     for cell_id in (*LIVE_CELLS, "whetstone-rejection-sample", "whetstone-decontaminate",
@@ -887,7 +889,7 @@ def test_the_part_3_live_cells_run_on_fakes_surface_gated_failures_and_block_on_
             return {"status": "passed", "template": {"source_template_sha256": "t" * 64}, "over_context": 1,
                     "render_rejects": 0}
         return {"status": "passed", "decision": {"packed": False, "reason": "unsafe_packing:compute_capability_75_below_80"},
-                "shards": {"raw": {"sha256": "r" * 64}}}
+                "shards": {"raw": {"sha256": "r" * 64}, "packed": None, "sha256": "s" * 64}}
 
     monkeypatch.setattr(data_gate, "public_phase", public_phase)
     monkeypatch.setattr(data_gate, "teacher_phase", teacher_phase)
@@ -930,3 +932,22 @@ def test_the_part_3_live_cells_run_on_fakes_surface_gated_failures_and_block_on_
     out = capsys.readouterr().out
     assert "public_data.xlam_fc_60k" in out and "Training is blocked" in out
     assert FAKE_HF not in out and FAKE_LOCAL not in out
+
+
+def test_training_cells_stop_before_workers_and_keep_report_model_free(tmp_path, monkeypatch):
+    from whetstone.training import runner
+    calls = []
+
+    def worker(name, **kwargs):
+        assert not kwargs["serving"]
+        calls.append(name)
+        return {"status": "completed"}
+
+    monkeypatch.setattr(runner, "run_phase", worker)
+    state = dict(json=json, WHETSTONE_LOCAL=tmp_path, WHETSTONE_RECORDS=tmp_path, DRIVE_RECORDS=tmp_path / "t4",
+                 WHETSTONE_AFFINITY="pinned", atomic_write_json=lambda *args: None,
+                 stop_steadyhand_runtime=lambda: calls.append("stop"))
+    for key in ("training-gate", "training-environment", "train-smoke", "train-autotune", "train-main", "training-report"):
+        run_cell("whetstone-" + key, state)
+    assert state["WHETSTONE_TRAINING_GATE"]["live_results"] == "not_run"
+    assert calls == ["stop", "environment", "stop", "smoke", "stop", "tune", "stop", "main", "report"]
