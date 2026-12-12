@@ -9,7 +9,8 @@ diagnostics (``whetstone.manifest``); one ``WhetstoneRuntime`` around exactly on
 capacity and frozen-shape enforcement (``whetstone.runtime``); run-link verification and no-effect replay
 (``whetstone.replay``); and the M0 baseline declarations, cohort brokers, resumable runs, record-derived summaries,
 bounded unscored autotune/freeze, and the CPU contract gate (``whetstone.eval``). CPU gates and scripted or
-reference stand-ins are control-plane evidence, never model results. Parts 2-6 add trace normalization and masks,
+reference stand-ins are control-plane evidence, never model results. Part 2 adds journal discovery, policy and verdict verification, read-only
+observation replay, exact template and label checks, and resumable corpus ledgers. Parts 3-6 add
 teacher data and decontamination, training, adapter export and serving, and the paired M8 report.
 
 Importing this package has no side effects: it starts no thread, pool, server, or process, and reads no file.

@@ -1,0 +1,8 @@
+{
+  "passing": {"expected": "accepted"},
+  "denied": {"permission": "deny", "expected": "accepted"},
+  "approval": {"permission": "ask", "expected": "accepted"},
+  "shaped": {"shaped": true, "expected": "accepted"},
+  "repaired": {"repairs": 1, "expected": "repair_attempt"},
+  "poisoned": {"poison": true, "expected": "secret_like_content"}
+}

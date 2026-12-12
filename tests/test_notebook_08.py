@@ -1,5 +1,5 @@
 """Structure, canonical cells, honesty, plan documents, the real CPU and contract gates, and fake-backed live wiring of the
-Whetstone notebook (part 1 implemented on CPU; every live run pending)."""
+Whetstone notebook (parts 1 and 2 implemented on CPU; every live run pending)."""
 
 import ast
 import copy
@@ -23,7 +23,7 @@ STEADYHAND_NOTEBOOK = ROOT / "notebooks" / "02_steadyhand.ipynb"
 SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "hardware")
 SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup")
 LIVE_CELLS = ("whetstone-capacity-probe", "whetstone-tokenizer-probe", "whetstone-baseline-autotune",
-              "whetstone-m0-baselines", "whetstone-m0-report")
+              "whetstone-m0-baselines", "whetstone-m0-report", "whetstone-template-parity", "whetstone-harvest-smoke")
 CELL_IDS = [
     "introduction",
     "environment",
@@ -36,6 +36,7 @@ CELL_IDS = [
     "steadyhand-runtime",
     "whetstone-cpu-gate",
     "whetstone-contract-gate",
+    "whetstone-harvest-gate", "whetstone-renderer-gate", "whetstone-mask-visualizer",
     "whetstone-live-notes",
     *LIVE_CELLS,
     "steadyhand-server-stop",
@@ -103,7 +104,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb",
     ))
-    assert "Part 1 is implemented on CPU; parts 2–6 are pending implementation" in intro
+    assert "Parts 1 and 2 are implemented on CPU. Parts 3–6 are pending implementation" in intro
     assert "src/whetstone/" in intro and "no trained adapter" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
     assert "Plumbline/Handoff.md" in intro and "Whetstone/Handoff.md" in intro
@@ -112,8 +113,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("whetstone-plan")
     assert all(f"{part}." in plan for part in range(1, 7)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 benchmarks unrun.**") == 1
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 5
+    assert plan.count("**Implemented on CPU; live T4/L4 benchmarks unrun.**") == 2
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 4
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -122,8 +123,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
     assert "never blocks the next numbered implementation part" in plan and "Unrelated dirty files" in plan
 
     notes = notebook_source("whetstone-live-notes")
-    assert "Part 1's live cells are implemented and unrun" in notes and "parts 2–6 and every live benchmark are pending" in notes
-    for cell_id in (*LIVE_CELLS, "whetstone-template-parity", "whetstone-rejection-sample", "whetstone-decontaminate",
+    assert "Part 1's live cells are implemented and unrun" in notes and "parts 3–6 and every live benchmark are pending" in notes
+    for cell_id in (*LIVE_CELLS, "whetstone-rejection-sample", "whetstone-decontaminate",
                     "whetstone-packing-gate", "whetstone-train-smoke", "whetstone-train-main", "whetstone-export",
                     "whetstone-adapter-smoke", "whetstone-m8-matrix", "whetstone-public-evals", "whetstone-forgetting",
                     "whetstone-latency", "whetstone-regression-gate", "whetstone-report"):
@@ -243,7 +244,8 @@ def gated(tmp_path_factory):
     os.environ["WHETSTONE_LOCAL"] = str(tmp / "local")
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
     try:
-        for cell_id in ("whetstone-settings", "whetstone-cpu-gate", "whetstone-contract-gate"):
+        for cell_id in ("whetstone-settings", "whetstone-cpu-gate", "whetstone-contract-gate",
+                        "whetstone-harvest-gate", "whetstone-renderer-gate", "whetstone-mask-visualizer"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -627,6 +629,17 @@ def test_the_live_m0_cells_run_end_to_end_on_cpu_fakes_and_a_rerun_restores_from
     no_secrets(live["WHETSTONE_LOCAL"])
     no_secrets(records)
 
+    # Committed queue records must win over loose journals, and an M0 pass is still excluded.
+    from whetstone.harvest import discover
+    from whetstone.normalize import Rejected
+    from whetstone.verify import plumbline_record, verify
+
+    sources = list(discover(live["WHETSTONE_LOCAL"] / "m0"))
+    assert len(sources) == 25 and all(s.source_kind == "plumbline" for s in sources)
+    assert plumbline_record(sources[0], live["WHETSTONE_SUITE"]).status == "passed"
+    with pytest.raises(Rejected, match="eval_task_excluded"):
+        verify(sources[0])
+
     # A fresh runtime with an empty SSD: every cohort comes back from Drive and resumes with no model call.
     shutil.rmtree(live["WHETSTONE_LOCAL"] / "m0")
     run_cell("whetstone-m0-baselines", live)
@@ -723,3 +736,41 @@ def test_readme_and_handoffs_describe_the_implemented_boundary_without_losing_pr
     assert "Switchboard/01-actor-kernel-and-runtime.md" in handoff
     assert "Whetstone/01-run-contract-model-profiles-and-m0-baselines.md" in handoff
     assert "planning_only_uncommitted" in handoff and "Superseded for Whetstone" in handoff
+
+
+def test_trace_gates_and_public_visualization(gated):
+    harvest = gated["WHETSTONE_HARVEST_GATE"]
+    assert harvest["accepted"] == 4 and harvest["replayed"] == 6 and harvest["m3"] == "not_run"
+    assert harvest["rejects"] == {"repair_attempt": 1, "secret_like_content": 1}
+    assert gated["WHETSTONE_RENDERER_GATE"]["m2"] == "not_run"
+    html = gated["WHETSTONE_MASK_HTML"].read_text()
+    assert "<mark>" in html and FAKE_HF not in html and FAKE_LOCAL not in html and "<script>" not in html
+
+
+def test_trace_cells_stop_server_require_verified_records_and_surface_failures(tmp_path, monkeypatch, capsys):
+    import whetstone.eval.traces as traces
+
+    calls = []
+    ns = dict(stop_steadyhand_runtime=lambda: calls.append("stop"), WHETSTONE_MODEL_CHECKS={}, json=json,
+              WHETSTONE_EVIDENCE={}, WHETSTONE_DECLARATION=SimpleNamespace(cohorts=["student"]),
+              WHETSTONE_PLANS={"base4b": object()}, WHETSTONE_LOCAL=tmp_path, WHETSTONE_RECORDS=tmp_path,
+              DRIVE_RECORDS=tmp_path / "t4", HF_TOKEN=FAKE_HF, LOCAL_KEY=FAKE_LOCAL)
+    with pytest.raises(RuntimeError, match="tokenizer"):
+        run_cell("whetstone-template-parity", ns)
+    ns["WHETSTONE_MODEL_CHECKS"]["base4b"] = {"parity": {"None": {"passed": True}}}
+    with pytest.raises(RuntimeError, match="M0"):
+        run_cell("whetstone-template-parity", ns)
+    ns["WHETSTONE_EVIDENCE"]["student"] = {"ok": True}
+
+    def launch(mode, **kwargs):
+        assert FAKE_HF not in str(kwargs) and FAKE_LOCAL not in str(kwargs)
+        calls.append(mode)
+        return {"status": "failed" if mode == "renderer" else "passed"}
+
+    monkeypatch.setattr(traces, "launch", launch)
+    with pytest.raises(RuntimeError, match="Trace verification"):
+        run_cell("whetstone-template-parity", ns)
+    run_cell("whetstone-harvest-smoke", ns)
+    assert calls == ["stop", "stop", "stop", "renderer", "stop", "harvest"]
+    out = capsys.readouterr().out
+    assert FAKE_HF not in out and FAKE_LOCAL not in out
