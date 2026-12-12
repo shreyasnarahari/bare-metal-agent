@@ -1,0 +1,125 @@
+{
+ "note": "Reviewed expected outcomes of rows.json per adapter (accepted rows, categorized rejects, labels, families and stable splits).",
+ "adapters": {
+  "xlam": {
+   "accepted": 2,
+   "rejected": 4,
+   "rejects": {
+    "constraint_unsupported:parameters.values.type": 1,
+    "malformed:answers": 1,
+    "secret_like_content:content": 1,
+    "tool_schema_invalid:tool_calls": 1
+   },
+   "splits": {
+    "quarantined:unmapped_family": 1,
+    "train": 1
+   },
+   "labels": {
+    "tool_call": 2
+   },
+   "families": {
+    "quarantined:unmapped_family": 1,
+    "store.no_write_checks": 1
+   }
+  },
+  "xlam_irrelevance": {
+   "accepted": 1,
+   "rejected": 1,
+   "rejects": {
+    "malformed:answers": 1
+   },
+   "splits": {
+    "quarantined:unmapped_family": 1
+   },
+   "labels": {
+    "no_tool_call": 1
+   },
+   "families": {
+    "quarantined:unmapped_family": 1
+   }
+  },
+  "toolace": {
+   "accepted": 1,
+   "rejected": 2,
+   "rejects": {
+    "constraint_unsupported:tool.name": 1,
+    "malformed:tool_call": 1
+   },
+   "splits": {
+    "train": 1
+   },
+   "labels": {
+    "tool_call": 1
+   },
+   "families": {
+    "store.no_write_checks": 1
+   }
+  },
+  "hermes": {
+   "accepted": 1,
+   "rejected": 1,
+   "rejects": {
+    "malformed:observation": 1
+   },
+   "splits": {
+    "train": 1
+   },
+   "labels": {
+    "tool_call": 1
+   },
+   "families": {
+    "store.no_write_checks": 1
+   }
+  },
+  "glaive": {
+   "accepted": 1,
+   "rejected": 2,
+   "rejects": {
+    "ineligible:no_tools": 1,
+    "ineligible:noncommercial_suspect": 1
+   },
+   "splits": {
+    "train": 1
+   },
+   "labels": {
+    "tool_call": 1
+   },
+   "families": {
+    "store.no_write_checks": 1
+   }
+  },
+  "when2call": {
+   "accepted": 2,
+   "rejected": 1,
+   "rejects": {
+    "requires_review:label": 1
+   },
+   "splits": {
+    "train": 2
+   },
+   "labels": {
+    "request_for_info": 1,
+    "tool_call": 1
+   },
+   "families": {
+    "store.no_write_checks": 2
+   }
+  },
+  "ultrachat": {
+   "accepted": 1,
+   "rejected": 1,
+   "rejects": {
+    "malformed:roles": 1
+   },
+   "splits": {
+    "train": 1
+   },
+   "labels": {
+    "general_replay": 1
+   },
+   "families": {
+    "not_applicable:no_tools": 1
+   }
+  }
+ }
+}

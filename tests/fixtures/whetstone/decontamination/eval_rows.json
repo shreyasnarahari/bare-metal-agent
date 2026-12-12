@@ -1,0 +1,151 @@
+{
+ "note": "Synthetic CPU stand-ins in each public evaluation source's shape. They prove detection logic only; the live index reads the pinned BFCL/tau2 checkouts and the hash-recorded When2Call/UltraChat test files.",
+ "bfcl": [
+  {
+   "id": "live_irrelevance_1-1-1",
+   "question": [
+    [
+     {
+      "role": "user",
+      "content": "What is the weather like in Lisbon today in celsius?"
+     }
+    ]
+   ],
+   "function": [
+    {
+     "name": "get_current_weather",
+     "description": "Get the current weather for a city.",
+     "parameters": {
+      "type": "dict",
+      "properties": {
+       "city": {
+        "type": "string",
+        "description": "City name"
+       },
+       "unit": {
+        "type": "string",
+        "enum": [
+         "celsius",
+         "fahrenheit"
+        ]
+       }
+      },
+      "required": [
+       "city"
+      ]
+     }
+    }
+   ],
+   "ground_truth": [
+    {
+     "get_current_weather": {
+      "city": [
+       "Lisbon"
+      ],
+      "unit": [
+       "celsius"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "multi_turn_base_7",
+   "question": [
+    [
+     {
+      "role": "user",
+      "content": "Move the quarterly report draft into the archive folder and then list every file that remains in the documents directory for me."
+     }
+    ]
+   ],
+   "function": [
+    {
+     "name": "mv",
+     "description": "Move a file.",
+     "parameters": {
+      "type": "dict",
+      "properties": {
+       "source": {
+        "type": "string"
+       },
+       "destination": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "source",
+       "destination"
+      ]
+     }
+    }
+   ],
+   "ground_truth": [
+    [
+     "mv(source='quarterly_report_draft.txt', destination='archive')"
+    ]
+   ]
+  }
+ ],
+ "tau2": [
+  {
+   "id": "retail_12",
+   "user_scenario": {
+    "instructions": {
+     "task_instructions": "You received the wrong size of hiking boots and want to exchange them for the same model in size ten without paying any extra shipping fee or restocking charge."
+    }
+   },
+   "evaluation_criteria": {
+    "actions": [
+     {
+      "name": "exchange_delivered_order_items",
+      "arguments": {
+       "order_id": "#W2378156",
+       "item_ids": [
+        "4983901480"
+       ],
+       "new_item_ids": [
+        "4982943126"
+       ]
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "when2call_test": [
+  {
+   "uuid": "w2c-test-0007",
+   "source": "BFCL v2 Live",
+   "source_id": "live_simple_42-17-0",
+   "question": "Can you convert 250 US dollars into Japanese yen at the current exchange rate for my trip budget?",
+   "tools": [
+    "{\"name\": \"convert_currency\", \"description\": \"Convert an amount between currencies.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"number\"}, \"source\": {\"type\": \"string\"}, \"target\": {\"type\": \"string\"}}, \"required\": [\"amount\", \"source\", \"target\"]}}"
+   ],
+   "correct_answer": "tool_call",
+   "target_tool": {
+    "name": "convert_currency",
+    "arguments": {
+     "amount": 250,
+     "source": "US dollars",
+     "target": "Japanese yen"
+    }
+   }
+  }
+ ],
+ "ultrachat_test": [
+  {
+   "prompt_id": "uc-test-0003",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a short paragraph explaining why bees are important for pollinating crops and how farmers can help protect local bee populations near their fields."
+    },
+    {
+     "role": "assistant",
+     "content": "Bees pollinate many crops."
+    }
+   ]
+  }
+ ]
+}

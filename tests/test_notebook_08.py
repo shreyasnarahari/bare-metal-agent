@@ -23,7 +23,9 @@ STEADYHAND_NOTEBOOK = ROOT / "notebooks" / "02_steadyhand.ipynb"
 SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "hardware")
 SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup")
 LIVE_CELLS = ("whetstone-capacity-probe", "whetstone-tokenizer-probe", "whetstone-baseline-autotune",
-              "whetstone-m0-baselines", "whetstone-m0-report", "whetstone-template-parity", "whetstone-harvest-smoke")
+              "whetstone-m0-baselines", "whetstone-m0-report", "whetstone-template-parity", "whetstone-harvest-smoke",
+              "whetstone-public-data", "whetstone-teacher-autotune", "whetstone-rejection-sample", "whetstone-decontaminate",
+              "whetstone-corpus-report", "whetstone-packing-gate")
 CELL_IDS = [
     "introduction",
     "environment",
@@ -36,7 +38,7 @@ CELL_IDS = [
     "steadyhand-runtime",
     "whetstone-cpu-gate",
     "whetstone-contract-gate",
-    "whetstone-harvest-gate", "whetstone-renderer-gate", "whetstone-mask-visualizer",
+    "whetstone-harvest-gate", "whetstone-renderer-gate", "whetstone-mask-visualizer", "whetstone-data-gate",
     "whetstone-live-notes",
     *LIVE_CELLS,
     "steadyhand-server-stop",
@@ -104,7 +106,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb",
     ))
-    assert "Parts 1 and 2 are implemented on CPU. Parts 3–6 are pending implementation" in intro
+    assert "Parts 1, 2 and 3 are implemented on CPU. Parts 4–6 are pending implementation" in intro
+    assert "no corpus built from live data" in intro and "unpacked fallback" in intro
     assert "src/whetstone/" in intro and "no trained adapter" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
     assert "Plumbline/Handoff.md" in intro and "Whetstone/Handoff.md" in intro
@@ -113,8 +116,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("whetstone-plan")
     assert all(f"{part}." in plan for part in range(1, 7)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 benchmarks unrun.**") == 2
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 4
+    assert plan.count("**Implemented on CPU; live T4/L4 benchmarks unrun.**") == 3
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 3
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -123,7 +126,9 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
     assert "never blocks the next numbered implementation part" in plan and "Unrelated dirty files" in plan
 
     notes = notebook_source("whetstone-live-notes")
-    assert "Part 1's live cells are implemented and unrun" in notes and "parts 3–6 and every live benchmark are pending" in notes
+    assert "Part 1's live cells are implemented and unrun" in notes and "parts 4–6 and every live benchmark are pending" in notes
+    assert "HF_TOKEN" in notes and "WHETSTONE_BFCL_SOURCE" in notes and "insufficient_evidence" in notes
+    assert "never a hosted endpoint" in notes and "never accuracy" in notes and "unpacked fallback" in notes
     for cell_id in (*LIVE_CELLS, "whetstone-rejection-sample", "whetstone-decontaminate",
                     "whetstone-packing-gate", "whetstone-train-smoke", "whetstone-train-main", "whetstone-export",
                     "whetstone-adapter-smoke", "whetstone-m8-matrix", "whetstone-public-evals", "whetstone-forgetting",
@@ -245,7 +250,8 @@ def gated(tmp_path_factory):
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
     try:
         for cell_id in ("whetstone-settings", "whetstone-cpu-gate", "whetstone-contract-gate",
-                        "whetstone-harvest-gate", "whetstone-renderer-gate", "whetstone-mask-visualizer"):
+                        "whetstone-harvest-gate", "whetstone-renderer-gate", "whetstone-mask-visualizer",
+                        "whetstone-data-gate"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -773,4 +779,154 @@ def test_trace_cells_stop_server_require_verified_records_and_surface_failures(t
     run_cell("whetstone-harvest-smoke", ns)
     assert calls == ["stop", "stop", "stop", "renderer", "stop", "harvest"]
     out = capsys.readouterr().out
+    assert FAKE_HF not in out and FAKE_LOCAL not in out
+
+
+def test_the_real_part_3_data_and_packing_gates(gated):
+    data, packing = gated["WHETSTONE_DATA_GATE"], gated["WHETSTONE_PACKING_GATE"]
+    assert data["passed"] and data["evidence"] == "cpu_control_not_a_model_or_corpus_result" and data["live_results"] == "not_run"
+    assert data["m4"] == data["m5"] == "not_run"
+    assert data["teacher"]["yield"]["outcomes"] == {"accepted": 12, "failed": 10, "unknown_effects": 2}
+    assert data["teacher"]["resume_live_calls"] == 0 and data["teacher"]["replay"]["ok"]
+    assert data["public"]["license_refusals"]["apigen_mt_5k"] == "ineligible:license_non_commercial"
+    assert data["decontamination"]["verdict"] == "zero" and data["decontamination"]["augmentation"] == {
+        "clean": "accepted", "evaluation_copy": "contaminated"}
+    assert data["mix"]["ws3-corpus-mix-1k-a10"]["status"] == "insufficient_data"
+    assert packing["passed"] and packing["decision"]["packed"] is False
+    assert packing["decision"]["reason"] == "unsafe_packing:attention_probe_not_run"
+    records = gated["_tmp"] / "records" / "t4" / "whetstone"
+    assert json.loads((records / "data-gate.json").read_text())["passed"] is True
+    assert json.loads((records / "packing-gate.json").read_text())["passed"] is True
+
+
+class FakePlan:
+    total_slots, per_slot_context = 2, 16384
+
+    def as_dict(self):
+        return {"profile": "base8b", "slots": 2, "per_slot_context": 16384}
+
+
+class FakeFrozen:
+    def require(self, plan):
+        assert plan.as_dict()["profile"] == "base8b"
+
+
+class FakeRuntime:
+    def __init__(self, calls, stage, frozen):
+        self.calls, self.stage, self.frozen = calls, stage, frozen
+
+    def __enter__(self):
+        self.calls.append(f"runtime:{self.stage}")
+        return self
+
+    def __exit__(self, *exc):
+        return None
+
+    def record(self, plan=None):
+        return {"runtime": "fake", "slots": 2}
+
+    def stats(self):
+        return {"whetstone_calls_by_purpose": {"teacher": 3}}
+
+    def utilization(self, phases, warmup_s=0):
+        return None
+
+    def set_phase(self, phase):
+        self.calls.append(f"phase:{phase}")
+
+
+def test_the_part_3_live_cells_run_on_fakes_surface_gated_failures_and_block_on_contamination(tmp_path, monkeypatch, capsys):
+    import whetstone.eval.data_gate as data_gate
+    import whetstone.eval.packing_gate as packing_gate
+    from toolsmith.evaluation.runner import atomic_write_json
+
+    calls, launches = [], []
+
+    def public_phase(root, *, token, cache):
+        assert token == FAKE_HF
+        (root / "public").mkdir(parents=True, exist_ok=True)
+        (root / "public" / "toolace.jsonl").write_text("{}\n")
+        manifest = {"sources": {"toolace": {"status": "adapted", "records": {"path": "toolace.jsonl", "accepted": 1}},
+                                "xlam_fc_60k": {"status": "not_run", "reason": "not_run:file_unverified"}},
+                    "failures": {"xlam_fc_60k": "public_data.xlam_fc_60k"}, "sha256": "p" * 64}
+        for name in ("public.json", "downloads.json"):
+            (root / name).write_text(json.dumps(manifest))
+        return manifest
+
+    def teacher_phase(root, *, client_factory, paraphraser, runtime, capability, candidates, episode_workers,
+                      variant_limit=None, templates=None):
+        calls.append(("teacher", candidates, episode_workers, variant_limit, paraphraser is not None))
+        Path(root).mkdir(parents=True, exist_ok=True)
+        (Path(root) / "accepted.jsonl").write_text("")
+        accepted = 3 * episode_workers + candidates
+        return {"evidence": "data_yield_not_model_accuracy", "candidates": 8, "accepted": accepted, "outcomes": {},
+                "reasons": {}, "by_family": {}, "paraphrases": {}, "replay": {"ok": True}, "scope": "all_templates",
+                "config_sha256": "c" * 64}
+
+    def decontamination_phase(root, record_paths, sources, *, reviews_path=None):
+        calls.append(("decontaminate", sorted(Path(path).name for path in record_paths)))
+        contamination = {"verdict": "insufficient_evidence", "sha256": "d" * 64, "config": {}, "index": {}}
+        for name, text in (("index/manifest.json", "{}"), ("screen/decisions.jsonl", ""),
+                           ("screen/contamination.json", json.dumps(contamination)), ("screen/kept.jsonl", "")):
+            (Path(root) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(root) / name).write_text(text)
+        return {"verdict": "insufficient_evidence", "blocks_training": True, "not_indexed": ["bfcl", "tau2"],
+                "replay": {"ok": True}}
+
+    def launch(mode, **kwargs):
+        assert FAKE_HF not in str(kwargs) and FAKE_LOCAL not in str(kwargs)
+        launches.append(mode)
+        if mode == "corpus":
+            arm = {"label": "ws3-corpus-mix-15k-a10", "config_sha256": "m" * 64, "targets": {"verified_own": 9000},
+                   "actual": {"verified_own": 120}, "actual_shares": {"verified_own": 1.0}, "deviations": {},
+                   "status": "insufficient_data", "reason": "insufficient_data:verified_own", "rows": 120,
+                   "sample_ids_sha256": "s" * 64}
+            directory = kwargs["records"] / "ws3-corpus-t4"
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / "arms.json").write_text(json.dumps([arm]))
+            return {"status": "passed", "template": {"source_template_sha256": "t" * 64}, "over_context": 1,
+                    "render_rejects": 0}
+        return {"status": "passed", "decision": {"packed": False, "reason": "unsafe_packing:compute_capability_75_below_80"},
+                "shards": {"raw": {"sha256": "r" * 64}}}
+
+    monkeypatch.setattr(data_gate, "public_phase", public_phase)
+    monkeypatch.setattr(data_gate, "teacher_phase", teacher_phase)
+    monkeypatch.setattr(data_gate, "decontamination_phase", decontamination_phase)
+    monkeypatch.setattr(data_gate, "evaluation_sources", lambda *args, **kwargs: {})
+    monkeypatch.setattr(data_gate, "eval_only_files", lambda *args, **kwargs: {})
+    monkeypatch.setattr(packing_gate, "launch", launch)
+    monkeypatch.delenv("WHETSTONE_BFCL_SOURCE", raising=False)
+    records = tmp_path / "records" / "t4" / "whetstone"
+    ns = dict(os=os, json=json, Path=Path, time=time, atomic_write_json=atomic_write_json, HF_TOKEN=FAKE_HF,
+              LOCAL_KEY=FAKE_LOCAL, WHETSTONE_LOCAL=tmp_path / "local", WHETSTONE_RECORDS=records,
+              DRIVE_RECORDS=tmp_path / "records" / "t4", WHETSTONE_SHAPE="wide", WHETSTONE_AFFINITY="pinned",
+              stop_steadyhand_runtime=lambda: calls.append("stop"), WHETSTONE_CAPABILITIES={"base8b": {"build": "fake"}},
+              WHETSTONE_ACTIVE={"profile": "base8b", "client": object(), "renderer": object(), "model_profile": None},
+              whetstone_activate=lambda key, plan: calls.append(("activate", key)),
+              whetstone_runtime_for=lambda plan, root, stage="autotune", frozen=None: FakeRuntime(calls, stage, frozen))
+    with pytest.raises(RuntimeError, match="capacity probe"):
+        run_cell("whetstone-teacher-autotune", dict(ns))
+    ns.update(WHETSTONE_PLANS={"base8b": FakePlan()}, WHETSTONE_FROZEN={"base8b": FakeFrozen()})
+    with pytest.raises(RuntimeError, match="teacher-autotune first"):
+        run_cell("whetstone-rejection-sample", dict(ns))
+    for cell_id in ("whetstone-public-data", "whetstone-teacher-autotune", "whetstone-rejection-sample",
+                    "whetstone-decontaminate", "whetstone-corpus-report", "whetstone-packing-gate"):
+        run_cell(cell_id, ns)
+    assert ns["WHETSTONE_TEACHER_AUTOTUNE"]["selected"] == {"candidates": 8, "episode_workers": 4}
+    assert ns["WHETSTONE_TEACHER_AUTOTUNE"]["scored"] is False
+    teacher_calls = [call for call in calls if isinstance(call, tuple) and call[0] == "teacher"]
+    assert all(call[3] == 8 and not call[4] for call in teacher_calls[:4])  # bounded, paraphrase-free autotune subset
+    assert teacher_calls[-1] == ("teacher", 8, 4, None, True)  # generation uses the frozen settings
+    assert "runtime:scored" in calls and "phase:scored" in calls
+    assert calls.index("stop") > calls.index(teacher_calls[-1]) and calls.count("stop") == 3
+    assert ("decontaminate", ["accepted.jsonl", "toolace.jsonl"]) in calls
+    assert launches == ["corpus", "packing"]
+    manifest = ns["WHETSTONE_DATA_MANIFEST"]
+    assert manifest["trainable_arms"] == [] and "decontamination:insufficient_evidence" in manifest["blocking"]
+    assert manifest["evidence_class"] == "live" and manifest["packing"]["packed"] is False
+    for path in ("ws3-public-t4/public.json", "ws3-teacher-t4-wide/resources.json", "teacher/wide-pinned-frozen.json",
+                 "ws3-decontamination-t4/screen/contamination.json", "ws3-packing-t4/data-manifest.json"):
+        assert (records / path).is_file(), path
+    out = capsys.readouterr().out
+    assert "public_data.xlam_fc_60k" in out and "Training is blocked" in out
     assert FAKE_HF not in out and FAKE_LOCAL not in out

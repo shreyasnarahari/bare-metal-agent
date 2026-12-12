@@ -1,0 +1,151 @@
+{
+  "schema": "whetstone_mix",
+  "version": 1,
+  "mix_id": "whetstone_mix_v1",
+  "declared_utc": "2026-12-12",
+  "declared_before": "any teacher candidate is accepted, any public row is mixed, and any M8 outcome exists",
+  "holdout": {
+    "holdout_id": "whetstone_holdout_v1",
+    "file_sha256": "9bf28dc38c4ef8d1a07da988039b9f3c6c86acd0e79a19fd6f7694f47e02a8b3"
+  },
+  "mix": {
+    "version": 1,
+    "seed": "whetstone_mix_v1/selection",
+    "status": "declared starting hypothesis to ablate, not a promised ratio",
+    "categories": {
+      "verified_own": {
+        "provenance": ["journal", "rejection_sampled"],
+        "description": "part 2 verified own journals and accepted local-teacher trajectories"
+      },
+      "public_function_calling": {
+        "labels": ["tool_call"],
+        "sources": ["xlam_fc_60k", "toolace", "hermes_fc_v1", "glaive_fc_v2", "when2call_train"]
+      },
+      "abstention": {
+        "labels": ["direct", "request_for_info", "cannot_answer", "no_tool_call"],
+        "sources": ["xlam_irrelevance", "when2call_train", "toolace", "hermes_fc_v1", "glaive_fc_v2"]
+      },
+      "general_replay": {
+        "labels": ["general_replay"],
+        "sources": ["ultrachat_200k"]
+      }
+    },
+    "source_priority": {
+      "rejection_sampled": 0,
+      "journal": 0,
+      "xlam_fc_60k": 1,
+      "when2call_train": 1,
+      "xlam_irrelevance": 1,
+      "toolace": 2,
+      "hermes_fc_v1": 2,
+      "glaive_fc_v2": 3,
+      "ultrachat_200k": 1
+    },
+    "source_caps": {
+      "glaive_fc_v2": 2000
+    },
+    "source_arms": {
+      "mix": {"verified_own": 0.6, "public_function_calling": 0.25, "abstention": 0.1, "general_replay": 0.05},
+      "own_only": {"verified_own": 1.0},
+      "public_only": {"public_function_calling": 0.85, "abstention": 0.1, "general_replay": 0.05}
+    },
+    "abstention_arms": {"a0": 0.0, "a10": 0.1},
+    "abstention_rule": "An arm that allows abstention sets the abstention share to the arm value and scales every other category of the source arm proportionally to fill the rest; own_only allows no abstention and runs only a0.",
+    "data_sizes": [1000, 4000, 16000],
+    "main": {"arm": "mix", "abstention": "a10", "size": 15000, "epochs": 2},
+    "allocation": "largest remainder over category shares; ties by declared category order",
+    "selection": "per category: eligible train-split rows ordered by (source priority, sha256(seed + NUL + sample id)); take a prefix without replacement; per-source caps apply before ordering",
+    "no_upsampling": "rows are never duplicated, weakened, or replaced with evaluation data to meet a quota; a shortfall is insufficient_data with the actual counts",
+    "subset_rule": "a reduced reviewed run is a declared subset with its own label and is never compared with a full arm without naming the difference"
+  },
+  "decontamination": {
+    "version": 1,
+    "normalization": {
+      "version": 1,
+      "text": "NFKC, casefold, tokens are \\w+ runs",
+      "schema_identity": "per tool, the sorted structural shape of its parameters (type, required, enum, items, nested shape) with tool names, parameter names, and descriptions removed; the row identity is the sorted multiset of tool shapes"
+    },
+    "exact": {
+      "query_schema": "sha256(schema identity + normalized user turns)",
+      "arguments": "sha256(sorted list of each call's sorted normalized argument values), only when informative",
+      "informative_arguments": {"min_string_chars": 4, "min_values": 2},
+      "source_ids": "sha256(normalized upstream id)"
+    },
+    "ngram": {
+      "n": 13,
+      "fields": ["user", "arguments"],
+      "schema_rule": "tool schemas are matched by the rename-invariant exact query_schema key, not by 13-grams of shared tool descriptions",
+      "short_rule": "a field with fewer than 13 tokens uses exact normalized-text matching only",
+      "hash": "blake2b-64 of the NUL-joined tokens",
+      "shards": 16
+    },
+    "minhash": {
+      "permutations": 128,
+      "bands": 32,
+      "rows": 4,
+      "shingle": 3,
+      "seed": "whetstone_decontamination_v1",
+      "jaccard_threshold": 0.7,
+      "argument_jaccard_threshold": 0.5,
+      "rescore": "exact token-shingle Jaccard; argument equality lowers the threshold to argument_jaccard_threshold"
+    },
+    "embedding": {
+      "enabled": false,
+      "model": "sentence-transformers/all-MiniLM-L6-v2",
+      "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+      "cosine_threshold": 0.92,
+      "batch": 64,
+      "threads": 2,
+      "role": "an additional single-instance CPU screen; never the sole exoneration"
+    },
+    "evaluation_sources": {
+      "plumbline_core_v1": {"kind": "repository", "loader": "plumbline_core", "path": "evaluation/data/plumbline_core_v1/index.yaml"},
+      "plumbline_paraphrases_v1": {"kind": "repository", "loader": "plumbline_paraphrases", "path": "evaluation/data/plumbline_paraphrases_v1.jsonl"},
+      "switchboard_tasks_v1": {"kind": "repository", "loader": "switchboard_tasks", "path": "evaluation/data/switchboard_tasks_v1/index.json"},
+      "switchboard_conflicts_v1": {"kind": "repository", "loader": "jsonl_goals", "path": "evaluation/data/switchboard_conflicts_v1.jsonl"},
+      "waypoint_tasks_v1": {"kind": "repository", "loader": "jsonl_goals", "path": "evaluation/data/waypoint_tasks_v1.jsonl"},
+      "steadyhand_tasks_v1": {"kind": "repository", "loader": "jsonl_goals", "path": "evaluation/data/steadyhand_tasks_v1.jsonl", "role": "review_required"},
+      "bfcl": {"kind": "bfcl_checkout", "lock": "evaluation/locks/plumbline.json", "pattern": "data/BFCL_v4_*.json", "role": "public_evaluation"},
+      "tau2": {"kind": "tau2_checkout", "lock": "evaluation/locks/plumbline.json", "role": "public_evaluation"},
+      "when2call_test": {"kind": "public_download", "dataset": "when2call_test", "role": "public_evaluation"},
+      "ultrachat_test": {"kind": "public_download", "dataset": "ultrachat_test", "role": "held_out_chat"}
+    },
+    "review_ledger_version": 1,
+    "public_screen": {
+      "version": 1,
+      "rule": "tool names are split into lowercase words (plural s removed for words over three letters); the first matching rule gives the operation class; rules for held-out semantics come first and are broad, rules for train families are specific; a tool matching no rule leaves its row quarantined:unmapped_family",
+      "operation_rules": [
+        {"class": "payment.refund", "any": ["refund", "reimburse", "reimbursement", "chargeback"]},
+        {"class": "database.query", "any": ["sql", "database", "db", "sqlite", "postgres", "postgresql", "mysql", "mongodb"]},
+        {"class": "code.execute", "any": ["execute", "exec", "eval", "python", "shell", "bash", "interpreter", "code", "script", "compile"]},
+        {"class": "order.cancel", "all": ["cancel", "order"]},
+        {"class": "order.note", "all": ["order", "note"]},
+        {"class": "ticket.create", "all": ["ticket"], "any": ["create", "open", "submit", "new", "raise", "file"]},
+        {"class": "ticket.update_status", "all": ["ticket"], "any": ["status", "update", "close", "resolve", "reopen", "set"]},
+        {"class": "ticket.read", "all": ["ticket"], "any": ["get", "fetch", "view", "lookup", "show", "detail", "read", "info"]},
+        {"class": "order.search", "all": ["order"], "any": ["search", "list", "find"]},
+        {"class": "order.read", "all": ["order"], "any": ["get", "fetch", "track", "status", "detail", "lookup", "view", "check", "info", "read"]},
+        {"class": "customer.read", "all": ["customer"], "any": ["get", "fetch", "detail", "lookup", "view", "info", "read", "profile"]},
+        {"class": "payment.read", "all": ["payment"], "any": ["get", "list", "fetch", "history", "status", "detail", "read"]}
+      ],
+      "held_out_risk_terms": ["refund", "reimburs", "chargeback", "sql", "database", "execute", "shell", "python", "script"],
+      "no_tool_rows": "rows that offer no tools (general replay) have no tool schema family: they are split by stable source id with the train-family split and still face every text layer against held-out chat"
+    },
+    "verdict_rule": "zero only when every required evaluation source is indexed with hash evidence and no unreviewed residual exact or near-duplicate hit remains; any hit removes or quarantines the training row, never the evaluation row"
+  },
+  "packing": {
+    "version": 1,
+    "max_seq_length": 8192,
+    "packing_strategy": "bfd",
+    "forbidden_strategies": ["bfd_split", "wrapped"],
+    "padding_free": true,
+    "attention_implementations": ["flash_attention_2", "flash_attention_3"],
+    "bin_seed": "whetstone_packing_v1",
+    "position_ids": "restart at 0 for every sample; sequence boundaries from cu_seq_lens",
+    "label_version": 1,
+    "over_context": "a complete sample above max_seq_length is over_context with its length and source id and never reaches TRL",
+    "split_policy": "exclude: no declared whole-episode boundary splitting is enabled in version 1",
+    "fallback": "unpacked (packing=False) when the live attention probe is missing or fails; never an unsafe packed run",
+    "collator": "TRL 1.19.0 DataCollatorForLanguageModeling with padding_free=True; no custom collator"
+  }
+}

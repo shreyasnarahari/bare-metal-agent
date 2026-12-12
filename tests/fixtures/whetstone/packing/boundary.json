@@ -1,0 +1,171 @@
+{
+ "note": "Two short boundary samples and one conversation longer than 8,192 fixture tokens (one character is one token).",
+ "records": [
+  {
+   "source_episode": "fixture:boundary_a",
+   "provenance": "public:fixture",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Look up A."
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "c1",
+       "type": "function",
+       "function": {
+        "name": "lookup",
+        "arguments": "{\"id\":\"A\"}"
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "c1",
+     "content": "A is blue."
+    },
+    {
+     "role": "assistant",
+     "content": "Blue."
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "lookup",
+      "description": "Find a color.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id"
+       ],
+       "additionalProperties": false
+      }
+     }
+    }
+   ],
+   "source_event_ranges": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     4
+    ]
+   ],
+   "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+   "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+   "policy_check": "not_applicable",
+   "family": "store.no_write_checks",
+   "evidence_class": "cpu_control",
+   "source": "fixture",
+   "source_id": "boundary_a",
+   "label": "tool_call",
+   "category": "public_function_calling",
+   "split": "train",
+   "row_sha256": "16c42cb17e0d927b7be5017a702f9d1d2ed818f31c8bf08ff0a53a546a4b40cb",
+   "reject_code": null
+  },
+  {
+   "source_episode": "fixture:boundary_b",
+   "provenance": "public:fixture",
+   "messages": [
+    {
+     "role": "system",
+     "content": "Be brief."
+    },
+    {
+     "role": "user",
+     "content": "Say hello."
+    },
+    {
+     "role": "assistant",
+     "content": "Hello."
+    }
+   ],
+   "tools": [],
+   "source_event_ranges": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+   "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+   "policy_check": "not_applicable",
+   "family": "store.no_write_checks",
+   "evidence_class": "cpu_control",
+   "source": "fixture",
+   "source_id": "boundary_b",
+   "label": "general_replay",
+   "category": "general_replay",
+   "split": "train",
+   "row_sha256": "f6770ad89396281f7a460fc2868dd1fe10c47f5befdc616ca2d39c358c1973ba",
+   "reject_code": null
+  },
+  {
+   "source_episode": "fixture:overlength",
+   "provenance": "public:fixture",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Summarize this log: line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. line ok. "
+    },
+    {
+     "role": "assistant",
+     "content": "All lines are ok."
+    }
+   ],
+   "tools": [],
+   "source_event_ranges": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+   "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+   "policy_check": "not_applicable",
+   "family": "store.no_write_checks",
+   "evidence_class": "cpu_control",
+   "source": "fixture",
+   "source_id": "overlength",
+   "label": "general_replay",
+   "category": "general_replay",
+   "split": "train",
+   "row_sha256": "a41d8652f12d672ad5b3453791d9e6010f970b54a10ed45d808ef97414176ea1",
+   "reject_code": null
+  }
+ ]
+}

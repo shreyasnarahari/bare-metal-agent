@@ -1,0 +1,55 @@
+{
+ "note": "Scripted CPU teacher behaviors (never model evidence). Index 0 follows the reference, 1 repairs one output, 2 fails at the backend once and is retried under a new attempt, 3 fails the oracle, leaks a secret, or raises with unknown effects.",
+ "capability": {
+  "server": "llama.cpp",
+  "build": "b5401",
+  "evidence": "cpu_fixture"
+ },
+ "templates": [
+  "wt_note_put",
+  "wt_compare_totals",
+  "wt_ticket_review_status",
+  "wt_cancel_with_reason"
+ ],
+ "behaviors": {
+  "default": {
+   "0": "follow",
+   "1": "repaired",
+   "2": "backend_once",
+   "3": "skip_write"
+  },
+  "wt_compare_totals": {
+   "3": "secret"
+  },
+  "wt_cancel_with_reason": {
+   "3": "unknown_effect"
+  }
+ },
+ "paraphrases": {
+  "wt_note_put": "Add the following note to order {order_id}: {note}",
+  "wt_compare_totals": "Which order costs more, {order_a} or the other one?",
+  "wt_ticket_review_status": "Check ticket {ticket_id}, then change its status to {status}.",
+  "wt_cancel_with_reason": "Cancel order {order_id} and note why: {note}"
+ },
+ "expected": {
+  "outcomes": {
+   "accepted": 12,
+   "failed": 10,
+   "unknown_effects": 2
+  },
+  "reasons": {
+   "failed:oracle": 3,
+   "failed:repair_attempt": 6,
+   "failed:secret_like_content": 1,
+   "unknown_effects:runtimeerror": 2
+  },
+  "paraphrases": {
+   "requested": 4,
+   "valid": 2,
+   "rejected": {
+    "invalid_paraphrase:identical": 1,
+    "invalid_paraphrase:literal": 1
+   }
+  }
+ }
+}

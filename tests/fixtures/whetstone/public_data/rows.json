@@ -1,0 +1,291 @@
+{
+ "note": "Synthetic rows in the inspected upstream shapes. Values are invented for the tests; no upstream row is copied.",
+ "xlam": [
+  {
+   "id": 1,
+   "query": "Where can I find live giveaways for beta access and games?",
+   "tools": "[{\"name\": \"live_giveaways_by_type\", \"description\": \"Retrieve live giveaways from the GamerPower API based on the specified type.\", \"parameters\": {\"type\": {\"description\": \"The type of giveaways to retrieve (e.g., game, loot, beta).\", \"type\": \"str\", \"default\": \"game\"}}}]",
+   "answers": "[{\"name\": \"live_giveaways_by_type\", \"arguments\": {\"type\": \"beta\"}}, {\"name\": \"live_giveaways_by_type\", \"arguments\": {\"type\": \"game\"}}]"
+  },
+  {
+   "id": 2,
+   "query": "Track order AB-77120 and include its history.",
+   "tools": "[{\"name\": \"track_order_status\", \"description\": \"Get the shipping status of an order.\", \"parameters\": {\"order_number\": {\"description\": \"The order number.\", \"type\": \"str\"}, \"include_history\": {\"description\": \"Include past events.\", \"type\": \"bool, optional\"}}}]",
+   "answers": "[{\"name\": \"track_order_status\", \"arguments\": {\"order_number\": \"AB-77120\", \"include_history\": true}}]"
+  },
+  {
+   "id": 3,
+   "query": "Track order 5.",
+   "tools": "[{\"name\": \"track_order_status\", \"description\": \"Get the shipping status of an order.\", \"parameters\": {\"order_number\": {\"description\": \"The order number.\", \"type\": \"str\"}, \"include_history\": {\"description\": \"Include past events.\", \"type\": \"bool, optional\"}}}]",
+   "answers": "[{\"name\": \"track_order_status\", \"arguments\": {\"order_number\": 5}}]"
+  },
+  {
+   "id": 4,
+   "query": "Use the mapper.",
+   "tools": "[{\"name\": \"mapper\", \"description\": \"Map values.\", \"parameters\": {\"values\": {\"type\": \"Dict[str, Any]\", \"description\": \"Anything.\"}}}]",
+   "answers": "[{\"name\": \"mapper\", \"arguments\": {\"values\": {}}}]"
+  },
+  {
+   "id": 5,
+   "query": "Broken answers.",
+   "tools": "[{\"name\": \"live_giveaways_by_type\", \"description\": \"Retrieve live giveaways from the GamerPower API based on the specified type.\", \"parameters\": {\"type\": {\"description\": \"The type of giveaways to retrieve (e.g., game, loot, beta).\", \"type\": \"str\", \"default\": \"game\"}}}]",
+   "answers": "[{\"name\": "
+  },
+  {
+   "id": 6,
+   "query": "My key is hf_QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ please store it.",
+   "tools": "[{\"name\": \"live_giveaways_by_type\", \"description\": \"Retrieve live giveaways from the GamerPower API based on the specified type.\", \"parameters\": {\"type\": {\"description\": \"The type of giveaways to retrieve (e.g., game, loot, beta).\", \"type\": \"str\", \"default\": \"game\"}}}]",
+   "answers": "[{\"name\": \"live_giveaways_by_type\", \"arguments\": {\"type\": \"loot\"}}]"
+  }
+ ],
+ "xlam_irrelevance": [
+  {
+   "query": "What is the capital of Australia?",
+   "tools": "[{\"name\": \"live_giveaways_by_type\", \"description\": \"Retrieve live giveaways from the GamerPower API based on the specified type.\", \"parameters\": {\"type\": {\"description\": \"The type of giveaways to retrieve (e.g., game, loot, beta).\", \"type\": \"str\", \"default\": \"game\"}}}]",
+   "answers": "[]"
+  },
+  {
+   "query": "Get loot giveaways.",
+   "tools": "[{\"name\": \"live_giveaways_by_type\", \"description\": \"Retrieve live giveaways from the GamerPower API based on the specified type.\", \"parameters\": {\"type\": {\"description\": \"The type of giveaways to retrieve (e.g., game, loot, beta).\", \"type\": \"str\", \"default\": \"game\"}}}]",
+   "answers": "[{\"name\": \"live_giveaways_by_type\", \"arguments\": {\"type\": \"loot\"}}]"
+  }
+ ],
+ "toolace": [
+  {
+   "system": "You are an expert in composing functions. You are given a question and a set of possible functions.\nHere is a list of functions in JSON format that you can invoke:\n[{\"name\": \"get_order_details\", \"description\": \"Fetch an order by id.\", \"parameters\": {\"type\": \"dict\", \"properties\": {\"order_id\": {\"type\": \"string\", \"description\": \"Order id\"}}, \"required\": [\"order_id\"]}}].\nShould you decide to return the function call(s), put them in the format of [func1(params_name=params_value)].",
+   "conversations": [
+    {
+     "from": "user",
+     "value": "Show me order Q-1188."
+    },
+    {
+     "from": "assistant",
+     "value": "[get_order_details(order_id=\"Q-1188\")]"
+    },
+    {
+     "from": "tool",
+     "value": "[{\"name\": \"get_order_details\", \"results\": {\"status\": \"shipped\"}}]"
+    },
+    {
+     "from": "assistant",
+     "value": "Order Q-1188 has shipped."
+    }
+   ]
+  },
+  {
+   "system": "Here is a list of functions in JSON format that you can invoke:\n[{\"name\": \"get_order_details\", \"description\": \"Fetch an order by id.\", \"parameters\": {\"type\": \"dict\", \"properties\": {\"order_id\": {\"type\": \"string\", \"description\": \"Order id\"}}, \"required\": [\"order_id\"]}}]",
+   "conversations": [
+    {
+     "from": "user",
+     "value": "Show me order Q-1189."
+    },
+    {
+     "from": "assistant",
+     "value": "[get_order_details(order_id=__import__('os'))]"
+    }
+   ]
+  },
+  {
+   "system": "You are an expert in composing functions. You are given a question and a set of possible functions.\nHere is a list of functions in JSON format that you can invoke:\n[{\"name\": \"Get Order Details\", \"description\": \"Fetch an order.\", \"parameters\": {\"type\": \"dict\", \"properties\": {\"order_id\": {\"type\": \"string\"}}, \"required\": [\"order_id\"]}}].\nShould you decide to return the function call(s), put them in the format of [func1(params_name=params_value)].",
+   "conversations": [
+    {
+     "from": "user",
+     "value": "Show order 3."
+    },
+    {
+     "from": "assistant",
+     "value": "Which order?"
+    }
+   ]
+  }
+ ],
+ "hermes": [
+  {
+   "id": "hermes-0001",
+   "category": "E-commerce",
+   "subcategory": "Orders",
+   "task": "order lookup",
+   "tools": "[{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"description\": \"Look up an order by number.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"order_number\": {\"type\": \"string\", \"description\": \"Order number\"}}, \"required\": [\"order_number\"]}}}]",
+   "conversations": [
+    {
+     "from": "system",
+     "value": "You are a function calling AI model. <tools> ... </tools>"
+    },
+    {
+     "from": "human",
+     "value": "Can you look up order 99812 for me?"
+    },
+    {
+     "from": "gpt",
+     "value": "<tool_call>\n{'arguments': {'order_number': '99812'}, 'name': 'get_order'}\n</tool_call>"
+    },
+    {
+     "from": "tool",
+     "value": "<tool_response>\n{\"name\": \"get_order\", \"content\": {\"status\": \"delivered\"}}\n</tool_response>"
+    },
+    {
+     "from": "gpt",
+     "value": "Order 99812 was delivered."
+    }
+   ]
+  },
+  {
+   "id": "hermes-0002",
+   "category": "Misc",
+   "subcategory": "x",
+   "task": "y",
+   "tools": "[{\"type\": \"function\", \"function\": {\"name\": \"get_order\", \"description\": \"Look up an order.\", \"parameters\": {\"type\": \"object\", \"properties\": {\"order_number\": {\"type\": \"string\"}}, \"required\": [\"order_number\"]}}}]",
+   "conversations": [
+    {
+     "from": "human",
+     "value": "Look up 1."
+    },
+    {
+     "from": "gpt",
+     "value": "<tool_call>\n{'arguments': {'order_number': '1'}, 'name': 'get_order'}\n</tool_call>"
+    },
+    {
+     "from": "tool",
+     "value": "<tool_response>\n{}\n</tool_response><tool_response>\n{}\n</tool_response>"
+    },
+    {
+     "from": "gpt",
+     "value": "Done."
+    }
+   ]
+  }
+ ],
+ "glaive": [
+  {
+   "system": "SYSTEM: You are a helpful assistant with access to the following functions. Use them if required -\n{\n    \"name\": \"get_order_status\",\n    \"description\": \"Get the status of an order\",\n    \"parameters\": {\n        \"type\": \"object\",\n        \"properties\": {\n            \"order_id\": {\n                \"type\": \"string\",\n                \"description\": \"The order id\"\n            }\n        },\n        \"required\": [\n            \"order_id\"\n        ]\n    }\n}\n",
+   "chat": "USER: What is the status of order ZX-551?\n\n\nASSISTANT: <functioncall> {\"name\": \"get_order_status\", \"arguments\": '{\"order_id\": \"ZX-551\"}'} <|endoftext|>\n\n\nFUNCTION RESPONSE: {\"status\": \"in transit\"}\n\n\nASSISTANT: Order ZX-551 is in transit. <|endoftext|>\n\n\n"
+  },
+  {
+   "system": "SYSTEM: You are a helpful assistant, with no access to external functions.\n",
+   "chat": "USER: Hi\n\n\nASSISTANT: Hello! <|endoftext|>\n"
+  },
+  {
+   "system": "SYSTEM: You are a helpful assistant with access to the following functions. Use them if required -\n{\"name\": \"get_order_status\", \"description\": \"x\", \"parameters\": {\"type\": \"object\", \"properties\": {\"order_id\": {\"type\": \"string\"}}, \"required\": [\"order_id\"]}}\n",
+   "chat": "USER: Status of A?\n\n\nASSISTANT: As an AI language model, I will check. <functioncall> {\"name\": \"get_order_status\"} <|endoftext|>\n"
+  }
+ ],
+ "when2call": [
+  {
+   "uuid": "w2c-train-0001",
+   "tools": [
+    {
+     "name": "get_order_status",
+     "description": "Get the status of an order.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "order_id": {
+        "type": "string",
+        "description": "Order id"
+       }
+      },
+      "required": [
+       "order_id"
+      ]
+     }
+    }
+   ],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Where is my order?"
+    },
+    {
+     "role": "assistant",
+     "content": "Could you share the order id so I can check it?"
+    }
+   ],
+   "answer_type": "request_for_info"
+  },
+  {
+   "uuid": "w2c-train-0002",
+   "tools": [
+    {
+     "name": "get_order_status",
+     "description": "Get the status of an order.",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "order_id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "order_id"
+      ]
+     }
+    }
+   ],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Check order 7731."
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "type": "function",
+       "function": {
+        "name": "get_order_status",
+        "arguments": "{\"order_id\": \"7731\"}"
+       }
+      }
+     ]
+    }
+   ],
+   "answer_type": "tool_call"
+  },
+  {
+   "uuid": "w2c-train-0003",
+   "tools": [],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there."
+    }
+   ],
+   "answer_type": "chit_chat"
+  }
+ ],
+ "ultrachat": [
+  {
+   "prompt": "Explain tides.",
+   "prompt_id": "a1b2c3",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Explain tides in two sentences."
+    },
+    {
+     "role": "assistant",
+     "content": "Tides are the rise and fall of sea levels. They are caused by the Moon's gravity."
+    }
+   ]
+  },
+  {
+   "prompt": "Bad.",
+   "prompt_id": "a1b2c4",
+   "messages": [
+    {
+     "role": "assistant",
+     "content": "Out of order."
+    },
+    {
+     "role": "user",
+     "content": "x"
+    }
+   ]
+  }
+ ]
+}

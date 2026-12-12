@@ -1,0 +1,761 @@
+{
+ "note": "Planted collisions and clean controls (synthetic). Expected decisions are the reviewed contract; detection logic only.",
+ "rows": [
+  {
+   "name": "exact_eval_copy",
+   "expected": "contaminated",
+   "record": {
+    "source_episode": "fixture:p01",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "What is the current status of order ord_2002?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "pc0",
+        "type": "function",
+        "function": {
+         "name": "get_order",
+         "arguments": "{\"order_id\":\"ord_2002\"}"
+        }
+       }
+      ]
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_order",
+       "description": "Look up one order by id.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "order_id": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "order_id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "store.no_write_checks",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p01",
+    "label": "tool_call",
+    "category": "public_function_calling",
+    "split": "train",
+    "row_sha256": "5f225b3c6dbb35ce9607b85efd7b6210733bda0885e6964b8db4a15ff28106b7",
+    "upstream_ids": [],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  },
+  {
+   "name": "renamed_reordered_schema",
+   "expected": "contaminated",
+   "record": {
+    "source_episode": "fixture:p02",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "What is the weather like in Lisbon today in celsius?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "pc0",
+        "type": "function",
+        "function": {
+         "name": "weather_now",
+         "arguments": "{\"place\":\"Lisbon\",\"scale\":\"celsius\"}"
+        }
+       }
+      ]
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "weather_now",
+       "description": "Weather lookup.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "place": {
+          "type": "string"
+         },
+         "scale": {
+          "type": "string",
+          "enum": [
+           "fahrenheit",
+           "celsius"
+          ]
+         }
+        },
+        "required": [
+         "place"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "store.no_write_checks",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p02",
+    "label": "tool_call",
+    "category": "public_function_calling",
+    "split": "train",
+    "row_sha256": "9a22d55fd56283f74ef20bdc799533b66124183d9c8e979c6aff0553a0403904",
+    "upstream_ids": [],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  },
+  {
+   "name": "paraphrase_identical_arguments",
+   "expected": "contaminated",
+   "record": {
+    "source_episode": "fixture:p03",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "I'm heading to Tokyo: turn 250 USD into JPY please."
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "pc0",
+        "type": "function",
+        "function": {
+         "name": "fx",
+         "arguments": "{\"from_ccy\":\"US dollars\",\"to_ccy\":\"Japanese yen\",\"value\":250}"
+        }
+       }
+      ]
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "fx",
+       "description": "Money conversion.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "value": {
+          "type": "number"
+         },
+         "from_ccy": {
+          "type": "string"
+         },
+         "to_ccy": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "value",
+         "from_ccy",
+         "to_ccy"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "store.no_write_checks",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p03",
+    "label": "tool_call",
+    "category": "public_function_calling",
+    "split": "train",
+    "row_sha256": "4eb84ef94675bca0fe318b3d7b575fd93643a3e82e0037723f6094a07cc89e3d",
+    "upstream_ids": [],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  },
+  {
+   "name": "shared_13_gram",
+   "expected": "contaminated",
+   "record": {
+    "source_episode": "fixture:p04",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Hi there. I want to exchange them for the same model in size ten without paying any extra shipping fee or restocking charge, thanks."
+     },
+     {
+      "role": "assistant",
+      "content": "I can't do that with these tools."
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_order",
+       "description": "Look up one order by id.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "order_id": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "order_id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "store.no_write_checks",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p04",
+    "label": "tool_call",
+    "category": "public_function_calling",
+    "split": "train",
+    "row_sha256": "1ae1360fac2e13698251d4d37f1f820232154ff4c16d8d6056b870a4e862d7f5",
+    "upstream_ids": [],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  },
+  {
+   "name": "minhash_near_duplicate",
+   "expected": "contaminated",
+   "record": {
+    "source_episode": "fixture:p05",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Write a short paragraph explaining why bees are important for pollinating fruit and how farmers can help protect local bee populations near their fields."
+     },
+     {
+      "role": "assistant",
+      "content": "I can't do that with these tools."
+     }
+    ],
+    "tools": [],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "not_applicable:no_tools",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p05",
+    "label": "general_replay",
+    "category": "general_replay",
+    "split": "train",
+    "row_sha256": "373b116e4c17f074861e97698ae9e1449293f3369aac997f59045b48408b6261",
+    "upstream_ids": [],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  },
+  {
+   "name": "source_id_collision",
+   "expected": "contaminated",
+   "record": {
+    "source_episode": "fixture:p06",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Convert some money for me."
+     },
+     {
+      "role": "assistant",
+      "content": "I can't do that with these tools."
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "fx",
+       "description": "Money conversion.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "value": {
+          "type": "number"
+         },
+         "from_ccy": {
+          "type": "string"
+         },
+         "to_ccy": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "value",
+         "from_ccy",
+         "to_ccy"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "store.no_write_checks",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p06",
+    "label": "tool_call",
+    "category": "public_function_calling",
+    "split": "train",
+    "row_sha256": "2d92ca21e6680c80c983e6c347edcd4980ccc5448f64fca42139df06feff6ff4",
+    "upstream_ids": [
+     "live_simple_42-17-0"
+    ],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  },
+  {
+   "name": "held_out_family",
+   "expected": "contaminated",
+   "record": {
+    "source_episode": "fixture:p07",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Give back 40 euros for the broken kettle on order K-77."
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "pc0",
+        "type": "function",
+        "function": {
+         "name": "refund_payment",
+         "arguments": "{\"amount\":40,\"order\":\"K-77\"}"
+        }
+       }
+      ]
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "refund_payment",
+       "description": "Refund a payment.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "order": {
+          "type": "string"
+         },
+         "amount": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "order",
+         "amount"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "store.refunds",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p07",
+    "label": "tool_call",
+    "category": "public_function_calling",
+    "split": "validation",
+    "row_sha256": "ec999c9cef95220257f91a63f8d50d7a4fc65a04c06e727364771c73251704a3",
+    "upstream_ids": [],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  },
+  {
+   "name": "unmapped_family",
+   "expected": "quarantined",
+   "record": {
+    "source_episode": "fixture:p08",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Find flights from Pune to Goa next Friday."
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "pc0",
+        "type": "function",
+        "function": {
+         "name": "search_flights",
+         "arguments": "{\"destination\":\"Goa\",\"origin\":\"Pune\"}"
+        }
+       }
+      ]
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "search_flights",
+       "description": "Find flights.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "origin": {
+          "type": "string"
+         },
+         "destination": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "origin",
+         "destination"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "quarantined:unmapped_family",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p08",
+    "label": "tool_call",
+    "category": "public_function_calling",
+    "split": "quarantined:unmapped_family",
+    "row_sha256": "18c9bd620b7c3c4bd9bb7b0cccc34c41fb8d995962246ec157c42082b4539c47",
+    "upstream_ids": [],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  },
+  {
+   "name": "public_validation_split",
+   "expected": "ineligible",
+   "record": {
+    "source_episode": "fixture:p09",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Look up order Z-4410 and tell me where it is."
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "pc0",
+        "type": "function",
+        "function": {
+         "name": "get_order",
+         "arguments": "{\"order_id\":\"Z-4410\"}"
+        }
+       }
+      ]
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_order",
+       "description": "Look up one order by id.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "order_id": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "order_id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "store.no_write_checks",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p09",
+    "label": "tool_call",
+    "category": "public_function_calling",
+    "split": "validation",
+    "row_sha256": "326dfab13b6f5e343778aca6322d3c71069d7dbe77958091017ee03abc9e5116",
+    "upstream_ids": [],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  },
+  {
+   "name": "clean_public",
+   "expected": "accepted",
+   "record": {
+    "source_episode": "fixture:p10",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Could you pull up order QX-9187 so I can see when it ships?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "pc0",
+        "type": "function",
+        "function": {
+         "name": "get_order",
+         "arguments": "{\"order_id\":\"QX-9187\"}"
+        }
+       }
+      ]
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_order",
+       "description": "Look up one order by id.",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "order_id": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "order_id"
+        ],
+        "additionalProperties": false
+       }
+      }
+     }
+    ],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "store.no_write_checks",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p10",
+    "label": "tool_call",
+    "category": "public_function_calling",
+    "split": "train",
+    "row_sha256": "2b8fc662431dfe337d2d0c028c11704bc70d7b921621b88610efa4342fdaa66f",
+    "upstream_ids": [],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  },
+  {
+   "name": "clean_replay",
+   "expected": "accepted",
+   "record": {
+    "source_episode": "fixture:p11",
+    "provenance": "public:fixture",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Describe three easy ways to keep basil plants healthy on a sunny balcony during a hot summer."
+     },
+     {
+      "role": "assistant",
+      "content": "I can't do that with these tools."
+     }
+    ],
+    "tools": [],
+    "source_event_ranges": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ],
+    "verdict_ref": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "policy_check": "not_applicable",
+    "family": "not_applicable:no_tools",
+    "evidence_class": "cpu_control",
+    "source": "fixture",
+    "source_id": "p11",
+    "label": "general_replay",
+    "category": "general_replay",
+    "split": "train",
+    "row_sha256": "256fcd8f87d30dbcc75c222243b9c9d681cbdac5f136c82ee8341aba8b258213",
+    "upstream_ids": [],
+    "public_provenance": {},
+    "reject_code": null
+   }
+  }
+ ]
+}

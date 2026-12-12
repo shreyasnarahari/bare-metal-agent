@@ -518,6 +518,14 @@
     "gate": {
       "path": "evaluation/data/whetstone_gate_v1.json",
       "file_sha256": "9508224e2a8960e6e10974555ee81dd4383abafde26be4801aa224a98fe6f82b"
+    },
+    "teacher": {
+      "path": "evaluation/data/whetstone_teacher_v1.json",
+      "file_sha256": "8f90d8af97edc7fd972da9a1d98a07ae2293c764f01dba6e3d3ff4fbf98e84ae"
+    },
+    "mix": {
+      "path": "evaluation/data/whetstone_mix_v1.json",
+      "file_sha256": "56538b7e9bc4cc636d5f44bb905cabac33dcb7059394d7d7448adc8b0cba12da"
     }
   },
   "sources": {
@@ -527,5 +535,179 @@
       "use": "reused unchanged for the BFCL, tau2, and vLLM pins"
     },
     "brief": "https://agent-track-day-8-of-10-nov-14-2026-rd22.pages.grok.bot/"
+  },
+  "public_data": {
+    "inspected_utc": "2026-12-12",
+    "note": "Public dataset identities inspected on 2026-12-12 from the Hugging Face dataset APIs at the pinned revisions. A pinned file is checked by bytes and SHA-256. An authorized_live_download file has no hash in the unauthenticated API (gated or hidden LFS OID): its authorized download is hashed and the observed SHA-256 is recorded in the public manifest before use; a missing hash is never a hash. Pattern-declared files are resolved from the Hub tree at the pinned revision and matched to pinned LFS hashes where given. Only cc-by-4.0, apache-2.0 and mit data can train; cc-by-nc and undeclared licenses never enter a mixer.",
+    "datasets": {
+      "xlam_fc_60k": {
+        "repo": "Salesforce/xlam-function-calling-60k",
+        "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+        "license": "cc-by-4.0",
+        "gated": "auto",
+        "role": "train",
+        "category": "public_function_calling",
+        "adapter": "xlam",
+        "provenance": "APIGen hosted-generation pipeline with upstream verification; not self-generated",
+        "files": {
+          "xlam_function_calling_60k.json": {
+            "bytes": 96116570,
+            "sha256": null,
+            "hash_policy": "authorized_live_download"
+          }
+        }
+      },
+      "xlam_irrelevance": {
+        "repo": "MadeAgents/xlam-irrelevance-7.5k",
+        "revision": "34323bf09efc7e4a394998a0fa91ff997617c369",
+        "license": "cc-by-4.0",
+        "gated": "no",
+        "role": "train",
+        "category": "abstention",
+        "adapter": "xlam_irrelevance",
+        "provenance": "xLAM-derived irrelevance rows (empty answers); upstream hosted synthesis",
+        "files": {
+          "xlam-7.5k-irrelevancek.json": {
+            "bytes": 7785630,
+            "sha256": "2e6f3d0adbd40248a592ea001e3f3a4f1624a5d50f434fa1e7d019e93e922327",
+            "hash_policy": "pinned"
+          }
+        }
+      },
+      "toolace": {
+        "repo": "Team-ACE/ToolACE",
+        "revision": "6bda777c88d21e5a204703c1ee45597a8fa4f734",
+        "license": "apache-2.0",
+        "gated": "no",
+        "role": "train",
+        "category": "public_function_calling",
+        "adapter": "toolace",
+        "provenance": "ToolACE synthetic multi-agent pipeline; hosted-model generated",
+        "files": {
+          "data.json": {
+            "bytes": 37154735,
+            "sha256": "ba12c083fca7e8da48c67ad5b895e495447da7c66e39a2e19742c082e6cb537e",
+            "hash_policy": "pinned"
+          }
+        }
+      },
+      "hermes_fc_v1": {
+        "repo": "NousResearch/hermes-function-calling-v1",
+        "revision": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda",
+        "license": "apache-2.0",
+        "gated": "no",
+        "role": "train",
+        "category": "public_function_calling",
+        "adapter": "hermes",
+        "provenance": "Hermes function-calling configs only (no JSON-mode data); hosted-model generated",
+        "files": {
+          "func-calling-singleturn.json": {
+            "bytes": null,
+            "sha256": "fb2df9fe3f295dfd65b223c2dbf04d6b90006357d737f8f8927749f0bea09527",
+            "hash_policy": "pinned"
+          },
+          "func-calling.json": {
+            "bytes": null,
+            "sha256": "769478035a886678d525d057ea66e3fd1e247f43e35c8d6d7cc866e080b6742b",
+            "hash_policy": "pinned"
+          }
+        }
+      },
+      "glaive_fc_v2": {
+        "repo": "glaiveai/glaive-function-calling-v2",
+        "revision": "e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac",
+        "license": "apache-2.0",
+        "gated": "no",
+        "role": "train",
+        "category": "public_function_calling",
+        "adapter": "glaive",
+        "provenance": "Glaive synthetic data; only a small deterministic fully validated slice is eligible",
+        "files": {
+          "glaive-function-calling-v2.json": {
+            "bytes": 271190065,
+            "sha256": "e9b5d671812b5ca2fbd7b625a37d5c99a19576c37252cdc806defe256aea6dad",
+            "hash_policy": "pinned"
+          }
+        }
+      },
+      "when2call_train": {
+        "repo": "nvidia/When2Call",
+        "revision": "0582f7749df63a96fdc3070932e83e72396ace53",
+        "license": "cc-by-4.0",
+        "gated": "no",
+        "role": "train",
+        "category": "abstention",
+        "adapter": "when2call",
+        "provenance": "built from BFCL v2 Live with a hosted Mixtral generator; source ids, queries, schemas and arguments are decontaminated against BFCL and every evaluation row",
+        "files": {
+          "train/when2call_train_sft.jsonl": {
+            "bytes": 23867125,
+            "sha256": "3eb20258557513579995ff55c09fcc33fabf2cd2004dea49dc3a0ba9880e631c",
+            "hash_policy": "pinned"
+          }
+        }
+      },
+      "ultrachat_200k": {
+        "repo": "HuggingFaceH4/ultrachat_200k",
+        "revision": "8049631c405ae6576f93f445c6b8166f76f5505a",
+        "license": "mit",
+        "gated": "no",
+        "role": "train",
+        "category": "general_replay",
+        "adapter": "ultrachat",
+        "provenance": "UltraChat 200k train_sft (synthetic, hosted-model generated); test splits are evaluation-only",
+        "resolve": {
+          "directory": "data",
+          "pattern": "data/train_sft-.*\\.parquet",
+          "sha256": [
+            "afa8fa7426081b2a0e732fb50dbb5cd402a28ad5f0dbe66c0d996d63e7220727",
+            "c8230190bc8b29084c974ff32f05589b458fad1908fc4b2fb2b9e1e9f7921f03",
+            "6fe7d2a5e95cf660f972ecaf304aa5632d7f53384e4b0e0d0f44d9c96733c03e"
+          ]
+        }
+      },
+      "when2call_test": {
+        "repo": "nvidia/When2Call",
+        "revision": "0582f7749df63a96fdc3070932e83e72396ace53",
+        "license": "cc-by-4.0",
+        "gated": "no",
+        "role": "eval_only",
+        "adapter": "when2call",
+        "provenance": "When2Call test files; evaluation-only and indexed for decontamination",
+        "resolve": {
+          "directory": "test",
+          "pattern": "test/.*\\.jsonl"
+        }
+      },
+      "ultrachat_test": {
+        "repo": "HuggingFaceH4/ultrachat_200k",
+        "revision": "8049631c405ae6576f93f445c6b8166f76f5505a",
+        "license": "mit",
+        "gated": "no",
+        "role": "eval_only",
+        "adapter": "ultrachat",
+        "provenance": "UltraChat test_sft/test_gen; held-out chat, evaluation-only and indexed for decontamination",
+        "resolve": {
+          "directory": "data",
+          "pattern": "data/test_(sft|gen)-.*\\.parquet"
+        }
+      },
+      "apigen_mt_5k": {
+        "repo": "Salesforce/APIGen-MT-5k",
+        "revision": "abc4a517d67c541f85f6470cbd8fd3186b36830e",
+        "license": "cc-by-nc-4.0",
+        "gated": "auto",
+        "role": "excluded",
+        "provenance": "excluded from the license-clean corpus; a research-only experiment is separate stretch work, never a mixer source"
+      },
+      "nexusraven_eval": {
+        "repo": "Nexusflow/NexusRaven_API_evaluation",
+        "revision": "85c7c326fcfb9c6587daabd9582e7cfaddcc65bd",
+        "license": "undeclared",
+        "gated": "no",
+        "role": "eval_only",
+        "provenance": "optional evaluation-only generalization set; never training data and not part of core acceptance"
+      }
+    }
   }
 }

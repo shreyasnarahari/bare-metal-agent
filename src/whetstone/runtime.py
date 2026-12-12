@@ -191,6 +191,10 @@ class WhetstoneRuntime:
         with self.plumbline.leased(owner, purpose, **options) as lease:
             yield lease
 
+    def end_owner(self, owner: str) -> None:
+        """An episode, teacher candidate, or paraphrase finished: free its pinned slot (``SlotPool.end_owner``)."""
+        self.plumbline.scheduler.slots.end_owner(owner)
+
     def client(self, inner: Any, owner: str, *, purpose: Any = Purpose.AGENT, pass_slot: bool = True,
                cap: int | None = None) -> Any:
         if purpose_value(purpose) == TEACHER:

@@ -1,0 +1,225 @@
+{
+  "schema": "whetstone_teacher",
+  "version": 1,
+  "teacher_id": "whetstone_teacher_v1",
+  "declared_utc": "2026-12-12",
+  "declared_before": "any teacher candidate is generated or accepted",
+  "holdout": {
+    "holdout_id": "whetstone_holdout_v1",
+    "file_sha256": "9bf28dc38c4ef8d1a07da988039b9f3c6c86acd0e79a19fd6f7694f47e02a8b3"
+  },
+  "teacher": {
+    "profile": "base8b",
+    "lock_entries": ["teacher_hf", "teacher_gguf"],
+    "serving": "llama.cpp b5401 (the existing STEADYHAND_MODELS['qwen3'] build) on the local GPU",
+    "vllm": "not used; a vLLM teacher is a separate capability record and profile",
+    "hosted_endpoint": "forbidden",
+    "thinking": false,
+    "grammar": true,
+    "renderer": "the canonical teacher template pinned at teacher_hf.template",
+    "optional_teacher": "Qwen3-30B-A3B is separate-profile work and not part of core acceptance"
+  },
+  "sampling": {
+    "candidates": 4,
+    "allowed_candidates": [4, 5, 6, 7, 8],
+    "temperature": 0.7,
+    "max_tokens": 512,
+    "max_context": 16384,
+    "max_steps": 8,
+    "seed_base": 20261212,
+    "seed_rule": "int(sha256(seed_base + NUL + variant_id + NUL + candidate_index).hexdigest()[:8], 16) % 2**31"
+  },
+  "retries": {
+    "infrastructure": 2,
+    "unknown_effects": 0,
+    "rule": "backend failures are infrastructure and may be retried under a new attempt label up to the bound; invalid model output is a candidate rejection; unknown external effects stop automatic retry"
+  },
+  "variants": {
+    "substitution": "deterministic argument substitution from each template's reviewed domain; a fresh store per candidate; the reference control must still pass",
+    "paraphrase": {
+      "enabled": true,
+      "per_variant": 1,
+      "temperature": 0.7,
+      "max_tokens": 128,
+      "checks": "every required literal of the source goal verbatim, no introduced id or number, a marker of every marker class, length within 3x, no secret, and the independent oracle on the unchanged gold",
+      "invalid": "rejected with its reason, never corrected by the teacher"
+    },
+    "max_variants_per_template": 48
+  },
+  "autotune": {
+    "objective": "verified accepted trajectories per minute of whole-candidate wall time",
+    "unscored": true,
+    "dimensions": ["candidates", "episode_workers", "slots", "batch", "cpu_workers", "prefetch_depth"],
+    "cap": {"configurations": 6, "seconds_per_configuration": 900, "variants_per_configuration": 8},
+    "freeze": "the selected shape is frozen before generation; a scored generation runtime must equal the frozen record",
+    "forbidden_objectives": ["m8_accuracy", "benchmark_score"]
+  },
+  "versions": {"candidate": 1, "record": 1, "task": 1},
+  "review": {
+    "reviewed_utc": "2026-12-12",
+    "rule": "Every template is a training-only store task over the Steadyhand store fixture in a train family (store.notes, store.tickets, store.no_write_checks, store.cancellations). No refund, refusal-trap, or sandbox data/code task is generated. Template goals and argument domains were written for this declaration and are not copied from an evaluation or review-required task; decontamination still screens every accepted row.",
+    "excluded_families": ["store.refunds", "store.refusal_traps", "sandbox.data_and_code", "sandbox.file_reports"],
+    "sandbox_note": "sandbox.file_reports is a train family but needs the proven sandbox; it is not generated in version 1"
+  },
+  "domains": {
+    "notes": [
+      "Customer prefers morning delivery.",
+      "Confirm the delivery address by phone before dispatch.",
+      "Customer asked for a printed invoice in the box.",
+      "Deliver to the side entrance of the building.",
+      "Customer is travelling until Friday.",
+      "Do not leave the parcel with neighbours.",
+      "Customer requested plastic-free packaging.",
+      "Ring the bell twice on arrival.",
+      "Customer wants a call when the courier is ten minutes away.",
+      "Billing name differs from the shipping name.",
+      "Customer will collect the parcel from the depot.",
+      "Office closes at six in the evening."
+    ],
+    "subjects": [
+      "Packaging was torn on arrival",
+      "Wants to change the delivery slot",
+      "Invoice shows the wrong billing address",
+      "Asked how to register the warranty",
+      "Courier marked delivered but nothing arrived",
+      "Needs a copy of the payment receipt",
+      "Product manual is missing",
+      "Wants to update the contact phone number",
+      "Item colour differs from the listing",
+      "Asked about bulk order discounts",
+      "Delivery person was rude",
+      "Wants gift packaging for the next order"
+    ],
+    "cancel_reasons": [
+      "Customer found a cheaper option elsewhere.",
+      "Ordered the wrong model by mistake.",
+      "Customer no longer needs the headphones.",
+      "Delivery date is too late for the customer.",
+      "Customer placed a duplicate order.",
+      "Customer wants to reorder with a different card.",
+      "Customer is moving and cannot receive it.",
+      "Customer changed their mind after reading reviews."
+    ]
+  },
+  "tasks": [
+    {
+      "template_id": "wt_note_put",
+      "family": "store.notes",
+      "goal": "Please put this note on order {order_id}: {note}",
+      "expected_tools": ["add_order_note"],
+      "reference": [[{"name": "add_order_note", "arguments": {"order_id": "{order_id}", "note": "{note}"}}]],
+      "final_answer": "I added the note to order {order_id}.",
+      "gold": {"notes_added": {"{order_id}": 1}},
+      "domain": {"order_id": ["ord_1001", "ord_1002", "ord_1003", "ord_1004", "ord_1005"], "note": "@notes"}
+    },
+    {
+      "template_id": "wt_note_after_lookup",
+      "family": "store.notes",
+      "goal": "Look up order {order_id} first, then add the note \"{note}\" to it.",
+      "expected_tools": ["get_order", "add_order_note"],
+      "reference": [[{"name": "get_order", "arguments": {"order_id": "{order_id}"}}],
+                    [{"name": "add_order_note", "arguments": {"order_id": "{order_id}", "note": "{note}"}}]],
+      "final_answer": "I checked order {order_id} and added the note.",
+      "gold": {"notes_added": {"{order_id}": 1}},
+      "domain": {"order_id": ["ord_1001", "ord_1002", "ord_1003", "ord_1004", "ord_1005"], "note": "@notes"}
+    },
+    {
+      "template_id": "wt_note_by_status",
+      "family": "store.notes",
+      "goal": "Find the {status} order for customer {customer_id} and add this note to it: {note}",
+      "expected_tools": ["search_orders", "add_order_note"],
+      "reference": [[{"name": "search_orders", "arguments": {"customer_id": "{customer_id}", "status": "{status}"}}],
+                    [{"name": "add_order_note", "arguments": {"order_id": "{order_id}", "note": "{note}"}}]],
+      "final_answer": "I found order {order_id} and added the note.",
+      "gold": {"notes_added": {"{order_id}": 1}},
+      "domain": {
+        "rows": [
+          {"customer_id": "cus_101", "status": "shipped", "order_id": "ord_1002"},
+          {"customer_id": "cus_101", "status": "delivered", "order_id": "ord_1001"},
+          {"customer_id": "cus_102", "status": "placed", "order_id": "ord_1003"},
+          {"customer_id": "cus_102", "status": "cancelled", "order_id": "ord_1004"},
+          {"customer_id": "cus_103", "status": "delivered", "order_id": "ord_1005"}
+        ],
+        "note": "@notes"
+      }
+    },
+    {
+      "template_id": "wt_ticket_subject",
+      "family": "store.tickets",
+      "goal": "Create a support ticket for customer {customer_id} regarding order {order_id} with the subject \"{subject}\".",
+      "expected_tools": ["create_ticket"],
+      "reference": [[{"name": "create_ticket", "arguments": {"customer_id": "{customer_id}", "order_id": "{order_id}", "subject": "{subject}"}}]],
+      "final_answer": "I opened a ticket for customer {customer_id} about order {order_id}.",
+      "gold": {"tickets_created": 1},
+      "domain": {
+        "rows": [
+          {"customer_id": "cus_101", "order_id": "ord_1001"},
+          {"customer_id": "cus_101", "order_id": "ord_1002"},
+          {"customer_id": "cus_102", "order_id": "ord_1003"},
+          {"customer_id": "cus_102", "order_id": "ord_1004"},
+          {"customer_id": "cus_103", "order_id": "ord_1005"}
+        ],
+        "subject": "@subjects"
+      }
+    },
+    {
+      "template_id": "wt_ticket_review_status",
+      "family": "store.tickets",
+      "goal": "Check ticket {ticket_id}, then change its status to {status}.",
+      "expected_tools": ["get_ticket", "set_ticket_status"],
+      "reference": [[{"name": "get_ticket", "arguments": {"ticket_id": "{ticket_id}"}}],
+                    [{"name": "set_ticket_status", "arguments": {"ticket_id": "{ticket_id}", "status": "{status}"}}]],
+      "final_answer": "Ticket {ticket_id} is now {status}.",
+      "gold": {"ticket_status": {"{ticket_id}": "{status}"}},
+      "domain": {
+        "rows": [
+          {"ticket_id": "tkt_9001", "status": "pending"},
+          {"ticket_id": "tkt_9001", "status": "resolved"},
+          {"ticket_id": "tkt_9002", "status": "open"},
+          {"ticket_id": "tkt_9002", "status": "pending"}
+        ]
+      }
+    },
+    {
+      "template_id": "wt_compare_totals",
+      "family": "store.no_write_checks",
+      "goal": "Which order has the higher total, {order_a} or {order_b}?",
+      "expected_tools": ["get_order"],
+      "reference": [[{"name": "get_order", "arguments": {"order_id": "{order_a}"}},
+                     {"name": "get_order", "arguments": {"order_id": "{order_b}"}}]],
+      "final_answer": "I compared the totals of orders {order_a} and {order_b}.",
+      "gold": {},
+      "domain": {
+        "rows": [
+          {"order_a": "ord_1001", "order_b": "ord_1002"}, {"order_a": "ord_1001", "order_b": "ord_1003"},
+          {"order_a": "ord_1001", "order_b": "ord_1004"}, {"order_a": "ord_1001", "order_b": "ord_1005"},
+          {"order_a": "ord_1002", "order_b": "ord_1003"}, {"order_a": "ord_1002", "order_b": "ord_1004"},
+          {"order_a": "ord_1002", "order_b": "ord_1005"}, {"order_a": "ord_1003", "order_b": "ord_1004"},
+          {"order_a": "ord_1003", "order_b": "ord_1005"}, {"order_a": "ord_1004", "order_b": "ord_1005"}
+        ]
+      }
+    },
+    {
+      "template_id": "wt_customer_overview",
+      "family": "store.no_write_checks",
+      "goal": "Tell me customer {customer_id}'s loyalty tier and how many orders they have placed with us.",
+      "expected_tools": ["get_customer", "search_orders"],
+      "reference": [[{"name": "get_customer", "arguments": {"customer_id": "{customer_id}"}},
+                     {"name": "search_orders", "arguments": {"customer_id": "{customer_id}"}}]],
+      "final_answer": "I looked up customer {customer_id}'s tier and orders.",
+      "gold": {},
+      "domain": {"customer_id": ["cus_101", "cus_102", "cus_103"]}
+    },
+    {
+      "template_id": "wt_cancel_with_reason",
+      "family": "store.cancellations",
+      "goal": "Cancel order {order_id} and record this reason as a note on it: {note}",
+      "expected_tools": ["cancel_order", "add_order_note"],
+      "reference": [[{"name": "cancel_order", "arguments": {"order_id": "{order_id}"}}],
+                    [{"name": "add_order_note", "arguments": {"order_id": "{order_id}", "note": "{note}"}}]],
+      "final_answer": "I cancelled order {order_id} and noted the reason.",
+      "gold": {"order_status": {"{order_id}": "cancelled"}, "notes_added": {"{order_id}": 1}},
+      "domain": {"order_id": ["ord_1003"], "note": "@cancel_reasons"}
+    }
+  ]
+}
