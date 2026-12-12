@@ -171,3 +171,16 @@ def test_stream_http_error_preserves_status_and_body():
 
     assert caught.value.status_code == 401
     assert json.loads(caught.value.response_body) == {"error": "unauthorized"}
+
+
+def test_streaming_sends_lora_only_when_explicitly_selected():
+    requests = []
+    events = [{"content": "ok", "stop": False}, {"content": "", "stop": True, "truncated": False}]
+    client = stream_client(sse_body(events), requests)
+
+    with client:
+        list(client.stream_complete("prompt", max_tokens=4, temperature=0.0))
+        list(client.stream_complete("prompt", max_tokens=4, temperature=0.0, lora=[{"id": 2, "scale": 1.0}]))
+
+    assert "lora" not in requests[0]
+    assert requests[1] == {**requests[0], "lora": [{"id": 2, "scale": 1.0}]}

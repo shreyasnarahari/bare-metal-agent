@@ -1,5 +1,5 @@
 """Structure, canonical cells, honesty, plan documents, the real CPU and contract gates, and fake-backed live wiring of the
-Whetstone notebook (parts 1 through 4 implemented on CPU; every live run pending)."""
+Whetstone notebook (parts 1 through 5 implemented on CPU; every live run pending)."""
 
 import ast
 import copy
@@ -43,6 +43,8 @@ CELL_IDS = [
     *LIVE_CELLS,
     "whetstone-training-gate", "whetstone-training-environment", "whetstone-train-smoke",
     "whetstone-train-autotune", "whetstone-train-main", "whetstone-training-report",
+    "whetstone-export-gate", "whetstone-export", "whetstone-serving-probe", "whetstone-adapter-smoke",
+    "whetstone-serving-autotune", "whetstone-artifact-report",
     "steadyhand-server-stop",
     "cleanup",
 ]
@@ -108,7 +110,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb",
     ))
-    assert "Parts 1–4 are implemented on CPU. Parts 5–6 are pending implementation" in intro
+    assert "Parts 1–5 are implemented on CPU. Part 6 is pending implementation" in intro
+    assert "no exported artifact" in intro and "50-task artifact smoke" in intro
     assert "no corpus built from live data" in intro and "unpacked fallback" in intro
     assert "src/whetstone/" in intro and "no trained adapter" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
@@ -118,8 +121,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("whetstone-plan")
     assert all(f"{part}." in plan for part in range(1, 7)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 benchmarks unrun.**") == 4
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 2
+    assert plan.count("**Implemented on CPU; live T4/L4 benchmarks unrun.**") == 5
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 1
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -128,7 +131,9 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
     assert "never blocks the next numbered implementation part" in plan and "Unrelated dirty files" in plan
 
     notes = notebook_source("whetstone-live-notes")
-    assert "Part 1's live cells are implemented and unrun" in notes and "parts 5–6 and every live benchmark are pending" in notes
+    assert "Part 1's live cells are implemented and unrun" in notes and "part 6 and every live benchmark are pending" in notes
+    assert "WHETSTONE_CONVERT_PYTHON" in notes and "WHETSTONE_VLLM_PYTHON" in notes and "never posted" in notes
+    assert "never batched together" in notes and "never as a zero score" in notes and "NF4 training base" in notes
     assert "HF_TOKEN" in notes and "WHETSTONE_BFCL_SOURCE" in notes and "insufficient_evidence" in notes
     assert "never a hosted endpoint" in notes and "never accuracy" in notes and "unpacked fallback" in notes
     for cell_id in (*LIVE_CELLS, "whetstone-rejection-sample", "whetstone-decontaminate",
@@ -951,3 +956,105 @@ def test_training_cells_stop_before_workers_and_keep_report_model_free(tmp_path,
         run_cell("whetstone-" + key, state)
     assert state["WHETSTONE_TRAINING_GATE"]["live_results"] == "not_run"
     assert calls == ["stop", "environment", "stop", "smoke", "stop", "tune", "stop", "main", "report"]
+
+
+def test_the_export_gate_cell_runs_the_real_cpu_gate(tmp_path):
+    written = {}
+    state = dict(json=json, WHETSTONE_RECORDS=tmp_path,
+                 atomic_write_json=lambda path, value: written.update({path.name: value}))
+    run_cell("whetstone-export-gate", state)
+    gate = state["WHETSTONE_EXPORT_GATE"]
+    assert gate["passed"] and gate["evidence"] == "cpu_control" and gate["live_results"] == "not_run"
+    assert gate["rows"] == ["lora-q4km", "merged-q4km", "merged-q8_0", "vllm-peft"] and gate["drive_restored"]
+    assert gate["load_failure"] == "did_not_fit" and gate["m1_dual_server"] == {"smoke-qlora": True}
+    assert gate["clients"]["default_payload"] == "unchanged" and gate["clients"]["probed_adapter_id"] == 3
+    assert gate["rerun_smoke_live_calls"] == 0 and gate["mixed_adapter_batches"] is False
+    assert "merged-q8_0" not in [key.split("/")[1] for key, status in gate["autotune"].items() if status == "frozen"]
+    assert written["export-gate.json"] == gate
+
+
+def _fixture_lock(pin, gguf):
+    q4, q8 = gguf["Q4_K_M"], gguf["Q8_0"]
+    return SimpleNamespace(
+        source=lambda profile: pin,
+        gguf=lambda profile: {"repo": q4["repo"], "revision": q4["revision"], "quantization": "Q4_K_M",
+                              "serving_file": q4["file"], "alternates": {"Q8_0": q8["file"]},
+                              "files": {p["file"]: {"bytes": p["bytes"], "sha256": p["sha256"]} for p in (q4, q8)}})
+
+
+def test_the_export_cell_stops_serving_converts_on_fake_tools_and_keeps_secrets_out(tmp_path, monkeypatch, capsys):
+    from whetstone import export, profiles
+    from whetstone.eval import export_gate as gate
+
+    local, records = tmp_path / "local", tmp_path / "records"
+    model_dir, pin = gate.base_model(tmp_path / "hf")
+    gate.training_run(local, gate.write_adapter(tmp_path / "adapter"), gpu="t4")
+    tools, gguf = gate.toolchain(tmp_path, model_dir, pin)
+    converters = gate.FakeConverters(model_dir)
+    real, real_lock = export.run_export, load_lock_real()
+    monkeypatch.setattr(profiles, "load_lock", lambda *args: _fixture_lock(pin, gguf))
+    monkeypatch.setattr(export, "LLAMA_CPP_PIN", dict(tools.pins))
+    monkeypatch.setattr(export, "run_export", lambda **kwargs: real(**kwargs, runner=converters))
+    monkeypatch.setenv("WHETSTONE_CONVERT_PYTHON", str(tools.convert_python))
+    monkeypatch.setenv("WHETSTONE_LLAMA_CPP_DIR", str(tools.llama_cpp))
+    monkeypatch.setenv("WHETSTONE_MODEL_DIR", str(model_dir))
+    calls = []
+    state = dict(os=os, json=json, Path=Path, WHETSTONE_LOCAL=local, WHETSTONE_RECORDS=records,
+                 DRIVE_RECORDS=tmp_path / "t4", WHETSTONE_AFFINITY="pinned", WHETSTONE_LOCK=real_lock,
+                 stop_steadyhand_runtime=lambda: calls.append("stop"), HF_TOKEN=FAKE_HF, LOCAL_KEY=FAKE_LOCAL,
+                 BACKGROUND=SimpleNamespace(wait=lambda name: str(tools.base_ggufs["Q4_K_M"])))
+    run_cell("whetstone-export", state)
+    result = state["WHETSTONE_EXPORT"]
+    assert calls == ["stop"] and result["status"] == "exported"
+    assert result["adapters"]["main-qlora-r32"]["status"] == "not_run"
+    assert set(result["adapters"]["smoke-qlora"]["rows"]) == {"peft", "lora-q4km", "vllm-peft"}
+    for path in records.rglob("*.json"):
+        text = path.read_text()
+        assert FAKE_HF not in text and FAKE_LOCAL not in text
+    out = capsys.readouterr().out
+    assert FAKE_HF not in out and FAKE_LOCAL not in out
+    monkeypatch.setattr(export, "run_export", lambda **kwargs: {"status": "blocked", "adapters": {}})
+    with pytest.raises(RuntimeError, match="Export blocked"):
+        run_cell("whetstone-export", state)
+
+
+def load_lock_real():
+    from whetstone.profiles import load_lock
+
+    return load_lock()
+
+
+def test_the_serving_cells_share_one_launcher_and_the_report_never_starts_a_server(tmp_path, monkeypatch):
+    import toolsmith.provision as provision
+    from whetstone.eval import artifact_smoke
+
+    phases = []
+    monkeypatch.setattr(artifact_smoke, "run_artifact_phase",
+                        lambda name, ctx: phases.append((name, ctx)) or {"status": "completed", "artifacts": {},
+                                                                         "m1_dual_server": {}, "families_with_smoke": [],
+                                                                         "mixed_adapter_batches": False, "note": ""})
+    monkeypatch.setattr(provision, "gpu_query", lambda field: "8.9")
+    monkeypatch.setattr(provision, "free_port", lambda host, preferred: preferred)
+    monkeypatch.setenv("WHETSTONE_VLLM_PYTHON", "/isolated/vllm/bin/python")
+    monkeypatch.setenv("WHETSTONE_MODEL_DIR", str(tmp_path / "hf"))
+    calls = []
+    waits = {"whetstone-student-gguf": str(tmp_path / "student.gguf"), "whetstone-student-renderer": object()}
+    state = dict(os=os, json=json, Path=Path, WHETSTONE_LOCAL=tmp_path, WHETSTONE_RECORDS=tmp_path / "records",
+                 DRIVE_RECORDS=tmp_path / "l4", WHETSTONE_SHAPE="wide", WHETSTONE_AFFINITY="pinned",
+                 WHETSTONE_LOCK=load_lock_real(), LOCAL_KEY=FAKE_LOCAL, STEADYHAND_RUNTIME={"server_bin": tmp_path / "s"},
+                 WHETSTONE_HELP="help", WHETSTONE_BUDGET=None, whetstone_query_gpu=lambda: {},
+                 BACKGROUND=SimpleNamespace(wait=waits.__getitem__), stop_steadyhand_runtime=lambda: calls.append("stop"))
+    with pytest.raises(RuntimeError, match="whetstone-capacity-probe"):
+        run_cell("whetstone-serving-probe", dict(state))
+    state["WHETSTONE_ENVELOPE"] = object()
+    for key in ("serving-probe", "adapter-smoke", "serving-autotune", "artifact-report"):
+        run_cell("whetstone-" + key, state)
+    assert calls == ["stop"] and [name for name, _ in phases] == ["probe", "smoke", "autotune", "report"]
+    launcher = state["WHETSTONE_LAUNCHER"]
+    assert phases[0][1] is phases[1][1] is phases[2][1] and phases[0][1].launch is launcher
+    assert launcher.vllm_dtype == "bfloat16" and launcher.port == 8093 and FAKE_LOCAL not in repr(launcher)
+    assert launcher.vllm_python == Path("/isolated/vllm/bin/python") and phases[0][1].runtime_factory is not None
+    report = phases[3][1]
+    assert report.renderer is None
+    with pytest.raises(RuntimeError, match="never starts a server"):
+        report.launch({})

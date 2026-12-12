@@ -13,11 +13,17 @@ to reuse that slot's cached prefix explicitly. ``slots()`` reads ``GET
 /slots`` and ``slot_action()`` calls ``POST /slots/{id}?action=save|restore|
 erase``; whether a build supports them is probed (``tidemark.slots``), never
 assumed.
+
+LoRA (Whetstone part 5): ``lora`` (a list of ``{"id": int, "scale": float}``) selects
+startup-declared adapters for one request only. It is sent only when supplied, so
+a caller that never passes it produces exactly the legacy payload; the server's
+global scales are never changed here.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import math
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 import httpx
@@ -134,10 +140,12 @@ class LlamaCppClient:
         id_slot: int | None = None,
         cache_prompt: bool | None = None,
         timeout: float | None = None,
+        lora: Sequence[Mapping[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """One non-streaming completion. Raises ``CompletionTruncatedError`` at the token limit.
 
-        ``id_slot`` pins the request to one llama-server slot (sent only when given).
+        ``id_slot`` pins the request to one llama-server slot and ``lora`` selects per-request
+        adapter scales; each is sent only when given.
         """
         response = self._request(
             "POST",
@@ -152,6 +160,7 @@ class LlamaCppClient:
                 stream=False,
                 id_slot=id_slot,
                 cache_prompt=self.cache_prompt if cache_prompt is None else cache_prompt,
+                lora=lora,
             ),
         )
         if self._is_truncated(response):
@@ -169,6 +178,7 @@ class LlamaCppClient:
         id_slot: int | None = None,
         cache_prompt: bool | None = None,
         timeout: float | None = None,
+        lora: Sequence[Mapping[str, Any]] | None = None,
     ) -> Iterator[dict[str, Any]]:
         """Yield each streamed event as it arrives.
 
@@ -184,6 +194,7 @@ class LlamaCppClient:
             stream=True,
             id_slot=id_slot,
             cache_prompt=self.cache_prompt if cache_prompt is None else cache_prompt,
+            lora=lora,
         )
         # The terminal event (stop=true) carries timings and the stop reason; content arrives
         # in pieces before it, so it is collected for a truncation error.
@@ -239,6 +250,7 @@ class LlamaCppClient:
         stream: bool,
         id_slot: int | None = None,
         cache_prompt: bool | None = None,
+        lora: Sequence[Mapping[str, Any]] | None = None,
     ) -> dict[str, Any]:
         if max_tokens < 1:
             raise ValueError("max_tokens must be positive")
@@ -262,7 +274,28 @@ class LlamaCppClient:
             payload["id_slot"] = id_slot
         if cache_prompt is not None:
             payload["cache_prompt"] = bool(cache_prompt)
+        if lora is not None:
+            payload["lora"] = LlamaCppClient._lora_payload(lora)
         return payload
+
+    @staticmethod
+    def _lora_payload(lora: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        # Startup-declared adapter ids (from GET /lora-adapters) with finite non-negative scales, each id once.
+        if isinstance(lora, (str, bytes, Mapping)) or not isinstance(lora, Sequence):
+            raise ValueError("lora must be a list of {id, scale} objects")
+        entries: list[dict[str, Any]] = []
+        for item in lora:
+            if not isinstance(item, Mapping) or set(item) != {"id", "scale"}:
+                raise ValueError("each lora entry has exactly id and scale")
+            adapter, scale = item["id"], item["scale"]
+            if isinstance(adapter, bool) or not isinstance(adapter, int) or adapter < 0:
+                raise ValueError("a lora id must be a non-negative integer")
+            if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(scale) or scale < 0:
+                raise ValueError("a lora scale must be a finite non-negative number")
+            entries.append({"id": adapter, "scale": float(scale)})
+        if len({entry["id"] for entry in entries}) != len(entries):
+            raise ValueError("each lora id may appear once")
+        return entries
 
     @staticmethod
     def _is_truncated(response: dict[str, Any]) -> bool:

@@ -143,3 +143,57 @@ def test_complete_rejects_invalid_generation_settings(kwargs, message):
     with make_client(lambda request: httpx.Response(500)) as client:
         with pytest.raises(ValueError, match=message):
             client.complete("prompt", **kwargs)
+
+
+def test_the_default_payload_never_carries_a_lora_field():
+    payloads = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json={"content": "Blue"})
+
+    with make_client(handler) as client:
+        client.complete("prompt", max_tokens=8, temperature=0.0, seed=1, id_slot=0)
+        client.complete("prompt", max_tokens=8, temperature=0.0, seed=1, id_slot=0, lora=None)
+
+    assert payloads[0] == payloads[1] == {
+        "prompt": "prompt", "n_predict": 8, "temperature": 0.0, "stream": False, "seed": 1, "id_slot": 0,
+    }
+
+
+def test_an_explicit_lora_selection_is_forwarded_for_that_request_only():
+    payloads = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json={"content": "Blue"})
+
+    with make_client(handler) as client:
+        client.complete("adapter", lora=[{"id": 3, "scale": 1}])
+        client.complete("base")
+        client.complete("global scales", lora=[])
+
+    assert payloads[0]["lora"] == [{"id": 3, "scale": 1.0}]
+    assert "lora" not in payloads[1]
+    assert payloads[2]["lora"] == []
+
+
+@pytest.mark.parametrize(
+    "lora",
+    [
+        {"id": 0, "scale": 1.0},
+        "adapter",
+        [{"id": True, "scale": 1.0}],
+        [{"id": -1, "scale": 1.0}],
+        [{"id": 0, "scale": float("nan")}],
+        [{"id": 0, "scale": -0.5}],
+        [{"id": 0, "scale": True}],
+        [{"id": 0}],
+        [{"id": 0, "scale": 1.0, "path": "/x.gguf"}],
+        [{"id": 1, "scale": 1.0}, {"id": 1, "scale": 0.5}],
+    ],
+)
+def test_malformed_lora_selections_are_refused_before_sending(lora):
+    with make_client(lambda request: httpx.Response(500)) as client:
+        with pytest.raises(ValueError, match="lora"):
+            client.complete("prompt", lora=lora)

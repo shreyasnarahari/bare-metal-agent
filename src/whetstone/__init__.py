@@ -14,7 +14,10 @@ observation replay, exact template and label checks, and resumable corpus ledger
 adapters (``whetstone.public_data``), local-teacher rejection sampling (``whetstone.teacher``), three-layer
 decontamination with the schema-family holdout (``whetstone.decontaminate``), deterministic no-upsampling mixes and the
 data manifest (``whetstone.mix``), and over-context-safe packing with an unpacked fallback (``whetstone.packing``).
-Parts 4-6 add training, adapter export and serving, and the paired M8 report.
+Part 4 adds isolated LoRA/QLoRA training (``whetstone.training``). Part 5 adds content-identified adapter artifacts
+(``whetstone.artifacts``), PEFT/GGUF/merged/vLLM export (``whetstone.export``), LoRA-aware serving with explicit
+aliases (``whetstone.serving``) and the per-artifact smoke (``whetstone.eval.artifact_smoke``). Part 6 adds the
+paired M8 report.
 
 Importing this package has no side effects: it starts no thread, pool, server, or process, and reads no file.
 Submodules are imported explicitly.

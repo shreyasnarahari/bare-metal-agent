@@ -55,6 +55,10 @@ def write_fake_server(path):
                         self.reply(401, {{'error': 'unauthorized'}})
                     elif self.path == '/health':
                         self.reply(200, {{'status': 'ok'}})
+                    elif self.path == '/lora-adapters':
+                        paths = [args[i + 1] for i, arg in enumerate(args) if arg == '--lora']
+                        scale = 0.0 if '--lora-init-without-apply' in args else 1.0
+                        self.reply(200, [{{'id': i, 'path': p, 'scale': scale}} for i, p in enumerate(paths)])
                     else:
                         self.reply(404, {{'error': 'not found'}})
 
@@ -77,11 +81,14 @@ def write_fake_server(path):
                             self.wfile.write(f"data: {{json.dumps(event)}}\\n\\n".encode())
                             self.wfile.flush()
                         return
-                    self.reply(200, {{
+                    reply = {{
                         'content': f"Echo: {{payload['prompt']}}",
                         'seed': payload.get('seed'),
                         'stopped_limit': False,
-                    }})
+                    }}
+                    if 'lora' in payload:
+                        reply['lora'] = payload['lora']
+                    self.reply(200, reply)
 
                 def log_message(self, *args):
                     pass
@@ -264,3 +271,34 @@ def test_server_reports_early_process_exit_with_log_output(tmp_path):
                 server.wait_until_healthy(client, timeout=2.0, poll_interval=0.01)
     finally:
         server.stop()
+
+
+def test_startup_lora_declarations_are_discovered_and_selected_per_request(tmp_path):
+    from whetstone.serving import AdapterClient, discover_adapters, lora_server_args
+
+    executable = tmp_path / "fake-llama-server"
+    write_fake_server(executable)
+    adapters = [str(tmp_path / "first.gguf"), str(tmp_path / "second.gguf")]
+    server = LlamaCppServer(
+        executable,
+        make_model(tmp_path),
+        "test-key",
+        tmp_path / "server.log",
+        port=unused_port(),
+        extra_args=lora_server_args(adapters),
+    )
+
+    try:
+        server.start()
+        assert server.settings()["extra_args"][-1] == "--lora-init-without-apply"
+        with LlamaCppClient(server.base_url, "test-key", timeout=2.0) as client:
+            server.wait_until_healthy(client, timeout=5.0, poll_interval=0.01)
+            ids = discover_adapters(client, adapters)
+            base = client.complete("Blue", seed=7)
+            selected = AdapterClient(client, adapter_id=ids[adapters[1]]).complete("Blue", seed=7)
+    finally:
+        server.stop()
+
+    assert ids == {adapters[0]: 0, adapters[1]: 1}
+    assert base == {"content": "Echo: Blue", "seed": 7, "stopped_limit": False}
+    assert selected["lora"] == [{"id": 1, "scale": 1.0}]
