@@ -348,18 +348,26 @@ class VllmCompletionClient:
                                         status_code=response.status_code, response_body=response.text)
 
 
-def vllm_argv(executable: str | Path, *, model_dir: str | Path, alias: str, module: str | Path,
-              chat_template: str | Path, max_model_len: int, max_num_seqs: int, dtype: str, max_cpu_loras: int,
+def vllm_argv(executable: str | Path, *, model_dir: str | Path, alias: str, module: str | Path | None,
+              chat_template: str | Path | None, max_model_len: int, max_num_seqs: int, dtype: str, max_cpu_loras: int,
               gpu_memory_utilization: float, port: int, host: str = "127.0.0.1",
-              base_alias: str = BASE_ALIAS) -> list[str]:
+              base_alias: str = BASE_ALIAS, otlp_port: int | None = None) -> list[str]:
     """``vllm serve`` with startup-declared LoRA modules only (module docstring); no secret is in argv."""
     fail_unless(dtype in ("bfloat16", "float16"), "unsupported:vllm_lora", f"dtype {dtype}")
     fail_unless(max_model_len > 0 and max_num_seqs > 0 and max_cpu_loras >= 1 and 0 < gpu_memory_utilization < 1,
                 "did_not_fit", "vLLM shape")
-    return [str(executable), "serve", str(model_dir), "--served-model-name", base_alias, "--enable-lora",
+    args = [str(executable), "serve", str(model_dir), "--served-model-name", base_alias if module else alias]
+    if module is not None:
+        args += ["--enable-lora",
             "--lora-modules", f"{alias}={module}", "--max-loras", "1", "--max-lora-rank", str(MAX_LORA_RANK),
-            "--max-cpu-loras", str(max_cpu_loras), "--chat-template", str(chat_template),
-            "--max-model-len", str(max_model_len), "--max-num-seqs", str(max_num_seqs), "--dtype", dtype,
+            "--max-cpu-loras", str(max_cpu_loras)]
+    if chat_template is not None:
+        args += ["--chat-template", str(chat_template)]
+    if otlp_port is not None:
+        if type(otlp_port) is not int or not 0 < otlp_port < 65536:
+            raise ValueError("OTLP port")
+        args += ["--otlp-traces-endpoint", f"127.0.0.1:{otlp_port}"]
+    return args + ["--max-model-len", str(max_model_len), "--max-num-seqs", str(max_num_seqs), "--dtype", dtype,
             "--gpu-memory-utilization", f"{gpu_memory_utilization:.2f}", "--seed", "0", "--host", host,
             "--port", str(port)]
 
@@ -378,15 +386,15 @@ class VllmServer(LlamaCppServer):
     """One managed ``vllm serve`` process for one PEFT module; lifecycle and log handling are ``LlamaCppServer``'s."""
 
     def __init__(self, python: str | Path, model_dir: str | Path, api_key: str, log_path: str | Path, *, alias: str,
-                 module: str | Path, chat_template: str | Path, max_model_len: int, max_num_seqs: int, dtype: str,
+                 module: str | Path | None, chat_template: str | Path | None, max_model_len: int, max_num_seqs: int, dtype: str,
                  gpu_memory_utilization: float = 0.88, max_cpu_loras: int = 1, port: int = 8000,
-                 host: str = "127.0.0.1") -> None:
+                 host: str = "127.0.0.1", otlp_port: int | None = None) -> None:
         super().__init__(Path(python).with_name("vllm"), model_dir, api_key, log_path, host=host, port=port,
                          context_size=max_model_len, parallel=max_num_seqs)
         self.argv = vllm_argv(self.executable, model_dir=model_dir, alias=alias, module=module,
                               chat_template=chat_template, max_model_len=max_model_len, max_num_seqs=max_num_seqs,
                               dtype=dtype, max_cpu_loras=max_cpu_loras, gpu_memory_utilization=gpu_memory_utilization,
-                              port=port, host=host)
+                              port=port, host=host, otlp_port=otlp_port)
 
     def settings(self) -> dict[str, Any]:
         return {"engine": "vllm", "argv": list(self.argv), "runtime_lora_updating": False}

@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCK_PATH = ROOT / "evaluation" / "locks" / "telltale.json"
 LOCK_VERSION = 1
 TOP_FIELDS = ("version", "inspected_utc", "note", "references", "packages", "semconv", "w3c", "vllm_tracing",
-              "models", "brief")
+              "models", "brief", "observability")
 REFERENCES = ("plumbline_lock", "whetstone_lock")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -82,6 +82,18 @@ def check_lock(document: Any) -> None:
         raise LockError(f"the lock has exactly {list(TOP_FIELDS)}", field="lock")
     if document["version"] != LOCK_VERSION:
         raise LockError(f"version must be {LOCK_VERSION}", field="version")
+    obs = document["observability"]
+    if set(obs["assets"]) != {"jaeger", "otelcol-contrib", "prometheus"}:
+        raise LockError("static binaries", field="observability/assets")
+    for name, asset in obs["assets"].items():
+        if (not asset["url"].startswith("https://github.com/") or asset["size"] <= 0
+                or not _COMMIT.fullmatch(asset["commit"]) or not _SHA256.fullmatch(asset["sha256"])
+                or not _SHA256.fullmatch(asset["executable_sha256"])):
+            raise LockError("invalid release", field=f"observability/assets/{name}")
+    for name in ("obs", "vllm"):
+        for package, digest in obs["environments"][name].items():
+            if not re.fullmatch(r"[a-z0-9.-]+==[a-z0-9.+]+", package) or not _SHA256.fullmatch(digest):
+                raise LockError("invalid wheel", field=f"observability/environments/{name}/{package}")
     references = document["references"]
     if not isinstance(references, Mapping) or set(references) != set(REFERENCES):
         raise LockError(f"references are exactly {list(REFERENCES)}", field="references")

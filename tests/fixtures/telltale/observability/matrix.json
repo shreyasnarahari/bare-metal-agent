@@ -1,0 +1,1 @@
+{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"__name__":"vllm:num_requests_waiting","engine":"0","instance":"127.0.0.1:8000","job":"vllm"},"values":[[10,"1"],[11,"2"]]}]}}

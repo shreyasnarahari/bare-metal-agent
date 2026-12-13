@@ -1,5 +1,5 @@
 """Structure, canonical cells, honesty, plan documents, the real CPU gates, and fake-backed live wiring of the Telltale
-notebook (part 1 implemented; parts 2-5 pending; every live T4/L4 benchmark unrun)."""
+notebook (parts 1-2 implemented; parts 3-5 pending; every live T4/L4 benchmark unrun)."""
 
 import ast
 import copy
@@ -36,8 +36,17 @@ CELL_IDS = [
     "telltale-cpu-gate",
     "telltale-contract-gate",
     "telltale-trace-gate",
+    "telltale-analyzer-gate",
+    "telltale-backend-gate",
     "telltale-live-notes",
-    *LIVE_CELLS,
+    *LIVE_CELLS[:2],
+    "telltale-observability-provision",
+    "telltale-vllm-capability-probe",
+    "telltale-serving-bringup",
+    "telltale-m0-baseline",
+    LIVE_CELLS[2],
+    "telltale-analyzer-smoke",
+    "telltale-service-stop",
     "steadyhand-server-stop",
     "cleanup",
 ]
@@ -108,7 +117,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb", "08_whetstone.ipynb",
     ))
-    assert "Part 1 is implemented on CPU; parts 2–5 are pending implementation" in intro
+    assert "Parts 1–2 are implemented on CPU; parts 3–5 are pending implementation" in intro
     assert "every live T4/L4 benchmark is unrun" in intro and "`src/telltale/`" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
     assert "not_run:missing_whetstone_artifact" in intro and "SLO is not approved" in intro
@@ -118,8 +127,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("telltale-plan")
     assert all(f"{part}." in plan for part in range(1, 6)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 1
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 4
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 2
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 3
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -237,7 +246,8 @@ def gated(tmp_path_factory):
     os.environ["LOCAL_KEY"] = FAKE_LOCAL
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
     try:
-        for cell_id in ("telltale-settings", "telltale-cpu-gate", "telltale-contract-gate", "telltale-trace-gate"):
+        for cell_id in ("telltale-settings", "telltale-cpu-gate", "telltale-contract-gate", "telltale-trace-gate",
+                        "telltale-analyzer-gate", "telltale-backend-gate"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -252,7 +262,7 @@ def gated(tmp_path_factory):
 def test_the_real_cpu_gate_executes_existing_components_and_records_part_1(gated):
     status = gated["TELLTALE_STATUS"]
     assert status["passed"] is True
-    assert status["implementation_present"] is True and status["implementation_status"] == "part_1_implemented"
+    assert status["implementation_present"] is True and status["implementation_status"] == "part_2_implemented"
     assert status["existing_suite"]["tasks"] == 60 and status["golden_replays"] == 3
     assert status["existing_scripted_baseline"] == {
         "tasks_run": 2, "replayed": 2, "evidence": "cpu_scripted_control_only",
@@ -643,3 +653,49 @@ def test_readme_and_handoff_describe_the_implemented_boundary_and_next_part():
     assert re.search(r"\*\*Current status:\*\* `(pushed_acceptance_pending|planning_only_uncommitted)`", handoff)
     assert handoff.endswith("\n") and not handoff.endswith("\n\n")
     assert all(line.rstrip() == line for line in handoff.splitlines())
+
+
+def test_part_two_gates(gated):
+    for key in ("TELLTALE_ANALYZER_GATE", "TELLTALE_BACKEND_GATE"):
+        assert gated[key]["passed"] and gated[key]["evidence"] == "cpu_control"
+
+
+def test_fitted_reference_with_backend_cells_and_stop(live, monkeypatch):
+    import telltale.eval.live as integration
+
+    class Session:
+        def __init__(self, root, port):
+            self.stopped = False
+
+        def start(self):
+            return {"synthetic_spans": 1}
+
+        def capabilities(self, envelope, shape, key):
+            return {"fp8": {"status": "unsupported:kernel"}, "awq": {"status": "did_not_fit"}}
+
+        def retain_logs(self, destination, secrets):
+            assert self.stopped
+
+        def stop(self):
+            self.stopped = True
+
+    monkeypatch.setattr(integration, "Session", Session)
+    for name in CELL_IDS[CELL_IDS.index("telltale-capacity-probe"):CELL_IDS.index("telltale-analyzer-smoke")]:
+        run_cell(name, live)
+    assert live["TELLTALE_M0"]["reason_code"] == "not_run:slo_not_approved"
+    assert live["TELLTALE_BRINGUP"]["vllm"]["awq"]["status"] == "did_not_fit"
+    assert live["TELLTALE_MANIFEST"]["serving_observability"]["synthetic_spans"] == 1
+    if os.getenv("TELLTALE_OBSERVABILITY_PYTHON"):
+        session = live["TELLTALE_SESSION"]
+        session.python = os.environ["TELLTALE_OBSERVABILITY_PYTHON"]
+        session.collect = lambda records: dict(windows=[], problems=["missing_metric_window"])
+        run_cell("telltale-analyzer-smoke", live)
+        assert live["TELLTALE_ANALYSIS"]["status"] == "incomplete"
+        output = live["TELLTALE_LOCAL"] / (live["TELLTALE_RUN_ID"] + "-analysis")
+        output.rename(output.with_name("prior"))
+        session.collect = lambda records: pytest.fail("resume repeated export")
+        run_cell("telltale-analyzer-smoke", live)
+        assert (output / "traces.parquet").stat().st_size > 0
+    run_cell("telltale-service-stop", live)
+    assert live["TELLTALE_SESSION"].stopped
+    no_secrets(live["TELLTALE_RECORDS"])

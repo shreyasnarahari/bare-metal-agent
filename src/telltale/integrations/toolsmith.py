@@ -56,8 +56,9 @@ def _request_attributes(request: Any, service: Any, provider: str) -> dict[str, 
 
 
 class _Attempt:
-    def __init__(self, span: Any, telemetry: Any) -> None:
+    def __init__(self, span: Any, telemetry: Any, timings: Any) -> None:
         self.span = span
+        self.timings = timings
         self.telemetry = telemetry
 
     def headers(self) -> dict[str, str]:
@@ -66,6 +67,9 @@ class _Attempt:
     def observe(self, outcome: str, timing: Mapping[str, Any]) -> None:
         span = self.span
         backend = dict(timing.get("backend") or {})
+        if self.timings is not None:
+            from toolsmith.timings import sanitize_backend_fields
+            self.timings[span.context.span_id] = sanitize_backend_fields({"timings": backend})
         span.set_attributes({
             "telltale.attempt_outcome": _code(outcome, "unknown"),
             "telltale.measurement_path": _code(timing.get("measurement_path"), "unavailable"),
@@ -116,7 +120,7 @@ class _ChatScope:
                                     component="toolsmith",
                                     attributes={"telltale.attempt": number, "gen_ai.provider.name": self.tracing.provider,
                                                 "telltale.engine": self.tracing.provider})
-        attempt = _Attempt(span, telemetry)
+        attempt = _Attempt(span, telemetry, self.tracing.timings)
         try:
             yield attempt
         except BaseException as exc:
@@ -189,10 +193,11 @@ class _StreamScope:
 class ToolsmithTracing:
     """The adapter (module docstring). ``provider`` names the engine behind the service's raw client."""
 
-    def __init__(self, telemetry: Any, *, provider: str = "llama.cpp") -> None:
+    def __init__(self, telemetry: Any, *, provider: str = "llama.cpp", timings: Any = None) -> None:
         if provider not in PROVIDERS:
             raise ValueError(f"provider is one of {PROVIDERS}")
         self.telemetry = telemetry
+        self.timings = timings
         self.provider = provider
 
     @contextmanager

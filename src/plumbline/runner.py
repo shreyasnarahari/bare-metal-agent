@@ -816,6 +816,10 @@ class EpisodeRunner:
                     "detail": (detail or "")[:500] or None, **dict(extra or {})}
         outcome = agent.outcome if agent is not None else record.status
         reason_code = reason if reason is not None else (agent.reason_code if agent is not None else None)
+        if self.evidence_hook is not None:
+            linked = [link for link in record.links if link.path.endswith("/telltale-summary.json")]
+            if len(linked) == 1:
+                evidence["telltale"] = {"path": linked[0].path, "sha256": linked[0].sha256, "bytes": linked[0].bytes}
         self.queue.commit(claim, status=record.status, outcome=outcome, reason_code=reason_code,
                           result_sha256=record.record_sha256, artifacts=artifacts, evidence=evidence,
                           journal_sha256=unit.journal_sha256 if unit is not None else None,

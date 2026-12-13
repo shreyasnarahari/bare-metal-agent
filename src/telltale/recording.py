@@ -353,7 +353,8 @@ def otlp_json(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
 def check_loopback(endpoint: str) -> str:
     parts = urlsplit(endpoint)
-    if parts.scheme != "http" or parts.hostname not in LOOPBACK_HOSTS:
+    if (parts.scheme != "http" or parts.hostname not in LOOPBACK_HOSTS or parts.username is not None
+            or parts.password is not None or parts.query or parts.fragment):
         raise ValueError("OTLP export goes to an explicit http loopback endpoint only (127.0.0.1, localhost, ::1); "
                          "no SaaS or remote collector")
     return endpoint.rstrip("/")
@@ -366,13 +367,15 @@ class OtlpJsonExporter:
         import httpx
 
         self.endpoint = check_loopback(endpoint)
-        self._client = httpx.Client(timeout=timeout, transport=transport)
+        self._client = httpx.Client(timeout=timeout, transport=transport, trust_env=False)
 
     def export(self, records: Sequence[Mapping[str, Any]]) -> None:
         response = self._client.post(f"{self.endpoint}/v1/traces", json=otlp_json(records),
                                      headers={"Content-Type": "application/json"})
         if response.status_code >= 300:
             raise RuntimeError(f"collector answered HTTP {response.status_code}")
+        if response.content and response.json().get("partialSuccess", {}).get("rejectedSpans", 0) not in (0, "0"):
+            raise RuntimeError("telemetry_dropped: collector rejected spans")
 
     def close(self) -> None:
         self._client.close()

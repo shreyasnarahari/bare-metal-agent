@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "decision_wait": "5s",
+  "num_traces": 4096,
+  "expected_new_traces_per_sec": 100,
+  "policies": [
+    {"name":"errors","type":"status_code","status_code":{"status_codes":["ERROR"]}},
+    {"name":"slow","type":"latency","latency":{"threshold_ms":2000}},
+    {"name":"blocked","type":"string_attribute","string_attribute":{"key":"telltale.verdict","values":["block","blocked","deny"]}},
+    {"name":"remainder","type":"probabilistic","probabilistic":{"sampling_percentage":10}}
+  ]
+}

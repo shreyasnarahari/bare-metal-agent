@@ -48,7 +48,7 @@ TELLTALE_MANIFEST_VERSION = 1
 MANIFEST_FIELDS = ("version", "run_id", "phase", "evidence_class", "created_at", "code", "slo", "lock", "profile",
                    "trace_schema", "semconv", "telemetry", "runtime", "shape", "baseline")
 NON_IDENTITY_FIELDS = ("created_at",)
-PHASES = ("contract_gate", "trace_gate", "capacity_probe", "tokenizer_probe", "trace_smoke")
+PHASES = ("contract_gate", "trace_gate", "capacity_probe", "tokenizer_probe", "trace_smoke", "bringup", "m0", "analyzer_smoke")
 TELEMETRY_MODES = ("off", "local", "loopback_otlp")
 AFFINITIES = ("pinned", "work_conserving")
 SHAPES = ("wide", "tall")
@@ -160,7 +160,7 @@ def build_manifest(*, run_id: str, phase: str, evidence_class: EvidenceClass | s
                    lock: Mapping[str, Any], profile: Mapping[str, Any], telemetry: Mapping[str, Any],
                    runtime: Mapping[str, Any] | None, shape: str, affinity: str, baseline: Mapping[str, Any],
                    code: Mapping[str, Any] | None = None, trace_schema_identity: Mapping[str, Any] | None = None,
-                   created_at: str | None = None) -> dict[str, Any]:
+                   serving_observability: Mapping[str, Any] | None = None, created_at: str | None = None) -> dict[str, Any]:
     if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
         raise ValueError("run_id is a short filename-safe identifier")
     if phase not in PHASES:
@@ -178,6 +178,7 @@ def build_manifest(*, run_id: str, phase: str, evidence_class: EvidenceClass | s
         "semconv": {"genai_commit": semconv_identity["genai_commit"],
                     "sha256": hashlib.sha256(canonical_json(semconv_identity).encode()).hexdigest()},
         "telemetry": dict(telemetry), "runtime": dict(runtime) if runtime is not None else None,
+        **({"serving_observability": dict(serving_observability)} if serving_observability is not None else {}),
         "shape": {"shape": shape, "affinity": affinity}, "baseline": dict(baseline),
     }
 
@@ -191,7 +192,7 @@ def manifest_sha256(manifest: Mapping[str, Any]) -> str:
 
 
 def check_manifest(manifest: Any) -> None:
-    if not isinstance(manifest, Mapping) or set(manifest) != set(MANIFEST_FIELDS):
+    if not isinstance(manifest, Mapping) or set(manifest) - {"serving_observability"} != set(MANIFEST_FIELDS):
         raise ManifestMismatch(f"a manifest has exactly {list(MANIFEST_FIELDS)}", field="manifest")
     if manifest["version"] != TELLTALE_MANIFEST_VERSION:
         raise ManifestMismatch(f"manifest version must be {TELLTALE_MANIFEST_VERSION}", field="version")

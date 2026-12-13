@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "metrics": {
+    "vllm:time_to_first_token_seconds": [
+      "histogram",
+      "seconds",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:request_queue_time_seconds": [
+      "histogram",
+      "seconds",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:request_prefill_time_seconds": [
+      "histogram",
+      "seconds",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:request_decode_time_seconds": [
+      "histogram",
+      "seconds",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:inter_token_latency_seconds": [
+      "histogram",
+      "seconds",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:request_time_per_output_token_seconds": [
+      "histogram",
+      "seconds",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:kv_cache_usage_perc": [
+      "gauge",
+      "ratio",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:num_requests_waiting": [
+      "gauge",
+      "count",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:num_requests_running": [
+      "gauge",
+      "count",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:prefix_cache_queries_total": [
+      "counter",
+      "count",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:prefix_cache_hits_total": [
+      "counter",
+      "count",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:spec_decode_num_drafts_total": [
+      "counter",
+      "count",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:spec_decode_num_draft_tokens_total": [
+      "counter",
+      "count",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "vllm:spec_decode_num_accepted_tokens_total": [
+      "counter",
+      "count",
+      "vllm",
+      [
+        "model_name",
+        "engine"
+      ]
+    ],
+    "llamacpp:prompt_tokens_total": [
+      "counter",
+      "count",
+      "llama.cpp",
+      []
+    ],
+    "llamacpp:prompt_seconds_total": [
+      "counter",
+      "seconds",
+      "llama.cpp",
+      []
+    ],
+    "llamacpp:tokens_predicted_total": [
+      "counter",
+      "count",
+      "llama.cpp",
+      []
+    ],
+    "llamacpp:tokens_predicted_seconds_total": [
+      "counter",
+      "seconds",
+      "llama.cpp",
+      []
+    ],
+    "llamacpp:requests_processing": [
+      "gauge",
+      "count",
+      "llama.cpp",
+      []
+    ],
+    "llamacpp:requests_deferred": [
+      "gauge",
+      "count",
+      "llama.cpp",
+      []
+    ],
+    "llamacpp:kv_cache_usage_ratio": [
+      "gauge",
+      "ratio",
+      "llama.cpp",
+      []
+    ],
+    "llamacpp:kv_cache_tokens": [
+      "gauge",
+      "count",
+      "llama.cpp",
+      []
+    ],
+    "telltale_gpu_sm_percent": [
+      "gauge",
+      "percent",
+      "nvml",
+      []
+    ],
+    "telltale_gpu_memory_bytes": [
+      "gauge",
+      "bytes",
+      "nvml",
+      []
+    ],
+    "telltale_gpu_power_mw": [
+      "gauge",
+      "milliwatts",
+      "nvml",
+      []
+    ],
+    "telltale_gpu_clock_mhz": [
+      "gauge",
+      "MHz",
+      "nvml",
+      []
+    ],
+    "telltale_gpu_temperature_c": [
+      "gauge",
+      "celsius",
+      "nvml",
+      []
+    ],
+    "telltale_gpu_throttle_reasons": [
+      "gauge",
+      "bitmask",
+      "nvml",
+      []
+    ]
+  }
+}
