@@ -18,17 +18,43 @@ LoRA (Whetstone part 5): ``lora`` (a list of ``{"id": int, "scale": float}``) se
 startup-declared adapters for one request only. It is sent only when supplied, so
 a caller that never passes it produces exactly the legacy payload; the server's
 global scales are never changed here.
+
+Trace context (Telltale part 1): ``headers`` may carry exactly the W3C
+``traceparent`` (and optional ``tracestate``) for one request; any other header
+name, or a malformed value, is refused before anything is sent. Without the
+argument the request, its headers, and its payload are exactly as before.
 """
 
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
 import httpx
 
 from ..sse import SSEDecodeError, SSEJSONDecoder
+
+
+TRACE_HEADERS = ("traceparent", "tracestate")
+_TRACEPARENT = re.compile(r"00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]")
+
+
+def trace_headers(headers: Mapping[str, str] | None) -> dict[str, str] | None:
+    """The W3C headers a caller may add to one request (module docstring); ``None`` stays ``None``."""
+    if headers is None:
+        return None
+    if not isinstance(headers, Mapping) or set(headers) - set(TRACE_HEADERS) or "traceparent" not in headers:
+        raise ValueError("only traceparent (and tracestate) may be propagated to the model server")
+    parent, state = headers["traceparent"], headers.get("tracestate")
+    if not isinstance(parent, str) or not _TRACEPARENT.fullmatch(parent) or parent[3:35] == "0" * 32 or (
+            parent[36:52] == "0" * 16):
+        raise ValueError("traceparent must be a valid W3C version-00 value")
+    if state is not None and (not isinstance(state, str) or len(state) > 512 or any(
+            ord(char) < 0x20 or ord(char) > 0x7E for char in state)):
+        raise ValueError("tracestate must be at most 512 printable ASCII characters")
+    return {name: headers[name] for name in TRACE_HEADERS if name in headers}
 
 
 class LlamaCppError(RuntimeError):
@@ -141,16 +167,19 @@ class LlamaCppClient:
         cache_prompt: bool | None = None,
         timeout: float | None = None,
         lora: Sequence[Mapping[str, Any]] | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         """One non-streaming completion. Raises ``CompletionTruncatedError`` at the token limit.
 
         ``id_slot`` pins the request to one llama-server slot and ``lora`` selects per-request
-        adapter scales; each is sent only when given.
+        adapter scales; each is sent only when given. ``headers`` carries W3C trace context only.
         """
+        extra = trace_headers(headers)
         response = self._request(
             "POST",
             "/completion",
             **({"timeout": timeout} if timeout is not None else {}),
+            **({"headers": extra} if extra is not None else {}),
             json=self._completion_payload(
                 prompt,
                 max_tokens=max_tokens,
@@ -179,12 +208,15 @@ class LlamaCppClient:
         cache_prompt: bool | None = None,
         timeout: float | None = None,
         lora: Sequence[Mapping[str, Any]] | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> Iterator[dict[str, Any]]:
         """Yield each streamed event as it arrives.
 
         Raises ``CompletionTruncatedError`` after the last event if the token
         limit was hit; the error's response holds all the streamed content.
+        ``headers`` carries W3C trace context only.
         """
+        extra = trace_headers(headers)
         payload = self._completion_payload(
             prompt,
             max_tokens=max_tokens,
@@ -201,7 +233,9 @@ class LlamaCppClient:
         terminal: dict[str, Any] | None = None
         content_parts: list[str] = []
         try:
-            options = {"timeout": timeout} if timeout is not None else {}
+            options: dict[str, Any] = {"timeout": timeout} if timeout is not None else {}
+            if extra is not None:
+                options["headers"] = extra
             with self._client.stream("POST", "/completion", json=payload, **options) as response:
                 self._raise_for_status(response)
                 decoder = SSEJSONDecoder()

@@ -51,6 +51,15 @@ Endings: ``done`` (visible text), ``budget_exhausted``, ``escalated``, or
 ``aborted`` (backend, request, truncation, ``context_budget_exhausted``, or cancellation). For the two
 controller endings, ``final_content`` is rendered from the journal records,
 so reading the journal back reproduces it.
+
+Telltale (opt-in, ``tracing=``) opens an ``invoke_agent`` span for the episode,
+a ``chat`` span per model request (through the seam), an ``execute_tool`` span
+per call (from its plan to its journaled result, with Bulkhead's decision as a
+``telltale.policy`` child), and one attempt span per executor run, so policy
+retries are sibling spans. It binds the journal's correlation provider, so
+every record names the span it was written in. Decision order, observations,
+and journal bytes without tracing are unchanged; ``tracing=None`` is the
+legacy path.
 """
 
 from __future__ import annotations
@@ -132,6 +141,7 @@ class _Episode:
     history: list[dict[str, Any]]
     security: SecurityGate | None = None
     seam: ModelSeam | None = None
+    tracing: Any = None
 
 
 @dataclass
@@ -146,6 +156,8 @@ class _Plan:
     skipped: bool = False
     authorization: Authorization | None = None  # Bulkhead's decision; None when Bulkhead is off
     execution_context: Any = None  # trusted resources from the context session (read_blob); None otherwise
+    trace: Any = None  # the call's execute_tool span (Telltale tracing only)
+    result: ToolResult | None = None  # what the model was shown (set by _finish_call)
 
     @property
     def refused(self) -> bool:
@@ -177,6 +189,7 @@ def run_episode(
     parent_episode_id: str | None = None,
     backend: ExecutionBackend | None = None,
     context: ContextSession | None = None,
+    tracing: Any = None,
 ) -> EpisodeResult:
     """Run one episode against ``store``, which the episode owns and mutates.
 
@@ -201,6 +214,9 @@ def run_episode(
 
     ``context`` (a Tidemark ``ContextSession``, one per episode) chooses the messages each model
     request sends and adds ``context_render``/``backend_timings`` events. ``None`` changes nothing.
+
+    ``tracing`` (a Telltale ``SteadyhandTracing``) adds spans and the journal's correlation block (module
+    docstring). ``None`` changes nothing.
     """
     if (parent_episode_id is not None or backend is not None) and security is None:
         raise ValueError("Only a Bulkhead-secured episode can have a parent episode or a backend")
@@ -234,6 +250,12 @@ def run_episode(
         )
         # Every call the episode makes, recovery's included, goes through the gate first.
         executor = SecuredExecutor(executor, gate, BackendRunner(backend, gate) if backend is not None else None)
+    if tracing is not None:
+        # Every record names the span it was written in; every executor run is an attempt span.
+        tracing.bind(journal)
+        executor = tracing.wrap_executor(executor)
+        if gate is not None:
+            gate.tracing = tracing
     seam = ModelSeam(
         client, journal, context=context, initial_count=len(history),
         budget_state=lambda: {
@@ -244,6 +266,7 @@ def run_episode(
         # Automatic memory retrieval (Tidemark part 6) taints the episode before the next authorization.
         taint=(lambda: gate.taint.value) if gate is not None else None,
         on_untrusted=(lambda seq: gate.observe_source(f"retrieval-{seq}", "memory_retrieval", seq)) if gate is not None else None,
+        tracing=tracing,
     )
     episode = _Episode(
         registry=registry,
@@ -258,26 +281,33 @@ def run_episode(
         history=history,
         security=gate,
         seam=seam,
+        tracing=tracing,
     )
     tools = registry.schemas()
     final_content: str | None = None
+    agent_scope = tracing.begin_agent(journal.episode_id, settings) if tracing is not None else None
 
     # The first journal record pins everything replay must match: settings, store, tools, policies.
-    journal.episode_started(
-        settings=settings,
-        fixture_sha256=store.fixture_sha256,
-        store_sha256=store.snapshot_sha256(),
-        budgets=budgets.as_dict(),
-        guard_limit=guard_limit,
-        paraphrase_final=paraphrase_final,
-        tool_names=registry.names(),
-        schema_sha256=registry.schemas_sha256(),
-        policy_sha256=registry.policies_sha256(),
-        messages=history,
-        recovery_policy=strategy.name,
-        bulkhead=gate.summary() if gate is not None else None,
-        context=seam.summary(),
-    )
+    try:
+        journal.episode_started(
+            settings=settings,
+            fixture_sha256=store.fixture_sha256,
+            store_sha256=store.snapshot_sha256(),
+            budgets=budgets.as_dict(),
+            guard_limit=guard_limit,
+            paraphrase_final=paraphrase_final,
+            tool_names=registry.names(),
+            schema_sha256=registry.schemas_sha256(),
+            policy_sha256=registry.policies_sha256(),
+            messages=history,
+            recovery_policy=strategy.name,
+            bulkhead=gate.summary() if gate is not None else None,
+            context=seam.summary(),
+        )
+    except BaseException as exc:
+        if agent_scope is not None:
+            tracing.end_agent(agent_scope, exc=exc)
+        raise
     try:
         while controller.running:
             # 1. Stop before calling the model if the run was cancelled or a budget is used up.
@@ -356,18 +386,27 @@ def run_episode(
                 )
             except ReplayMismatch:
                 pass
+        if agent_scope is not None:
+            tracing.end_agent(agent_scope, exc=exc)
         raise
 
-    journal.episode_finished(
-        status=status,
-        steps=controller.steps,
-        final_content=final_content,
-        prompt_tokens=controller.prompt_tokens,
-        completion_tokens=controller.completion_tokens,
-        error_code=controller.error_code,
-        error_message=controller.error_message,
-        store_sha256=store.snapshot_sha256(),
-    )
+    try:
+        journal.episode_finished(
+            status=status,
+            steps=controller.steps,
+            final_content=final_content,
+            prompt_tokens=controller.prompt_tokens,
+            completion_tokens=controller.completion_tokens,
+            error_code=controller.error_code,
+            error_message=controller.error_message,
+            store_sha256=store.snapshot_sha256(),
+        )
+    except BaseException as exc:
+        if agent_scope is not None:
+            tracing.end_agent(agent_scope, exc=exc)
+        raise
+    if agent_scope is not None:
+        tracing.end_agent(agent_scope, status=status, error_code=controller.error_code)
     return EpisodeResult(
         status=status,
         messages=history,
@@ -474,13 +513,19 @@ def _plan(call: ToolCall, episode: _Episode, *, reserve_fault_index: bool, skip:
     verdict = validate_call(call, episode.registry, episode.store)
     decision = episode.controller.guard.observe(call)
     plan = _Plan(call=call, verdict=verdict, decision=decision)
+    if episode.tracing is not None:
+        plan.trace = episode.tracing.begin_tool_call(call, step=episode.controller.steps)
     if not plan.runnable:
         return plan
     if skip:
         plan.skipped = True
         return plan
     if episode.security is not None:
-        plan.authorization = episode.security.authorize(call, episode.registry, via="model")
+        if plan.trace is not None:
+            with episode.tracing.use(plan.trace):
+                plan.authorization = episode.security.authorize(call, episode.registry, via="model")
+        else:
+            plan.authorization = episode.security.authorize(call, episode.registry, via="model")
         if not plan.runnable:
             return plan
     if episode.strategy.keyed_writes and _is_write(call, episode.registry) and verdict.arguments is not None:
@@ -528,7 +573,17 @@ def _first_attempt(plan: _Plan, episode: _Episode) -> ToolResult:
 
 
 def _finish(plan: _Plan, first: ToolResult | None, episode: _Episode) -> tuple[str | None, bool]:
-    """Recover, journal, and append one call's observation, in call order."""
+    """Recover, journal, and append one call's observation, in call order (inside its span when traced)."""
+    if plan.trace is None:
+        return _finish_call(plan, first, episode)
+    try:
+        with episode.tracing.use(plan.trace):
+            return _finish_call(plan, first, episode)
+    finally:
+        episode.tracing.end_tool_call(plan.trace, plan.result)
+
+
+def _finish_call(plan: _Plan, first: ToolResult | None, episode: _Episode) -> tuple[str | None, bool]:
     call, journal, controller = plan.call, episode.journal, episode.controller
     step = controller.steps
     escalate_reason: str | None = None
@@ -582,7 +637,9 @@ def _finish(plan: _Plan, first: ToolResult | None, episode: _Episode) -> tuple[s
         elif first.fault is not None:
             journal.injected_fault(step=step, fault=first.fault.as_dict())
         # What the handler recorded during that attempt (memory_operation), in call order.
-        journal_handler_events(journal, plan.execution_context, step)
+        handler_records = journal_handler_events(journal, plan.execution_context, step)
+        if episode.tracing is not None:
+            episode.tracing.memory_operations(call.id, handler_records)
         registry = episode.registry
         context = RecoveryContext(
             call=call,
@@ -612,6 +669,7 @@ def _finish(plan: _Plan, first: ToolResult | None, episode: _Episode) -> tuple[s
                 recovered_by=outcome.recovered_by,
                 escalated=escalate_reason,
             )
+    plan.result = result
     # The guard remembers each outcome, so a block can tell the model what happened last time.
     if not plan.decision.blocked:
         controller.guard.record_outcome(plan.decision.key, result)

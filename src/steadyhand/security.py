@@ -292,7 +292,13 @@ class Authorization:
 
 
 class SecurityGate:
-    """One episode's Bulkhead adapter: decides, journals, and builds observations. Never shared."""
+    """One episode's Bulkhead adapter: decides, journals, and builds observations. Never shared.
+
+    ``tracing`` (Telltale, set by the loop only when tracing is on) times each decision as a ``telltale.policy``
+    span; it observes the decision and never changes it.
+    """
+
+    tracing: Any = None
 
     def __init__(
         self,
@@ -384,6 +390,14 @@ class SecurityGate:
 
     def authorize(self, call: ToolCall, registry: SteadyhandRegistry | None = None, *, via: str = "model") -> Authorization:
         """Decide one call and journal the decision (and, for ASK, the approval request)."""
+        if self.tracing is None:
+            return self._authorize(call, registry, via=via)
+        with self.tracing.policy(call, via=via) as scope:
+            authorization = self._authorize(call, registry, via=via)
+            scope.decided(authorization)
+            return authorization
+
+    def _authorize(self, call: ToolCall, registry: SteadyhandRegistry | None = None, *, via: str = "model") -> Authorization:
         registry = registry if registry is not None else self.registry
         arguments, digest = decode_for_policy(call)
         request = PolicyRequest(

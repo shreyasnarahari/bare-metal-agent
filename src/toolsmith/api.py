@@ -37,6 +37,14 @@ calls; it never runs a tool.
 
 Errors use OpenAI's shape. Status 500 means the model's output failed (a
 result worth counting); 502 means the backend failed (infrastructure).
+
+Telltale (opt-in ``tracing=``) wraps ``chat`` in a client ``chat`` span (or
+nests under the caller's ``chat`` span) with one child span per generation
+attempt, the single repair included, each carrying the W3C ``traceparent`` to
+the model server; ``chat_stream`` records cancellation, in-stream validation
+errors, and the terminal finish on its span. The SSE lines, responses,
+recorder output, and upstream payloads are unchanged, and without tracing no
+header is added at all.
 """
 
 from __future__ import annotations
@@ -47,6 +55,7 @@ import json
 import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 
@@ -199,6 +208,7 @@ class ToolsmithService:
         validator_factory: Callable[[tuple[Tool, ...], ToolChoice], Any] | None = None,
         generation_path: str = "non_streaming",
         grammar_cache: Any = None,
+        tracing: Any = None,
     ) -> None:
         if generation_path not in GENERATION_PATHS:
             raise ValueError(f"generation_path must be one of {GENERATION_PATHS}, not {generation_path!r}")
@@ -215,6 +225,8 @@ class ToolsmithService:
         self.generation_path = generation_path
         # Anything with get(key) and put(key, value), shared and thread-safe (tidemark.cache.ContentCache).
         self.grammar_cache = grammar_cache
+        # Telltale's optional ToolsmithTracing (None: the legacy path, no span and no trace header).
+        self.tracing = tracing
 
     def render_prompt(self, request: ChatCompletionRequest) -> str:
         """The exact prompt ``chat(request)`` sends on its first attempt, without generating.
@@ -239,6 +251,25 @@ class ToolsmithService:
         ``allowed_tool_names`` restricts the grammar and validation to a subset of
         the request's tools without changing the rendered prompt.
         """
+        if self.tracing is None:
+            return self._chat(request, id_slot=id_slot, allowed_tool_names=allowed_tool_names,
+                              final_schema=final_schema, generate=generate)
+        with self.tracing.chat(request, service=self, id_slot=id_slot) as scope:
+            response = self._chat(request, id_slot=id_slot, allowed_tool_names=allowed_tool_names,
+                                  final_schema=final_schema, generate=generate, scope=scope)
+            scope.response(response)
+            return response
+
+    def _chat(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        id_slot: int | None = None,
+        allowed_tool_names: Sequence[str] | None = None,
+        final_schema: Mapping[str, Any] | None = None,
+        generate: Callable[..., _Generation] | None = None,
+        scope: Any = None,
+    ) -> dict[str, Any]:
         prepared = self._prepare(request, allowed_tool_names=allowed_tool_names, final_schema=final_schema)
         messages = prepared.messages
         total_usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
@@ -246,181 +277,194 @@ class ToolsmithService:
 
         # Attempt 0 uses the prepared prompt; each repair re-renders with the repair turn appended.
         for attempt in range(self.repair_policy.max_repairs + 1):
-            prompt = (
-                prepared.prompt
-                if attempt == 0
-                else self._render(request, prepared, messages)
-            )
-            started = time.perf_counter()
-            if generate is None:
-                generation = self._generate(prompt, request, prepared.grammar, id_slot)
-            else:
-                def run(cap: int, slot: int, timeout: float | None = None) -> _Generation:
-                    bounded = request.model_copy(update={"max_tokens": cap})
-                    return self._generate(prompt, bounded, prepared.grammar, slot, timeout=timeout)
-
-                generation = generate(prompt, request.max_tokens, run)
-            raw_response = generation.response
-
-            def timing(outcome: str) -> None:
-                # One record per attempt, success or not, appended in attempt order.
-                attempts.append(self._attempt_timing(attempt, outcome, started, generation))
-
-            # Hitting max_tokens is never repaired: a retry would hit the same limit.
-            if generation.truncated is not None:
-                timing("error")
-                error = APIError(
-                    "The model response was truncated before it could be parsed",
-                    status_code=500,
-                    error_type="server_error",
-                    code="completion_truncated",
-                    repair_attempts=attempt,
+            with (scope.attempt(attempt) if scope is not None else nullcontext()) as traced:
+                prompt = (
+                    prepared.prompt
+                    if attempt == 0
+                    else self._render(request, prepared, messages)
                 )
-                error.attempt_metrics = list(attempts)
-                self._record_non_stream(
-                    request,
-                    prepared,
-                    prompt,
-                    generation.truncated.response,
-                    None,
-                    "not_run",
-                    "error",
-                    attempt,
-                    None,
-                    total_usage,
-                    error,
-                )
-                raise error from generation.truncated
+                started = time.perf_counter()
+                headers = traced.headers() if traced is not None else None
+                if generate is None:
+                    generation = self._generate(prompt, request, prepared.grammar, id_slot, headers=headers)
+                else:
+                    def run(cap: int, slot: int, timeout: float | None = None) -> _Generation:
+                        bounded = request.model_copy(update={"max_tokens": cap})
+                        return self._generate(prompt, bounded, prepared.grammar, slot, timeout=timeout,
+                                              headers=headers)
 
-            content = raw_response.get("content")
-            if not isinstance(content, str):
-                timing("error")
-                error = APIError(
-                    "llama.cpp response did not contain string content",
-                    status_code=502,
-                    error_type="server_error",
-                    code="invalid_backend_response",
-                    repair_attempts=attempt,
-                )
-                error.attempt_metrics = list(attempts)
-                raise error
-            usage = self._usage(raw_response)
-            for key in total_usage:
-                total_usage[key] += usage[key]
-            validation = "not_run"
-            try:
-                parsed = self._parse(request, prepared, content)
-                self._validate_parsed(prepared, parsed)
-                validation = "passed"
-                if not parsed.tool_calls and not parsed.content:
-                    raise APIError(
-                        "Model returned an empty response",
+                    generation = generate(prompt, request.max_tokens, run)
+                raw_response = generation.response
+
+                def timing(outcome: str) -> None:
+                    # One record per attempt, success or not, appended in attempt order.
+                    attempts.append(self._attempt_timing(attempt, outcome, started, generation))
+                    if traced is not None:
+                        traced.observe(outcome, attempts[-1])
+
+                # Hitting max_tokens is never repaired: a retry would hit the same limit.
+                if generation.truncated is not None:
+                    timing("error")
+                    error = APIError(
+                        "The model response was truncated before it could be parsed",
                         status_code=500,
                         error_type="server_error",
-                        code="empty_model_response",
+                        code="completion_truncated",
+                        repair_attempts=attempt,
                     )
-            # Parse or validation failure: record it, then repair if attempts remain.
-            except _ModelOutputError as exc:
-                error = self._model_output_error(exc, attempt)
-                error.raw_output = content
-                can_repair = attempt < self.repair_policy.max_repairs
-                timing("retry" if can_repair else "error")
-                error.attempt_metrics = list(attempts)
-                self._record_non_stream(
-                    request,
-                    prepared,
-                    prompt,
-                    raw_response,
-                    None,
-                    "failed",
-                    "retry" if can_repair else "error",
-                    attempt,
-                    usage,
-                    total_usage,
-                    error,
-                )
-                if can_repair:
-                    messages = build_repair_messages(
-                        messages,
-                        content,
-                        str(exc),
-                        self.repair_policy,
+                    error.attempt_metrics = list(attempts)
+                    if traced is not None:
+                        traced.fail(error.code)
+                    self._record_non_stream(
+                        request,
+                        prepared,
+                        prompt,
+                        generation.truncated.response,
+                        None,
+                        "not_run",
+                        "error",
+                        attempt,
+                        None,
+                        total_usage,
+                        error,
                     )
-                    continue
-                raise error from exc
-            # An empty answer is also repairable; other API errors are not.
-            except APIError as exc:
-                exc.repair_attempts = attempt
-                exc.raw_output = content
-                can_repair = (
-                    exc.code == "empty_model_response"
-                    and attempt < self.repair_policy.max_repairs
-                )
-                timing("retry" if can_repair else "error")
-                exc.attempt_metrics = list(attempts)
-                self._record_non_stream(
-                    request,
-                    prepared,
-                    prompt,
-                    raw_response,
-                    None,
-                    validation,
-                    "retry" if can_repair else "error",
-                    attempt,
-                    usage,
-                    total_usage,
-                    exc,
-                )
-                if can_repair:
-                    messages = build_repair_messages(
-                        messages,
-                        content,
-                        str(exc),
-                        self.repair_policy,
-                    )
-                    continue
-                raise
+                    raise error from generation.truncated
 
-            timing("repaired" if attempt else "success")
-            response = {
-                "id": f"chatcmpl-{uuid.uuid4().hex}",
-                "object": "chat.completion",
-                "created": int(time.time()),
-                "model": request.model,
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": self._message(parsed),
-                        "finish_reason": "tool_calls" if parsed.tool_calls else "stop",
-                    }
-                ],
-                # Usage sums every attempt, so the cost of repairs is visible.
-                "usage": total_usage.copy(),
-                # Toolsmith-specific metadata, outside the OpenAI fields.
-                "toolsmith": {
-                    "repair_attempts": attempt,
-                    "grammar_sha256": (
-                        prepared.grammar.sha256 if prepared.grammar is not None else None
-                    ),
-                    "protocol": self.profile.protocol.value,
-                    "generation_path": self.generation_path,
-                    "attempts": list(attempts),
-                    **({"allowed_tool_names": sorted(allowed_tool_names)} if allowed_tool_names is not None else {}),
-                },
-            }
-            self._record_non_stream(
-                request,
-                prepared,
-                prompt,
-                raw_response,
-                response,
-                validation,
-                "repaired" if attempt else "success",
-                attempt,
-                usage,
-                total_usage,
-            )
-            return response
+                content = raw_response.get("content")
+                if not isinstance(content, str):
+                    timing("error")
+                    error = APIError(
+                        "llama.cpp response did not contain string content",
+                        status_code=502,
+                        error_type="server_error",
+                        code="invalid_backend_response",
+                        repair_attempts=attempt,
+                    )
+                    error.attempt_metrics = list(attempts)
+                    if traced is not None:
+                        traced.fail(error.code)
+                    raise error
+                usage = self._usage(raw_response)
+                for key in total_usage:
+                    total_usage[key] += usage[key]
+                validation = "not_run"
+                try:
+                    parsed = self._parse(request, prepared, content)
+                    self._validate_parsed(prepared, parsed)
+                    validation = "passed"
+                    if not parsed.tool_calls and not parsed.content:
+                        raise APIError(
+                            "Model returned an empty response",
+                            status_code=500,
+                            error_type="server_error",
+                            code="empty_model_response",
+                        )
+                # Parse or validation failure: record it, then repair if attempts remain.
+                except _ModelOutputError as exc:
+                    error = self._model_output_error(exc, attempt)
+                    error.raw_output = content
+                    can_repair = attempt < self.repair_policy.max_repairs
+                    timing("retry" if can_repair else "error")
+                    error.attempt_metrics = list(attempts)
+                    if traced is not None:
+                        traced.fail(error.code)
+                    self._record_non_stream(
+                        request,
+                        prepared,
+                        prompt,
+                        raw_response,
+                        None,
+                        "failed",
+                        "retry" if can_repair else "error",
+                        attempt,
+                        usage,
+                        total_usage,
+                        error,
+                    )
+                    if can_repair:
+                        messages = build_repair_messages(
+                            messages,
+                            content,
+                            str(exc),
+                            self.repair_policy,
+                        )
+                        continue
+                    raise error from exc
+                # An empty answer is also repairable; other API errors are not.
+                except APIError as exc:
+                    exc.repair_attempts = attempt
+                    exc.raw_output = content
+                    can_repair = (
+                        exc.code == "empty_model_response"
+                        and attempt < self.repair_policy.max_repairs
+                    )
+                    timing("retry" if can_repair else "error")
+                    exc.attempt_metrics = list(attempts)
+                    if traced is not None:
+                        traced.fail(exc.code)
+                    self._record_non_stream(
+                        request,
+                        prepared,
+                        prompt,
+                        raw_response,
+                        None,
+                        validation,
+                        "retry" if can_repair else "error",
+                        attempt,
+                        usage,
+                        total_usage,
+                        exc,
+                    )
+                    if can_repair:
+                        messages = build_repair_messages(
+                            messages,
+                            content,
+                            str(exc),
+                            self.repair_policy,
+                        )
+                        continue
+                    raise
+
+                timing("repaired" if attempt else "success")
+                response = {
+                    "id": f"chatcmpl-{uuid.uuid4().hex}",
+                    "object": "chat.completion",
+                    "created": int(time.time()),
+                    "model": request.model,
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": self._message(parsed),
+                            "finish_reason": "tool_calls" if parsed.tool_calls else "stop",
+                        }
+                    ],
+                    # Usage sums every attempt, so the cost of repairs is visible.
+                    "usage": total_usage.copy(),
+                    # Toolsmith-specific metadata, outside the OpenAI fields.
+                    "toolsmith": {
+                        "repair_attempts": attempt,
+                        "grammar_sha256": (
+                            prepared.grammar.sha256 if prepared.grammar is not None else None
+                        ),
+                        "protocol": self.profile.protocol.value,
+                        "generation_path": self.generation_path,
+                        "attempts": list(attempts),
+                        **({"allowed_tool_names": sorted(allowed_tool_names)} if allowed_tool_names is not None else {}),
+                    },
+                }
+                self._record_non_stream(
+                    request,
+                    prepared,
+                    prompt,
+                    raw_response,
+                    response,
+                    validation,
+                    "repaired" if attempt else "success",
+                    attempt,
+                    usage,
+                    total_usage,
+                )
+                return response
 
         raise AssertionError("Repair loop ended without a response")
 
@@ -432,6 +476,7 @@ class ToolsmithService:
         id_slot: int | None,
         *,
         timeout: float | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> _Generation:
         """One generation attempt on the configured path; a truncation is returned, not raised."""
         settings = self._generation_settings(request, grammar)
@@ -439,6 +484,8 @@ class ToolsmithService:
             settings["id_slot"] = id_slot
         if timeout is not None:
             settings["timeout"] = timeout
+        if headers:
+            settings["headers"] = dict(headers)  # W3C trace context (Telltale); never sent without tracing
         if self.generation_path == "non_streaming":
             try:
                 return _Generation(self.client.complete(prompt, **settings), None)
@@ -493,7 +540,18 @@ class ToolsmithService:
         same upstream settings as before the argument existed.
         """
         prepared = self._prepare(request)
-        return self._stream_completion(request, prepared, id_slot)
+        if self.tracing is None:
+            return self._stream_completion(request, prepared, id_slot)
+        return self._traced_stream(request, prepared, id_slot)
+
+    def _traced_stream(self, request: ChatCompletionRequest, prepared: _PreparedRequest,
+                       id_slot: int | None) -> Iterator[str]:
+        # The span is explicit (never made active across a yield); its header goes upstream with the stream.
+        scope = self.tracing.stream(request, service=self, id_slot=id_slot)
+        try:
+            yield from self._stream_completion(request, prepared, id_slot, headers=scope.headers(), observer=scope)
+        finally:
+            scope.end()
 
     # The streaming generator. Validation can only run at the end, so a failure is sent as an
     # in-stream error event (the HTTP status is already 200), followed by [DONE].
@@ -502,6 +560,8 @@ class ToolsmithService:
         request: ChatCompletionRequest,
         prepared: _PreparedRequest,
         id_slot: int | None = None,
+        headers: Mapping[str, str] | None = None,
+        observer: Any = None,
     ) -> Iterator[str]:
         include_usage = bool(
             request.stream_options and request.stream_options.get("include_usage")
@@ -521,6 +581,8 @@ class ToolsmithService:
             settings = self._generation_settings(request, prepared.grammar)
             if id_slot is not None:
                 settings["id_slot"] = id_slot
+            if headers:
+                settings["headers"] = dict(headers)
             upstream = self.client.stream_complete(prepared.prompt, **settings)
             yield sse_json(adapter.role_chunk())
             for raw_event in upstream:
@@ -602,6 +664,9 @@ class ToolsmithService:
                 close = getattr(upstream, "close", None)
                 if close is not None:
                     close()
+            if observer is not None:
+                observer.finished(outcome, stream_error.code if stream_error is not None else None, usage,
+                                  raw_events[-1] if raw_events else None)
             if self.recorder is not None:
                 self.recorder.append(
                     {

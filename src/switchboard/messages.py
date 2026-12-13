@@ -20,12 +20,19 @@
   credentials, environment dumps, headers) and secret-like values are refused,
   so they never reach a mailbox, journal, checkpoint, or log. Journals record
   only payload hashes and sizes.
+- Telltale (opt-in) may add one optional field, ``trace_context``, versioned on
+  its own (``{"version": 1, "traceparent": ..., "tracestate": ...}``, W3C values
+  only). It is not part of the payload, it is excluded from the derived
+  ``message_id`` (a retry is the same message whatever its context), and it is
+  included in ``sha256`` (integrity). An envelope without it has exactly the
+  legacy fields, bytes, id, and hash, and ``from_dict`` reads both forms.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cached_property
@@ -61,6 +68,27 @@ ACK_DISPOSITIONS = ("handled", "discarded_terminal", "cancelled")
 ENVELOPE_FIELDS = ("version", "message_id", "team_id", "sender", "recipient", "kind", "correlation_id",
                    "causation_id", "parent_message_id", "attempt", "sender_seq", "ledger_version", "trust", "payload",
                    "payload_sha256")
+TRACE_CONTEXT_FIELD = "trace_context"
+TRACE_CONTEXT_VERSION = 1
+_TRACEPARENT = re.compile(r"00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]")
+
+
+def check_trace_context(value: Any) -> dict[str, Any]:
+    """The versioned optional W3C context block; ``MessageError`` names the bad part."""
+    if not isinstance(value, Mapping) or set(value) - {"version", "traceparent", "tracestate"} or (
+            {"version", "traceparent"} - set(value)):
+        raise MessageError("trace_context is {version, traceparent[, tracestate]}", field=TRACE_CONTEXT_FIELD)
+    if value["version"] != TRACE_CONTEXT_VERSION:
+        raise MessageError(f"trace_context version must be {TRACE_CONTEXT_VERSION}", field=f"{TRACE_CONTEXT_FIELD}/version")
+    parent = value["traceparent"]
+    if not isinstance(parent, str) or not _TRACEPARENT.fullmatch(parent) or parent[3:35] == "0" * 32 or (
+            parent[36:52] == "0" * 16):
+        raise MessageError("traceparent must be a valid W3C version-00 value", field=f"{TRACE_CONTEXT_FIELD}/traceparent")
+    state = value.get("tracestate")
+    if "tracestate" in value and (not isinstance(state, str) or not state or len(state) > 512 or any(
+            ord(char) < 0x20 or ord(char) > 0x7E for char in state)):
+        raise MessageError("tracestate must be 1-512 printable ASCII characters", field=f"{TRACE_CONTEXT_FIELD}/tracestate")
+    return dict(value)
 
 
 class MessageError(SwitchboardError):
@@ -165,6 +193,7 @@ class MessageEnvelope:
     trust: str
     payload: Mapping[str, Any]
     payload_sha256: str
+    trace_context: Mapping[str, Any] | None = None  # Telltale only (module docstring)
 
     def __post_init__(self) -> None:
         if self.version != MESSAGE_VERSION:
@@ -205,6 +234,8 @@ class MessageEnvelope:
             raise MessageError("message_id is not derived from team/sender/attempt/sender_seq/kind/payload hash",
                                field="message_id")
         _check_kind_payload(kind, self.payload, self.causation_id)
+        if self.trace_context is not None:
+            object.__setattr__(self, "trace_context", check_trace_context(self.trace_context))
         if self.size > MAX_ENVELOPE_BYTES:
             raise MessageError(f"envelope is {self.size} bytes; the cap is {MAX_ENVELOPE_BYTES}", field="envelope")
 
@@ -219,6 +250,8 @@ class MessageEnvelope:
     def as_dict(self) -> dict[str, Any]:
         value = {name: getattr(self, name) for name in ENVELOPE_FIELDS}
         value["payload"] = dict(self.payload)  # already canonical JSON (normalized by build_message or parsed)
+        if self.trace_context is not None:
+            value[TRACE_CONTEXT_FIELD] = dict(self.trace_context)
         return value
 
     @cached_property
@@ -236,16 +269,22 @@ class MessageEnvelope:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> MessageEnvelope:
-        if not isinstance(value, Mapping) or set(value) != set(ENVELOPE_FIELDS):
-            raise MessageError(f"an envelope has exactly the fields {list(ENVELOPE_FIELDS)}", field="envelope")
-        return cls(**{name: value[name] for name in ENVELOPE_FIELDS})
+        if not isinstance(value, Mapping) or set(value) - {TRACE_CONTEXT_FIELD} != set(ENVELOPE_FIELDS):
+            raise MessageError(f"an envelope has exactly the fields {list(ENVELOPE_FIELDS)} "
+                               f"(and optionally {TRACE_CONTEXT_FIELD})", field="envelope")
+        return cls(**{name: value[name] for name in ENVELOPE_FIELDS},
+                   trace_context=value.get(TRACE_CONTEXT_FIELD))
 
 
 def build_message(team_id: str, sender: str, recipient: str, kind: MessageKind | str, payload: Mapping[str, Any], *,
                   sender_seq: int, attempt: int = 0, correlation_id: str | None = None,
                   causation_id: str | None = None, parent_message_id: str | None = None, ledger_version: int = 0,
-                  trust: Trust | str = Trust.UNTRUSTED, payload_limit: int = MAX_PAYLOAD_BYTES) -> MessageEnvelope:
-    """A validated envelope with its payload hash and derived id. ``payload_limit`` only tightens the hard cap."""
+                  trust: Trust | str = Trust.UNTRUSTED, payload_limit: int = MAX_PAYLOAD_BYTES,
+                  trace_context: Mapping[str, Any] | None = None) -> MessageEnvelope:
+    """A validated envelope with its payload hash and derived id. ``payload_limit`` only tightens the hard cap.
+
+    ``trace_context`` (Telltale) is the optional versioned W3C block; it never changes the derived id.
+    """
     kind = MessageKind(kind)
     if not 1 <= payload_limit <= MAX_PAYLOAD_BYTES:
         raise MessageError(f"a payload cap must be in [1, {MAX_PAYLOAD_BYTES}]", field="payload_limit")
@@ -262,7 +301,8 @@ def build_message(team_id: str, sender: str, recipient: str, kind: MessageKind |
     message_id = derive_message_id(team_id, sender, attempt, sender_seq, kind.value, payload_sha256)
     return MessageEnvelope(MESSAGE_VERSION, message_id, team_id, sender, recipient, kind.value, correlation_id,
                            causation_id, parent_message_id, attempt, sender_seq, ledger_version, Trust(trust).value,
-                           data, payload_sha256)  # __post_init__ checks the hard cap, keys, depth, and secrets
+                           data, payload_sha256,  # __post_init__ checks the hard cap, keys, depth, and secrets
+                           trace_context)
 
 
 def ack_for(message: MessageEnvelope, *, sender_seq: int, attempt: int = 0,
@@ -285,9 +325,12 @@ __all__ = [
     "MAX_PAYLOAD_KEYS",
     "MessageEnvelope",
     "MessageError",
+    "TRACE_CONTEXT_FIELD",
+    "TRACE_CONTEXT_VERSION",
     "ack_for",
     "build_message",
     "canonical_bytes",
     "check_payload",
+    "check_trace_context",
     "derive_message_id",
 ]

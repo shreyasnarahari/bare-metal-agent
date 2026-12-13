@@ -7,6 +7,7 @@ from .llama_cpp import (
     LlamaCppError,
     LlamaCppResponseError,
     LlamaCppTimeoutError,
+    trace_headers,
 )
 from .llama_cpp_server import LlamaCppServer, LlamaCppServerError
 
@@ -19,4 +20,5 @@ __all__ = [
     "LlamaCppServer",
     "LlamaCppServerError",
     "LlamaCppTimeoutError",
+    "trace_headers",
 ]

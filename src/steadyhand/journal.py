@@ -87,6 +87,16 @@ A journal built with ``expected=`` records is in verify mode: each appended
 record is compared with the recorded line at the same ``seq`` instead of
 being written. Replay uses it with ``write=False``; resume uses it with
 ``write=True`` so events past the recorded prefix are appended.
+
+Telltale (opt-in tracing) adds one optional common field under the
+optional-field rule, so ``JOURNAL_VERSION`` stays 1: with a correlation
+provider bound (``correlation=`` or ``bind_correlation``), every record,
+Bulkhead's security events included, carries ``trace`` = exactly
+``{"trace_id": <32 lower hex>, "span_id": <16 lower hex>}`` (both nonzero),
+naming the span active when it was written. It is checked on write and on
+read and compared exactly in replay and resume (it is not volatile). Without
+a provider no record has the field, so every existing journal, golden file,
+manifest, and episode id is byte-for-byte unchanged.
 """
 
 from __future__ import annotations
@@ -100,7 +110,7 @@ import threading
 import time
 import uuid
 from collections import deque
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -119,6 +129,22 @@ LOCAL_JOURNAL_DIR = Path(__file__).resolve().parents[2] / "results" / "steadyhan
 _EPISODE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 
 COMMON_FIELDS = frozenset({"event", "episode_id", "seq", "recorded_at"})
+# Telltale's optional correlation block, allowed on every event (see the module docstring).
+CORRELATION_FIELD = "trace"
+_TRACE_ID = re.compile(r"[0-9a-f]{32}")
+_SPAN_ID = re.compile(r"[0-9a-f]{16}")
+
+
+def check_correlation_block(value: Any) -> dict[str, str] | None:
+    """``value`` as a correlation block, or ``None`` when it is not exactly ``{trace_id, span_id}`` (nonzero hex)."""
+    if not isinstance(value, Mapping) or set(value) != {"trace_id", "span_id"}:
+        return None
+    trace_id, span_id = value["trace_id"], value["span_id"]
+    if not (isinstance(trace_id, str) and _TRACE_ID.fullmatch(trace_id) and trace_id != "0" * 32):
+        return None
+    if not (isinstance(span_id, str) and _SPAN_ID.fullmatch(span_id) and span_id != "0" * 16):
+        return None
+    return {"trace_id": trace_id, "span_id": span_id}
 EVENT_FIELDS: dict[str, frozenset[str]] = {
     "episode_started": frozenset({
         "journal_version", "settings", "fixture_sha256", "store_sha256", "budgets",
@@ -372,8 +398,14 @@ def check_record(record: Mapping[str, Any], expected_seq: int) -> None:
         )
     required = COMMON_FIELDS | EVENT_FIELDS[event]
     one_of = ONE_OF_FIELDS.get(event, frozenset())
-    optional = set(OPTIONAL_FIELDS.get(event, {}))
+    optional = set(OPTIONAL_FIELDS.get(event, {})) | {CORRELATION_FIELD}
     keys = set(record)
+    if CORRELATION_FIELD in record and check_correlation_block(record[CORRELATION_FIELD]) is None:
+        raise JournalFormatError(
+            "trace must be exactly {trace_id, span_id} with nonzero lower-case hex ids",
+            seq=expected_seq,
+            field=CORRELATION_FIELD,
+        )
     missing = required - keys
     unexpected = keys - required - one_of - optional
     if missing or unexpected:
@@ -835,6 +867,7 @@ class EpisodeJournal:
         secrets: Iterable[str] = (),
         expected: Sequence[Mapping[str, Any]] | None = None,
         write: bool = True,
+        correlation: Callable[[], Mapping[str, Any] | None] | None = None,
     ) -> None:
         if not _EPISODE_ID.fullmatch(episode_id):
             raise ValueError(f"Episode ids must be short and filename-safe: {episode_id!r}")
@@ -851,6 +884,16 @@ class EpisodeJournal:
         # Snapshots of every line, so the controller renders its final message
         # from exactly what the file holds.
         self.records: list[dict[str, Any]] = []
+        # Telltale's optional correlation provider (None: no record carries a trace block).
+        self._correlation = correlation
+
+    def bind_correlation(self, correlation: Callable[[], Mapping[str, Any] | None]) -> None:
+        """Attach a correlation provider before the first record (Telltale tracing); refuses a second one."""
+        if self._correlation is not None and self._correlation is not correlation:
+            raise ValueError("this journal already has a correlation provider")
+        if self._seq:
+            raise ValueError("a correlation provider must be bound before the first record")
+        self._correlation = correlation
 
     @classmethod
     def create(
@@ -876,6 +919,13 @@ class EpisodeJournal:
     def append(self, event: str, **fields: Any) -> dict[str, Any]:
         """Write (or, while replaying, verify) the next record, and return it as stored."""
         record = {"event": event, "episode_id": self.episode_id, "seq": self._seq, **fields}
+        if self._correlation is not None:
+            block = self._correlation()
+            if block is not None:
+                checked = check_correlation_block(block)
+                if checked is None:
+                    raise ValueError("a correlation provider returned an invalid trace block")
+                record[CORRELATION_FIELD] = checked
         if self.verifying:
             recorded = self._expected[self._seq]
             produced = self._recorder.snapshot(record)
@@ -1529,6 +1579,7 @@ def dump_record(record: Mapping[str, Any]) -> str:
 
 __all__ = [
     "CONTEXT_EVENTS",
+    "CORRELATION_FIELD",
     "ENVIRONMENT_SECRETS",
     "EVENT_FIELDS",
     "EpisodeJournal",
@@ -1539,6 +1590,7 @@ __all__ = [
     "ReplayMismatch",
     "check_compaction_values",
     "check_context_values",
+    "check_correlation_block",
     "check_record",
     "comparable",
     "dump_record",

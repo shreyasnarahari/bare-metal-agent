@@ -41,6 +41,12 @@ changed experiment, grid, model, task, condition, driver, or frozen shape is
 refused before any claim (``ExperimentManifestMismatch``, ``GridMismatch``,
 ``QueueMismatch``).
 
+**Evidence hook (Telltale, opt-in).** ``evidence_hook(root, spec, attempt, agent)``
+returns extra ``LinkedRecord`` links (for example a trace's span file under the
+run root) that are added to the record before the replay barrier and the commit,
+so they are hashed and committed with it and never attached afterwards. ``None``
+(the default) leaves every record exactly as before.
+
 **Checkpoints.** ``Checkpointer`` writes a local summary checkpoint (an online
 queue backup plus ``checkpoint.json``) after commits, off the worker threads,
 and when a Drive directory is given copies every required artifact, then the
@@ -409,7 +415,7 @@ class EpisodeRunner:
                  effects: Callable[[Any], str] = own_suite_effects, checkpointer: Checkpointer | None = None,
                  crash: Callable[[str, EpisodeSpec], None] | None = None, context_factory: Any = None,
                  oracle: StateOracle | None = None, log: Callable[[str], None] | None = None,
-                 conditions: Any = None) -> None:
+                 conditions: Any = None, evidence_hook: Callable[..., Sequence[Any]] | None = None) -> None:
         if max_attempts < 1 or max_attempts > 20:
             raise ValueError("max_attempts must be in [1, 20]")
         self.run_state = open_run
@@ -440,6 +446,7 @@ class EpisodeRunner:
         self.oracle = oracle or StateOracle()
         self.log = log or (lambda message: None)
         self.conditions = conditions
+        self.evidence_hook = evidence_hook
         if self.conditions is None and any(spec.condition.kind != "clean" for spec in self.grid.episodes):
             from .conditions import ConditionPlan
 
@@ -669,6 +676,8 @@ class EpisodeRunner:
         links = link_waypoint_run(self.root, self.root / agent.run_dir)
         if conditioned is not None:
             links += conditioned.links(self.root)
+        if self.evidence_hook is not None:
+            links += list(self.evidence_hook(self.root, spec, claim.attempt, agent))
         record = episode_record_for(self.experiment, agent, result, links, condition_id=spec.key.condition_id)
         return self._commit_record(claim, record, agent=agent, oracle_passed=result.passed if result is not None else None)
 

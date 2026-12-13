@@ -1,0 +1,235 @@
+{
+  "attributes": {
+    "error.type": "str",
+    "gen_ai.agent.id": "str",
+    "gen_ai.agent.name": "str",
+    "gen_ai.operation.name": "str",
+    "gen_ai.provider.name": "str",
+    "gen_ai.request.max_tokens": "int",
+    "gen_ai.request.model": "str",
+    "gen_ai.request.seed": "int",
+    "gen_ai.request.temperature": "float",
+    "gen_ai.response.finish_reasons": "str[]",
+    "gen_ai.response.model": "str",
+    "gen_ai.tool.call.id": "str",
+    "gen_ai.tool.name": "str",
+    "gen_ai.tool.type": "str",
+    "gen_ai.usage.input_tokens": "int",
+    "gen_ai.usage.output_tokens": "int",
+    "server.address": "str",
+    "server.port": "int",
+    "telltale.attempt": "int",
+    "telltale.attempt_outcome": "str",
+    "telltale.cache_n": "int",
+    "telltale.client_ttft_ms": "float",
+    "telltale.config_id": "str",
+    "telltale.engine": "str",
+    "telltale.episode_status": "str",
+    "telltale.grammar": "str",
+    "telltale.handler_called": "bool",
+    "telltale.interval_source": "str",
+    "telltale.lora": "str",
+    "telltale.mailbox_lane": "str",
+    "telltale.measurement_path": "str",
+    "telltale.message_kind": "str",
+    "telltale.outcome": "str",
+    "telltale.prefix_hash": "str",
+    "telltale.purpose": "str",
+    "telltale.reason_code": "str",
+    "telltale.repair_attempts": "int",
+    "telltale.resumed": "bool",
+    "telltale.rule_id": "str",
+    "telltale.slot_id": "int",
+    "telltale.step": "int",
+    "telltale.stream": "bool",
+    "telltale.verdict": "str",
+    "telltale.via": "str"
+  },
+  "bounds": {
+    "max_array": 16,
+    "max_attributes": 48,
+    "max_events": 32,
+    "max_links": 32,
+    "max_string": 256
+  },
+  "categories": [
+    "agent",
+    "workflow",
+    "planning",
+    "model",
+    "server",
+    "tool",
+    "memory",
+    "policy",
+    "guard"
+  ],
+  "clock_qualities": [
+    "monotonic",
+    "manual",
+    "resumed_segment"
+  ],
+  "components": [
+    "steadyhand",
+    "toolsmith",
+    "waypoint",
+    "switchboard",
+    "plumbline",
+    "telltale",
+    "server"
+  ],
+  "correlation": {
+    "field": "trace",
+    "journal_version": 1,
+    "keys": [
+      "trace_id",
+      "span_id"
+    ],
+    "span_id": "16 lower hex, nonzero",
+    "trace_id": "32 lower hex, nonzero"
+  },
+  "dropped_fields": [
+    "attributes",
+    "events",
+    "links"
+  ],
+  "duration": "monotonic end minus monotonic start of one process; wall times are never subtracted across processes",
+  "error_type": "required exactly when status is error; a stable code",
+  "events": {
+    "telltale.decision": [
+      "telltale.reason_code",
+      "telltale.rule_id",
+      "telltale.verdict"
+    ],
+    "telltale.fault_injected": [
+      "error.type",
+      "gen_ai.tool.name",
+      "telltale.attempt"
+    ],
+    "telltale.mailbox": [
+      "telltale.mailbox_lane",
+      "telltale.message_kind"
+    ],
+    "telltale.repair": [
+      "error.type",
+      "telltale.attempt"
+    ],
+    "telltale.retry": [
+      "error.type",
+      "telltale.attempt",
+      "telltale.via"
+    ],
+    "telltale.stream_cancelled": [
+      "telltale.attempt"
+    ]
+  },
+  "operations": {
+    "chat": "model",
+    "create_memory": "memory",
+    "delete_memory": "memory",
+    "execute_tool": "tool",
+    "invoke_agent": "agent",
+    "invoke_workflow": "workflow",
+    "plan": "planning",
+    "search_memory": "memory",
+    "telltale.guard": "guard",
+    "telltale.policy": "policy",
+    "update_memory": "memory",
+    "upsert_memory": "memory"
+  },
+  "refused_content_attributes": [
+    "gen_ai.completion",
+    "gen_ai.input.messages",
+    "gen_ai.output.messages",
+    "gen_ai.prompt",
+    "gen_ai.system_instructions",
+    "gen_ai.tool.call.arguments",
+    "gen_ai.tool.call.result",
+    "gen_ai.tool.definitions"
+  ],
+  "resource_attributes": {
+    "service.name": "str",
+    "service.version": "str",
+    "telltale.component": "str",
+    "telltale.evidence": "str"
+  },
+  "schema": "telltale_trace_schema",
+  "semconv": {
+    "content_default": "NO_CONTENT",
+    "genai_commit": "203e363943bd35b0f1d32cc9ba8bc17bb64b181d",
+    "stability": "development"
+  },
+  "server_kind_chat_category": "server",
+  "source_fields": [
+    "run_id",
+    "episode_id",
+    "team_id",
+    "component",
+    "key"
+  ],
+  "span_fields": [
+    "schema_version",
+    "trace_id",
+    "span_id",
+    "parent_span_id",
+    "operation",
+    "category",
+    "span_kind",
+    "status",
+    "error_type",
+    "start_wall_ns",
+    "end_wall_ns",
+    "duration_ns",
+    "monotonic_process",
+    "monotonic_start_ns",
+    "monotonic_end_ns",
+    "attributes",
+    "links",
+    "events",
+    "resource",
+    "source",
+    "recording_sha256",
+    "dropped",
+    "clock_quality"
+  ],
+  "span_ids": "sha256(trace_id, parent_span_id, structural key)[:16]; trace ids are random",
+  "span_kinds": [
+    "internal",
+    "client",
+    "server",
+    "producer",
+    "consumer"
+  ],
+  "statuses": [
+    "unset",
+    "ok",
+    "error"
+  ],
+  "version": 1,
+  "volatile_attributes": [
+    "telltale.client_ttft_ms",
+    "telltale.resumed"
+  ],
+  "volatile_fields": [
+    "clock_quality",
+    "duration_ns",
+    "end_wall_ns",
+    "monotonic_end_ns",
+    "monotonic_process",
+    "monotonic_start_ns",
+    "recording_sha256",
+    "start_wall_ns"
+  ],
+  "w3c": {
+    "known_flags": [
+      "00",
+      "01"
+    ],
+    "propagated_headers": [
+      "traceparent",
+      "tracestate"
+    ],
+    "traceparent_version": "00",
+    "tracestate_max_bytes": 512,
+    "tracestate_max_members": 32
+  }
+}

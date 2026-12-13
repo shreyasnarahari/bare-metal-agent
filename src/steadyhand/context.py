@@ -81,13 +81,17 @@ while the journal is verifying a recorded prefix, check one); it journals
 nothing.
 
 A session is per episode and is not shared between concurrent episodes.
+
+Telltale (opt-in) adds ``tracing=``: each request through the seam becomes one ``chat`` span, active while the client
+is called (so a traced Toolsmith service nests its attempt spans under it) and while ``record`` journals the turn (so
+``context_render``, ``model_turn``, and ``backend_timings`` carry its correlation). ``tracing=None`` changes nothing.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
 from toolsmith.evaluation.models import canonical_hash
@@ -352,6 +356,7 @@ class ModelCall:
     turn: ModelTurn | None
     messages_sha256: str | None
     rendered: RenderedContext | None = None
+    trace: Any = None  # the chat span's context with Telltale tracing; None otherwise
 
     @property
     def exhausted(self) -> bool:
@@ -371,6 +376,7 @@ class ModelSeam:
         budget_state: Callable[[], Mapping[str, Any]] | None = None,
         taint: Callable[[], str | None] | None = None,
         on_untrusted: Callable[[int], None] | None = None,
+        tracing: Any = None,
     ) -> None:
         self.client = client
         self.journal = journal
@@ -379,6 +385,9 @@ class ModelSeam:
         self.budget_state = budget_state
         self.taint = taint
         self.on_untrusted = on_untrusted
+        self.tracing = tracing
+        model = client.settings().get("model") if tracing is not None and hasattr(client, "settings") else None
+        self._traced_model = model if isinstance(model, str) else None
         self._config_sha256 = context_config_sha256(context.identity()) if context is not None else None
         binder = getattr(context, "bind_episode", None) if context is not None else None
         if binder is not None:
@@ -411,6 +420,22 @@ class ModelSeam:
 
         ``unjournaled`` counts trailing messages not in the journal yet (the paraphrase request).
         """
+        if self.tracing is not None:
+            with self.tracing.model_turn(step=step, tool_choice=tool_choice, model=self._traced_model) as scope:
+                call = self._call(history, tools, step=step, tool_choice=tool_choice, unjournaled=unjournaled)
+                scope.observe(call.turn)
+            return replace(call, trace=scope.context)
+        return self._call(history, tools, step=step, tool_choice=tool_choice, unjournaled=unjournaled)
+
+    def _call(
+        self,
+        history: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        *,
+        step: int,
+        tool_choice: str | dict[str, Any] = "auto",
+        unjournaled: int = 0,
+    ) -> ModelCall:
         if self.context is None:
             # The legacy path, call for call: hash the logical history, send it as is.
             messages_sha256 = canonical_hash(history)
@@ -453,6 +478,20 @@ class ModelSeam:
         tool_choice: str | dict[str, Any] = "auto",
     ) -> None:
         """Journal the turn: ``context_render``, ``model_turn``, ``backend_timings`` (the first and last with a session)."""
+        if self.tracing is not None and call.trace is not None:
+            with self.tracing.use(call.trace):
+                self._record(call, turn, step=step, tool_choice=tool_choice)
+            return
+        self._record(call, turn, step=step, tool_choice=tool_choice)
+
+    def _record(
+        self,
+        call: ModelCall,
+        turn: ModelTurn,
+        *,
+        step: int,
+        tool_choice: str | dict[str, Any] = "auto",
+    ) -> None:
         assert call.messages_sha256 is not None
         if call.rendered is not None:
             self._retrievals(step, call.rendered)
@@ -531,6 +570,8 @@ class ModelSeam:
             untrusted = bool(retrieval["result_block"].get("untrusted"))
             after = None if before is None else ("untrusted" if untrusted else before)
             record = self.journal.memory_retrieval(step=step, **retrieval, taint_before=before, taint_after=after)
+            if self.tracing is not None:
+                self.tracing.memory_retrieval(record)
             if untrusted and self.on_untrusted is not None:
                 self.on_untrusted(int(record["seq"]))
 

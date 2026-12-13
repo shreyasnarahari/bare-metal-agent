@@ -52,6 +52,14 @@ request hash and occurrence) and are journaled at commit.
 The kernel's event loop runs in its own thread (``run_kernel``), refuses the
 ambient unbounded ``asyncio.to_thread`` executor, and runs blocking work only on
 the bounded executor it is given.
+
+**Trace context (Telltale, opt-in).** ``trace_context`` is an optional provider
+``(sender, causing_message) -> {"version": 1, "traceparent": ...} | None``. When
+given, agent sends (built at commit, in scheduler-decision order) and task
+inputs carry the sender's W3C context in the envelope's versioned
+``trace_context`` field; it never changes a derived message id or the recorded
+scheduler order. Kernel-built acks, cancels, and failure reports carry none.
+Without a provider every envelope is exactly the legacy one.
 """
 
 from __future__ import annotations
@@ -444,8 +452,10 @@ class TeamKernel:
                  model_port: ModelPort | None = None, executor: Executor | None = None,
                  checkpoints: CheckpointWriter | None = None, runtime_sha256: str | None = None,
                  clock: Callable[[], float] = time.monotonic, worker_port: Any = None,
-                 worker_queue: tuple[int, int] | None = None, orchestrator: Any = None) -> None:
+                 worker_queue: tuple[int, int] | None = None, orchestrator: Any = None,
+                 trace_context: Callable[[str, MessageEnvelope | None], Mapping[str, Any] | None] | None = None) -> None:
         self.spec = spec
+        self.trace_context = trace_context
         self.run_id = run_id
         self.team_id = team_id
         self.manifest_sha256 = manifest_sha256
@@ -524,7 +534,8 @@ class TeamKernel:
         for item in spec.initial:
             envelope = build_message(self.team_id, KERNEL, item.recipient, item.kind, item.payload,
                                      sender_seq=self._next_seq(KERNEL), correlation_id=item.correlation_id,
-                                     trust=Trust.TRUSTED, payload_limit=spec.payload_limit)
+                                     trust=Trust.TRUSTED, payload_limit=spec.payload_limit,
+                                     trace_context=self.trace_context(KERNEL, None) if self.trace_context else None)
             offer = self.post.offer(envelope, step=self.step)
             if offer.status != ACCEPTED:
                 raise KernelError(f"task input for {item.recipient} did not fit its mailbox ({offer.status})",
@@ -1137,7 +1148,8 @@ class TeamKernel:
                                      ledger_version=(self.orchestrator.ledger.snapshot().version
                                                      if self.orchestrator is not None and kind is MessageKind.BRIEF
                                                      else message.ledger_version if self.worker_port is not None else 0),
-                                     trust=Trust.UNTRUSTED, payload_limit=self.spec.payload_limit)
+                                     trust=Trust.UNTRUSTED, payload_limit=self.spec.payload_limit,
+                                     trace_context=self.trace_context(agent, message) if self.trace_context else None)
             envelopes.append((envelope, out.retries))
         for link in step.links:
             if not isinstance(link, ChildLink):

@@ -1,0 +1,354 @@
+{
+ "intervals_ms": {
+  "get_customer": 200.0,
+  "get_order": 100.0,
+  "list_payments": 50.0
+ },
+ "nodes": [
+  {
+   "category": "agent",
+   "duration_ms": 910.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "invoke_agent",
+   "path": "invoke_agent",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=0",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=0/attempt:0",
+   "status": "ok"
+  },
+  {
+   "category": "server",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "server",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=0/attempt:0/server",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 60.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=1",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": "model_output:invalid_tool_call_json",
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=1/attempt:0",
+   "status": "error"
+  },
+  {
+   "category": "server",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "server",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=1/attempt:0/server",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=1/attempt:1",
+   "status": "ok"
+  },
+  {
+   "category": "server",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "server",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=1/attempt:1/server",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=2",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=2/attempt:0",
+   "status": "ok"
+  },
+  {
+   "category": "server",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "server",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=2/attempt:0/server",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=3",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=3/attempt:0",
+   "status": "ok"
+  },
+  {
+   "category": "server",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "server",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=3/attempt:0/server",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=4",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=4/attempt:0",
+   "status": "ok"
+  },
+  {
+   "category": "server",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "server",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=4/attempt:0/server",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=5",
+   "status": "ok"
+  },
+  {
+   "category": "model",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "client",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=5/attempt:0",
+   "status": "ok"
+  },
+  {
+   "category": "server",
+   "duration_ms": 30.0,
+   "error_type": null,
+   "kind": "server",
+   "operation": "chat",
+   "path": "invoke_agent/chat:step=5/attempt:0/server",
+   "status": "ok"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 100.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_01",
+   "status": "ok"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 100.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_01/attempt:call_tt_01:0",
+   "status": "ok"
+  },
+  {
+   "category": "policy",
+   "duration_ms": 0.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "telltale.policy",
+   "path": "invoke_agent/execute_tool:call_tt_01/telltale.policy#0",
+   "status": "ok"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 400.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_03",
+   "status": "ok"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 200.0,
+   "error_type": "tool:timeout",
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_03/attempt:call_tt_03:0",
+   "status": "error"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 200.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_03/attempt:call_tt_03:1",
+   "status": "ok"
+  },
+  {
+   "category": "policy",
+   "duration_ms": 0.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "telltale.policy",
+   "path": "invoke_agent/execute_tool:call_tt_03/attempt:call_tt_03:1/telltale.policy#0",
+   "status": "ok"
+  },
+  {
+   "category": "policy",
+   "duration_ms": 0.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "telltale.policy",
+   "path": "invoke_agent/execute_tool:call_tt_03/telltale.policy#0",
+   "status": "ok"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 50.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_04",
+   "status": "ok"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 50.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_04/attempt:call_tt_04:0",
+   "status": "ok"
+  },
+  {
+   "category": "policy",
+   "duration_ms": 0.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "telltale.policy",
+   "path": "invoke_agent/execute_tool:call_tt_04/telltale.policy#0",
+   "status": "ok"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 100.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_05",
+   "status": "ok"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 100.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_05/attempt:call_tt_05:0",
+   "status": "ok"
+  },
+  {
+   "category": "policy",
+   "duration_ms": 0.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "telltale.policy",
+   "path": "invoke_agent/execute_tool:call_tt_05/telltale.policy#0",
+   "status": "ok"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 50.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_06",
+   "status": "ok"
+  },
+  {
+   "category": "tool",
+   "duration_ms": 50.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "execute_tool",
+   "path": "invoke_agent/execute_tool:call_tt_06/attempt:call_tt_06:0",
+   "status": "ok"
+  },
+  {
+   "category": "policy",
+   "duration_ms": 0.0,
+   "error_type": null,
+   "kind": "internal",
+   "operation": "telltale.policy",
+   "path": "invoke_agent/execute_tool:call_tt_06/telltale.policy#0",
+   "status": "ok"
+  }
+ ],
+ "note": "The golden five-step tree: structural paths, kinds, statuses, and manual-clock durations of the CPU trace gate. CPU control evidence only, never a model result.",
+ "server_latency_ms": 30.0,
+ "tolerance_ms": 0.0
+}

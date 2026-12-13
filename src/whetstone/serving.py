@@ -13,7 +13,8 @@ LoRA configurations are never batched together: cohorts run sequentially or as s
 batches. ``probe_llama_artifact`` checks base and selected generation and that the global scales did not move.
 
 **vLLM.** ``VllmCompletionClient`` adapts ``/v1/completions`` (and its SSE stream) to the raw-client contract
-Toolsmith uses: the declared alias, the prompt, ``max_tokens``, temperature, seed and stop settings only. It refuses
+Toolsmith uses: the declared alias, the prompt, ``max_tokens``, temperature, seed and stop settings only (plus, when
+Telltale passes them, the W3C ``traceparent``/``tracestate`` headers vLLM extracts). It refuses
 ``id_slot``, ``cache_prompt`` and a grammar (no llama.cpp slot or GBNF field is ever forwarded; the artifact smoke
 declares grammar off for every row). ``VllmServer`` starts ``vllm serve <exact base> --enable-lora --lora-modules
 <alias>=<peft dir> --max-loras 1 --max-lora-rank 128`` with the canonical ``--chat-template``; the API key is passed in
@@ -46,7 +47,7 @@ import httpx
 
 from toolsmith.evaluation.models import canonical_hash
 from toolsmith.backends import (CompletionTruncatedError, LlamaCppConnectionError, LlamaCppResponseError,
-                                LlamaCppServer, LlamaCppServerError, LlamaCppTimeoutError)
+                                LlamaCppServer, LlamaCppServerError, LlamaCppTimeoutError, trace_headers)
 from toolsmith.protocols import ModelProfile, ToolProtocol
 from toolsmith.sse import SSEDecodeError, SSEJSONDecoder
 
@@ -247,10 +248,12 @@ class VllmCompletionClient:
 
     def complete(self, prompt: str, *, max_tokens: int = 128, temperature: float = 0.6, grammar: str | None = None,
                  seed: int | None = None, id_slot: int | None = None, cache_prompt: bool | None = None,
-                 timeout: float | None = None) -> dict[str, Any]:
+                 timeout: float | None = None, headers: Mapping[str, str] | None = None) -> dict[str, Any]:
         payload = self._payload(prompt, max_tokens=max_tokens, temperature=temperature, grammar=grammar, seed=seed,
                                 id_slot=id_slot, cache_prompt=cache_prompt, stream=False)
-        body = self._request("POST", "/v1/completions", json=payload, **({"timeout": timeout} if timeout else {}))
+        extra = trace_headers(headers)  # W3C trace context only (vLLM extracts it); absent: the legacy request
+        body = self._request("POST", "/v1/completions", json=payload, **({"timeout": timeout} if timeout else {}),
+                             **({"headers": extra} if extra is not None else {}))
         choices = body.get("choices")
         if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0].get("text"), str):
             raise LlamaCppResponseError("vLLM returned no single text choice")
@@ -262,13 +265,17 @@ class VllmCompletionClient:
 
     def stream_complete(self, prompt: str, *, max_tokens: int = 128, temperature: float = 0.6,
                         grammar: str | None = None, seed: int | None = None, id_slot: int | None = None,
-                        cache_prompt: bool | None = None, timeout: float | None = None) -> Iterator[dict[str, Any]]:
+                        cache_prompt: bool | None = None, timeout: float | None = None,
+                        headers: Mapping[str, str] | None = None) -> Iterator[dict[str, Any]]:
         payload = self._payload(prompt, max_tokens=max_tokens, temperature=temperature, grammar=grammar, seed=seed,
                                 id_slot=id_slot, cache_prompt=cache_prompt, stream=True)
+        extra = trace_headers(headers)
         parts: list[str] = []
         finish, usage, model = None, {}, None
         try:
-            options = {"timeout": timeout} if timeout else {}
+            options: dict[str, Any] = {"timeout": timeout} if timeout else {}
+            if extra is not None:
+                options["headers"] = extra
             with self._client.stream("POST", "/v1/completions", json=payload, **options) as response:
                 self._raise_for_status(response)
                 decoder = SSEJSONDecoder()

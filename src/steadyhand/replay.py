@@ -40,6 +40,13 @@ Recorded turns come back with the metrics their ``backend_timings`` record
 holds, so counts and measurement paths reproduce exactly and only the
 declared timings are volatile.
 
+A Telltale-traced journal (every record carries a ``trace`` correlation
+block) replays and resumes only with a tracing object (``tracing=``), and an
+untraced one only without: the recorded trace id is served back, span ids are
+re-derived from the episode's structure, and every correlation block is
+compared exactly like any other field. Replay with tracing still writes
+nothing and contacts nothing.
+
 What replay verifies: the control plane (validation, guard, policy decisions,
 approvals, taint, recovery, and every observation and message) reproduces
 exactly. What it does not: kernel enforcement. Only a live run under the real
@@ -330,6 +337,7 @@ def replay_episode(
     recovery: RecoveryStrategy | None = None,
     backend: ExecutionBackend | None = None,
     context: ContextSession | None = None,
+    tracing: Any = None,
 ) -> EpisodeResult:
     """Re-run a finished journal on CPU and check every event. Writes nothing.
 
@@ -341,13 +349,14 @@ def replay_episode(
     (only ``live_replay_report`` does that). The registry is picked by the
     recorded schema hash unless ``registry`` is given. A Tidemark journal needs
     ``context``: a fresh session whose ``identity()`` equals the manifest's
-    ``context_config``.
+    ``context_config``. A traced journal needs ``tracing`` (Telltale's recorded-context replay).
     """
     path = Path(path)
     records = read_journal(path)
     if records[-1]["event"] != "episode_finished":
         raise JournalFormatError("Only a finished episode can be replayed; resume it instead", field="event")
     _refuse_redacted(records)
+    _check_tracing(records, tracing)
     # The manifest must describe this journal, and the code must rebuild the same manifest now
     # (same tools, policies, fixture, faults, and strategy); otherwise replay is meaningless.
     manifest = load_manifest(manifest_path_for(path))
@@ -419,6 +428,7 @@ def replay_episode(
         parent_episode_id=manifest.parent_episode_id,
         backend=_as_recorded_identity(backend, identity),
         context=context,
+        tracing=tracing,
     )
     journal.verify_complete()
     return result
@@ -450,6 +460,7 @@ def run_claimed_episode(
     backend: ExecutionBackend | None = None,
     context: ContextSession | None = None,
     context_server: Mapping[str, Any] | None = None,
+    tracing: Any = None,
 ) -> EpisodeResult | None:
     """Claim, run (or resume), and complete one episode. ``None`` means nothing to do here.
 
@@ -459,6 +470,8 @@ def run_claimed_episode(
     the recorded prefix's runs from the journal instead of re-running them.
     ``context`` (a fresh Tidemark session) and its configuration are part of the id;
     ``context_server`` (the serving shape) is resume-checked.
+    ``tracing`` (Telltale) traces the episode; a traced journal resumes only with tracing (the recorded trace
+    continues) and an untraced one only without.
     Returns ``None`` when another worker holds the claim or the episode is
     already complete. Raises ``ReplayMismatch`` when an incomplete journal's
     manifest differs from this run, rather than resuming it.
@@ -509,6 +522,9 @@ def run_claimed_episode(
             if journal_path.exists():
                 _drop_torn_tail(journal_path)
                 expected = read_journal(journal_path)
+                _check_tracing(expected, tracing)
+                if tracing is not None and expected:
+                    tracing = tracing.resume_from(expected)
                 # Missing or corrupt referenced blobs stop the resume before another model call.
                 check_recorded_journal(context, expected)
                 run_client = ResumingClient(ReplayClient.from_records(expected), client)
@@ -539,6 +555,7 @@ def run_claimed_episode(
             parent_episode_id=parent_episode_id,
             backend=run_backend,
             context=context,
+            tracing=tracing,
         )
         mark_completed(manifest_file)
         return result
@@ -688,6 +705,19 @@ def _check_recorded_specs(value: Mapping[str, Any] | None, expected_sha256: str 
         return
     if canonical_hash([[name, spec] for name, spec in value.items()]) != expected_sha256:
         raise ReplayMismatch("The recorded security specs do not match their manifest hash", field="security_specs")
+
+
+def _check_tracing(records: Sequence[Mapping[str, Any]], tracing: Any) -> None:
+    """A traced journal needs tracing to replay or resume, and an untraced one must not get it."""
+    if not records:
+        return
+    traced = "trace" in records[0]
+    if traced and tracing is None:
+        raise ReplayMismatch("This journal was traced (Telltale); replay or resume it with tracing", seq=0,
+                             field="trace")
+    if not traced and tracing is not None:
+        raise ReplayMismatch("This journal was recorded without tracing; replay or resume it without tracing", seq=0,
+                             field="trace")
 
 
 # A redacted value would make replayed messages differ from the originals, so refuse up front.

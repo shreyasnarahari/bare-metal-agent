@@ -443,8 +443,11 @@ def _verify_links(run_dir: Path, links: Sequence[Mapping[str, Any]]) -> None:
                                  event="child_linked")
 
 
-def replay_team(run_dir: str | Path, registry: ActorRegistry, *, timeout: float | None = 600.0) -> TeamReplayResult:
-    """Re-execute a recorded team run under its recorded choices (module docstring); never raises on a mismatch."""
+def replay_team(run_dir: str | Path, registry: ActorRegistry, *, timeout: float | None = 600.0,
+                on_kernel: Any = None) -> TeamReplayResult:
+    """Re-execute a recorded team run under its recorded choices (module docstring); never raises on a mismatch.
+
+    ``on_kernel(kernel)`` (Telltale's recorded-context tracing) is called before the loop starts, as in ``run_team``."""
     from .workers import WorkerEvidenceError
     from tidemark.blobs import BlobError
 
@@ -463,6 +466,8 @@ def replay_team(run_dir: str | Path, registry: ActorRegistry, *, timeout: float 
     try:
         kernel = _kernel_for(run_dir, manifest, registry, sink, RecordedSource(stream, sink), model_port=port,
                              executor=None, checkpoints=checkpoints)
+        if on_kernel is not None:
+            on_kernel(kernel)
         result = run_kernel(kernel, timeout=timeout, thread_name=REPLAY_THREAD)
         sink._markers()
         if stream.peek() is not None:
