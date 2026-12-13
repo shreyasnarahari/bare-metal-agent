@@ -709,5 +709,92 @@
         "provenance": "optional evaluation-only generalization set; never training data and not part of core acceptance"
       }
     }
+  },
+  "evaluation": {
+    "version": 1,
+    "bfcl": {
+      "commit": "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8",
+      "package": "bfcl-eval==2026.3.23",
+      "files": {
+        "data/BFCL_v4_simple_python.json": "82dd63ba502eb2520c6b5d1d9a5c4b590e03ff261565175561f6228a367d1991",
+        "data/possible_answer/BFCL_v4_simple_python.json": "90cd5bc653690ee8e459b5b3f3fc9458606f7f3fcbf795bb51b7dc581f8c86dc",
+        "data/BFCL_v4_simple_java.json": "13d2303a125b08754f0e41995b9273b5005fa8ed8ebfaa24ef53b4d83c4b5c6e",
+        "data/possible_answer/BFCL_v4_simple_java.json": "78f25616084044fa05bbfcee68e03f6ececb222bdd5cb3b7783a675fb3366e35",
+        "data/BFCL_v4_simple_javascript.json": "329e67fedf79a6243d93dbda4b388d12bd2d31f1f2163d92cb6ef676d1764f44",
+        "data/possible_answer/BFCL_v4_simple_javascript.json": "e2f9f2e51d88e0c8056ffbf1a3dd3d02eb032532d2b5d98c9cc9003385bdd56b",
+        "data/BFCL_v4_multiple.json": "aef168155ebd74b7ac2401198b201343bc7d16d7a3d7e0d4e6d8ee82c6969b2a",
+        "data/possible_answer/BFCL_v4_multiple.json": "244e00ce9395df948bcafc7bee64e8f9c87ef70887587d83cae45b13699f3047",
+        "data/BFCL_v4_parallel.json": "19f51a82eff42e5d62541aa500115a056eb78f437c2ba1f10415fd7c8e5dda84",
+        "data/possible_answer/BFCL_v4_parallel.json": "8a6aa19c1adddc6a5a2f7e40f9dbf30cc7e95815e7b830c90589ab318229e0f0",
+        "data/BFCL_v4_parallel_multiple.json": "8863ea8433239f55c5f016154cf0830853c89f693c6ea270396a2fa121960579",
+        "data/possible_answer/BFCL_v4_parallel_multiple.json": "5ebf24f458c1f16300c05505d83d6f0a1b68b79be273a033febd0d4f840507e3",
+        "data/BFCL_v4_irrelevance.json": "2b6ed4c2e992cdcf5f1678a701851f944bef7550ee026ed1ddb89efed5be01a6",
+        "data/BFCL_v4_live_simple.json": "1af2ac87dca47556db7b7e37e51e28b459a38b594e3c7b3c792b4903598ca0c4",
+        "data/possible_answer/BFCL_v4_live_simple.json": "fec9cfa9744a936f9126981e85a2023da1e63e273eafebc81923a1162fad70ce",
+        "data/BFCL_v4_live_multiple.json": "fd8ccfad4d911420d0e3341dbe2fff77d1d341da934248b9bb2bda24ab3a10c8",
+        "data/possible_answer/BFCL_v4_live_multiple.json": "97e90d59c5bd76c55a2920ce93e5566e9046307d3f558578f085f9d3a56c3084",
+        "data/BFCL_v4_live_parallel.json": "6c26e9fdc3350cf596e6d1ea9c179cbff834761bccf562f4141ed29a839ca421",
+        "data/possible_answer/BFCL_v4_live_parallel.json": "8a9f189ff0e832ebbbbdade1fd95a7dbcc67406e9177df3f0aad76f59ab00350",
+        "data/BFCL_v4_live_parallel_multiple.json": "21d4b9319c1faac431e22757b367ea28917fe467364c3a4b17f16ec06d4f6e79",
+        "data/possible_answer/BFCL_v4_live_parallel_multiple.json": "f5b5f360556c5feb51db46fb9f56ee4b304f4b45b161599bbb14161c98a2873f",
+        "data/BFCL_v4_live_irrelevance.json": "6559fda2beaceb609a2cd2e504c65b4a56cb448e1ef88fddfd199e163d163349",
+        "data/BFCL_v4_live_relevance.json": "e03f9e241657a137cba48a89ee12f47bf3fcb7e4f6274263e9c699a0c974203a",
+        "data/BFCL_v4_format_sensitivity.json": "1e7ebd0ec441198d3f7d3b60be73d0c9eba54094d2c3731b830f5da7a2c63c19",
+        "constants/category_mapping.py": "ef31291f17c1ac0504b246345bd56e6bac44fec4239741e158f9fcf2c819cb35",
+        "eval_checker/eval_runner.py": "b1033684908819ccb312d4d0e2c563359d69247412f00206013b2292b0e3ce81",
+        "eval_checker/ast_eval/ast_checker.py": "2aae7a68461a8f76c0be3894c8901b66b56967a1989d3ab066051e3fb97f1538"
+      }
+    },
+    "tau2": {
+      "commit": "989d3285ae669e49503324bdb9981bf14fccedeb",
+      "package": "tau2==2.0.0",
+      "files": {
+        "data/tau2/domains/telecom/tasks_small.json": "c8ea6f75adc18a8ad363974292cbd26b6e8b0e348ec87d265a4188e0088a8f24",
+        "data/tau2/domains/telecom/db.toml": "562d647ef9d7df8df91eafd8ee76036e707c8f9e32aaedc4a7fde06975aea2c0",
+        "data/tau2/domains/telecom/main_policy.md": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "data/tau2/domains/telecom/split_tasks.json": "605b488bb9a6acb3c7f4505240a855fdc8681d09aadb16a8f38b2efcfc5c3aec",
+        "data/tau2/task_subsets/telecom_50.json": "c6376fe23ee7f8c5d94d38b2ba9864c638cfda25f4d4efd8a8dfb2ecdd9f9c03",
+        "src/tau2/domains/telecom/environment.py": "06977ad57bb875a7caabff6a826e94fd47812448d77a82581e21ad2ab11aca96"
+      }
+    },
+    "when2call": {
+      "revision": "0582f7749df63a96fdc3070932e83e72396ace53",
+      "commit": "ecc8d42388e91ab37e7e737d48e16e8ecea3d1dc",
+      "files": {
+        "test/when2call_test_mcq.jsonl": "8c3694e583eeeb8dbc297e6cd90da70efc68efa4b6adb7227523e828c6b7b14c",
+        "test/when2call_test_llm_judge.jsonl": "0b710578e3b02479e5acf5688140ec5edf71383fa5c093481c7536b57fd13b25",
+        "evaluation/mcq/lm_eval_harness/when2call/utils.py": "354d0a113cc09b42c802b25786ad2c5e6751aa23c350bb2c2eecd5f8e5a56f72",
+        "evaluation/mcq/lm_eval_harness/when2call/additional_metrics.py": "294b976db70375c2afddc0d6ab51b9e1008bd24c6975aca446f525f247fd7a8e",
+        "evaluation/mcq/lm_eval_harness/when2call/hermes.yaml": "af1da1e8e9b39a40bd4d450a20caf3cb352f8a2d6b0d04c4945ada7bda56ed4b",
+        "evaluation/llm_as_a_judge/run_openai_inference.py": "11039db7470cea2ae54f3cbcfe73f878d3f9ea81549d05f0d6594e59969364db",
+        "evaluation/llm_as_a_judge/run_openai_judge.py": "63707bb273d18d9ca0be8e9f185baade6e113c33d9ed7ce7bf8431865bd995fa"
+      }
+    },
+    "lm_eval": {
+      "package": "lm-eval==0.4.13",
+      "commit": "ddd67220430a2470529f25fd5c05a576ca1057a0",
+      "files": {
+        "mmlu_pro/test.parquet": "0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8",
+        "mmlu_pro/validation.parquet": "139423c23722e480c807ac4a191409a710cfce4eba744c1d641cf88e730e2078",
+        "mmlu_pro/_default_template_yaml": "8dbe91b2fa23a2310e9f37ebaf1567ea7cf50716d851c9549a13d660c8988a17",
+        "gsm8k/test.parquet": "ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59",
+        "gsm8k/gsm8k.yaml": "82eb1780b263bc040729032b3e076990c7933f42163c91e359f38820dd1d8833",
+        "ifeval/input_data.jsonl": "6a85310ca8ce15eff755aa08a3a4ff931c7e273e7515ebb3c492ea85fd8288f2",
+        "ifeval/ifeval.yaml": "3d8a3eb32de03f6a23ac87b46951d972a4ec7cb137e753365c0271594e38f84b",
+        "ifeval/utils.py": "1ab8f14808c826f93f2364883487ed63cf4267980bf4761fda8053899c013632",
+        "ifeval/instructions.py": "511cc41a53787d818c292d8335c8e98aa833296a0789ac470db56bcd6496345e",
+        "ifeval/instructions_registry.py": "9db1c062cdb70a91420d3789a588235a1064c2b9a1a66e09e5fb9df9e7584a6c",
+        "mmlu_pro/utils.py": "d47eae06ecf1e9535b033394de62185327a1dca977cb29049003699adeb92801",
+        "gsm8k/train.parquet": "ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d",
+        "chat/test_gen.parquet": "937211dbe6e7db6315cd894efaedfe0231198a211ed5a1f856b0553a4b3844c0"
+      }
+    },
+    "slice_sha256": "044feb92fb02e999c946246789b630133e9d8de23622af03b466c38bd6c5d4ef",
+    "drivers": {
+      "bfcl_single.py": "28253768d23e5414c9ccdc1465e9288466b60b4c6157b07d8866071ab277ae32",
+      "forgetting.py": "8d3a8906ab87f6823a4e121a123371f15988d84368c3a5cfb970987145e6518f",
+      "public.py": "c3641131b8ab00ffed401e3feb75a4479eee9124ce553a6f5cb13dd833aec00a",
+      "when2call.py": "8b51e9e6892e1b618ebe80ac040dde903784b1cfa1b5ea06ab04ec22f848bc72"
+    }
   }
 }

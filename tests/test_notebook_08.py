@@ -1,5 +1,5 @@
 """Structure, canonical cells, honesty, plan documents, the real CPU and contract gates, and fake-backed live wiring of the
-Whetstone notebook (parts 1 through 5 implemented on CPU; every live run pending)."""
+Whetstone notebook (parts 1 through 6 implemented on CPU; every live run pending)."""
 
 import ast
 import copy
@@ -45,6 +45,17 @@ CELL_IDS = [
     "whetstone-train-autotune", "whetstone-train-main", "whetstone-training-report",
     "whetstone-export-gate", "whetstone-export", "whetstone-serving-probe", "whetstone-adapter-smoke",
     "whetstone-serving-autotune", "whetstone-artifact-report",
+    "whetstone-eval-gate",
+    "whetstone-power-plan",
+    "whetstone-public-environment",
+    "whetstone-eval-autotune",
+    "whetstone-m8-matrix",
+    "whetstone-ablations",
+    "whetstone-public-evals",
+    "whetstone-forgetting",
+    "whetstone-latency",
+    "whetstone-regression-gate",
+    "whetstone-report",
     "steadyhand-server-stop",
     "cleanup",
 ]
@@ -110,7 +121,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb",
     ))
-    assert "Parts 1–5 are implemented on CPU. Part 6 is pending implementation" in intro
+    assert "Parts 1–6 are implemented on CPU. Live acceptance is pending" in intro
     assert "no exported artifact" in intro and "50-task artifact smoke" in intro
     assert "no corpus built from live data" in intro and "unpacked fallback" in intro
     assert "src/whetstone/" in intro and "no trained adapter" in intro
@@ -121,8 +132,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("whetstone-plan")
     assert all(f"{part}." in plan for part in range(1, 7)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 benchmarks unrun.**") == 5
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 1
+    assert plan.count("**Implemented on CPU; live T4/L4 benchmarks unrun.**") == 6
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 0
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -131,7 +142,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
     assert "never blocks the next numbered implementation part" in plan and "Unrelated dirty files" in plan
 
     notes = notebook_source("whetstone-live-notes")
-    assert "Part 1's live cells are implemented and unrun" in notes and "part 6 and every live benchmark are pending" in notes
+    assert "Part 1's live cells are implemented and unrun" in notes and "is complete on CPU and every live benchmark is pending" in notes
     assert "WHETSTONE_CONVERT_PYTHON" in notes and "WHETSTONE_VLLM_PYTHON" in notes and "never posted" in notes
     assert "never batched together" in notes and "never as a zero score" in notes and "NF4 training base" in notes
     assert "HF_TOKEN" in notes and "WHETSTONE_BFCL_SOURCE" in notes and "insufficient_evidence" in notes
@@ -904,7 +915,9 @@ def test_the_part_3_live_cells_run_on_fakes_surface_gated_failures_and_block_on_
     monkeypatch.setattr(packing_gate, "launch", launch)
     monkeypatch.delenv("WHETSTONE_BFCL_SOURCE", raising=False)
     records = tmp_path / "records" / "t4" / "whetstone"
-    ns = dict(os=os, json=json, Path=Path, time=time, atomic_write_json=atomic_write_json, HF_TOKEN=FAKE_HF,
+    # Give the fake candidates equal elapsed time so filesystem jitter cannot change the winner.
+    clock = SimpleNamespace(monotonic=iter(range(8)).__next__)
+    ns = dict(os=os, json=json, Path=Path, time=clock, atomic_write_json=atomic_write_json, HF_TOKEN=FAKE_HF,
               LOCAL_KEY=FAKE_LOCAL, WHETSTONE_LOCAL=tmp_path / "local", WHETSTONE_RECORDS=records,
               DRIVE_RECORDS=tmp_path / "records" / "t4", WHETSTONE_SHAPE="wide", WHETSTONE_AFFINITY="pinned",
               stop_steadyhand_runtime=lambda: calls.append("stop"), WHETSTONE_CAPABILITIES={"base8b": {"build": "fake"}},
@@ -1058,3 +1071,12 @@ def test_the_serving_cells_share_one_launcher_and_the_report_never_starts_a_serv
     assert report.renderer is None
     with pytest.raises(RuntimeError, match="never starts a server"):
         report.launch({})
+
+
+def test_eval_gate_is_a_real_control_and_precedes_approval(tmp_path):
+    ns = dict(json=json, WHETSTONE_RECORDS=tmp_path, atomic_write_json=lambda *args: None)
+    run_cell("whetstone-eval-gate", ns)
+    assert ns["WHETSTONE_EVAL_GATE"]["paired"] == 5
+    assert ns["WHETSTONE_EVAL_GATE"]["live_results"] == "not_run"
+    assert "WHETSTONE_APPROVED_POWER_SHA256" in notebook_source("whetstone-power-plan")
+    assert CELL_IDS[-3] == "whetstone-report"

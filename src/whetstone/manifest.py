@@ -44,7 +44,7 @@ from .types import (
 )
 
 NON_IDENTITY_FIELDS = ("created_at", "local_root_slug")
-PHASES = ("m0", "autotune", "contract_gate")
+PHASES = ("m8", "m0", "autotune", "contract_gate")
 _SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]{0,159}")
 
 

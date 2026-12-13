@@ -160,7 +160,8 @@ def build_cohort_run(declaration: M0Declaration, cohort_id: str, *, suite: Any, 
                      evidence_class: str, llama_cpp: Mapping[str, Any] | None = None,
                      security: Mapping[str, Any] | None = None, code: Mapping[str, Any] | None = None,
                      mode_configs: Mapping[str, Any] | None = None, backend: Any = None,
-                     local_root_slug: str | None = None, drive_record_slug: str | None = None) -> CohortRun:
+                     local_root_slug: str | None = None, drive_record_slug: str | None = None,
+                     artifact: Mapping[str, Any] | None = None) -> CohortRun:
     """Everything one cohort runs under (module docstring); writes nothing."""
     from plumbline.eval.runner import build_mode_manifests
     from plumbline.manifest import security_identity
@@ -170,6 +171,18 @@ def build_cohort_run(declaration: M0Declaration, cohort_id: str, *, suite: Any, 
     EvidenceClass(evidence_class)
     identity = lock.model_identity(item.profile_key)
     model = plumbline_model(lock, item.profile_key)
+    served = base_artifact(identity).as_dict()
+    if artifact is not None:
+        from dataclasses import replace
+        from ..types import ArtifactIdentity
+
+        semantic = artifact["semantic"]
+        source = semantic["source"]
+        quant = semantic.get("quantization", semantic.get("base_quantization"))
+        identity = replace(identity, training_quantization=source["method"], serving_quantization=quant)
+        served = ArtifactIdentity(artifact["artifact_id"], semantic["family"], identity.sha256, quant,
+                                  source["run_id"], artifact["sha256"]).as_dict()
+        model.update(artifact=served, training=source, quantization=quant, whetstone_model_sha256=identity.sha256)
     max_tokens = declaration.max_tokens_for(item)
     generation = item.generation(max_tokens=max_tokens)
     security = dict(security) if security is not None else security_identity(backend)
@@ -186,14 +199,14 @@ def build_cohort_run(declaration: M0Declaration, cohort_id: str, *, suite: Any, 
         evidence="live" if evidence_class == EvidenceClass.LIVE.value else "cpu_scripted_control_plane", local_root=root, modes=config.modes, llama_cpp=llama_cpp, backend=backend, max_tokens=max_tokens,
         mode_configs=mode_configs, drive_record_root=drive_record_slug)
     manifest = WhetstoneManifest(
-        run_id=config.run_id, phase="m0", cohort=item.as_dict(), code=code,
+        run_id=config.run_id, phase="m8" if artifact else "m0", cohort=item.as_dict(), code=code,
         lock={"file_sha256": lock.file_sha256, "sha256": lock.sha256},
         suite={"version": suite.suite_version, "sha256": suite.sha256, "index_file_sha256": suite.index_file_sha256},
         holdout=holdout.identity(), gate={"gate_id": gate.gate_id, "file_sha256": gate.file_sha256, "sha256": gate.sha256},
-        model=identity.as_dict(), artifact=base_artifact(identity).as_dict(),
+        model=identity.as_dict(), artifact=served,
         tokenizer=tokenizer_identity(identity, renderer=model["renderer"]), protocol=identity.protocol,
         quantization={"training": identity.training_quantization, "serving": identity.serving_quantization},
-        adapters=(), llama_cpp=llama_cpp, generation=generation, security=security, serving=dict(serving),
+        adapters=(served,) if artifact and semantic["family"] == "gguf_lora" else (), llama_cpp=llama_cpp, generation=generation, security=security, serving=dict(serving),
         runtime=dict(scheduler), plumbline={"run_id": config.run_id, "experiment_sha256": experiment.sha256,
                                             "model_sha256": experiment.model_sha256,
                                             "experiment_config_sha256": experiment.experiment_config_sha256,
@@ -348,7 +361,7 @@ def run_m0_cohort(run: CohortRun, *, suite: Any, broker_for: Callable[[Any], Any
     grades = grade_run(root, suite, runtime=runtime)
     calls = read_model_calls(root)
     summary = {
-        "version": M0_VERSION, "kind": "m0_cohort", "cohort": run.cohort.as_dict(), "run_id": run.run_id,
+        "version": M0_VERSION, "kind": f"{manifest.phase}_cohort", "cohort": run.cohort.as_dict(), "run_id": run.run_id,
         "evidence_class": run.experiment.evidence_class, "whetstone_manifest_sha256": manifest.sha256,
         "experiment_sha256": run.experiment.sha256, "passed": bool(baseline["passed"]),
         "status": baseline["status"], "scope": baseline["scope"], "episodes": baseline["episodes"],
@@ -366,6 +379,9 @@ def run_m0_cohort(run: CohortRun, *, suite: Any, broker_for: Callable[[Any], Any
     }
     if summary["evidence_class"] == EvidenceClass.CPU_CONTROL.value:
         summary["evidence"] = CONTROL_EVIDENCE
+    if manifest.phase == "m8":
+        summary.update(utilization=baseline.get("utilization"), runtime=baseline.get("runtime"),
+                       interpretation="M8 paired evidence pending record replay and regression checks")
     atomic_write_json(root / SUMMARY_FILE, json.loads(json.dumps(summary, default=str)))
     grid = json.loads((root / "grid.json").read_text(encoding="utf-8"))
     evidence = write_evidence(root, manifest_sha256=manifest.sha256, experiment_sha256=run.experiment.sha256,
