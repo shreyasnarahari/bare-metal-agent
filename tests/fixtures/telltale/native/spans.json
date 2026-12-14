@@ -1,0 +1,10 @@
+{
+  "note": "A tiny deterministic span stream for native read-back: fixed-size records with ids, tick counters, an operation enum and bounded integers only (no content).",
+  "records": [
+    {"index": 0, "operation": 0, "start_ticks": 100, "end_ticks": 900, "values": [1, 0, 0, 0]},
+    {"index": 1, "operation": 1, "start_ticks": 120, "end_ticks": 480, "values": [2, 37, 0, 0]},
+    {"index": 2, "operation": 2, "start_ticks": 500, "end_ticks": 600, "values": [3, 0, 0, 0]},
+    {"index": 3, "operation": 1, "start_ticks": 610, "end_ticks": 880, "values": [4, 12, 0, 0]},
+    {"index": 4, "operation": 3, "start_ticks": 881, "end_ticks": 890, "values": [5, 0, 0, 0]}
+  ]
+}

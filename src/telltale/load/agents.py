@@ -47,6 +47,7 @@ class LiveAgentDriver:
         gateway=None,
         tool_wait=(),
         isolate_tool_wait=False,
+        wrap_evidence=None,
     ):
         root = Path(root)
         if any(suite.by_id()[key].environment != "store" for key in config.task_ids):
@@ -216,7 +217,7 @@ class LiveAgentDriver:
             runtime=runtime,
             workers=workers,
             backend=backend,
-            evidence_hook=link,
+            evidence_hook=wrap_evidence(link) if wrap_evidence else link,
             checkpointer=checkpoint,
             crash=crash,
             max_attempts=max_attempts,

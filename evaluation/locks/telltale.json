@@ -996,5 +996,62 @@
       "weight": "ca1fa9bba3eaa6a42848d6f7aede55ec0cc3a72e23381ee58afb8d594917a69a",
       "bytes": 2044116968
     }
+  },
+  "native": {
+    "status": "optional_m9_not_core",
+    "note": "Optional M9 only: compiled solely with TELLTALE_NATIVE=1 and an explicit toolchain probe. The OpenTelemetry C++ circular buffer was inspected as a reference (multiple producers, one consumer) and is never compiled; Telltale's rings are per-thread SPSC. HdrHistogram_c is compiled only from a checkout whose header and license digests match. Python telemetry remains the default and fallback.",
+    "opentelemetry_cpp": {
+      "version": "1.30.0",
+      "commit": "c7b64ec660c1b6c65dff0932b3d1c3483bc6db64",
+      "inspected_path": "sdk/include/opentelemetry/sdk/common/circular_buffer.h",
+      "inspected_sha256": "afd52f3018efc1b7cdb8959fa7d5a63c65ae783eb7c70b4d753591c3ab64a0c6",
+      "semantics": "multiple_producers_single_consumer",
+      "use": "reference_only_not_compiled"
+    },
+    "hdrhistogram_c": {
+      "version": "0.12.1",
+      "url": "https://github.com/HdrHistogram/HdrHistogram_c",
+      "commit": "30e9ce6ef5dcdc60f9270e1ca03c0966eaaf71d0",
+      "header_path": "include/hdr/hdr_histogram.h",
+      "header_sha256": "c9c7f22e4119697cac9d9b1604305c1af14c6b835f83f21ea335b223be6e8569",
+      "license_path": "LICENSE.txt",
+      "license_sha256": "93a583ec58cd981232ec6fab797ff6f17f350c97b83ae0700b2d9350c91028af",
+      "copying_path": "COPYING.txt",
+      "copying_sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+      "licenses": [
+        "CC0-1.0",
+        "BSD-2-Clause"
+      ],
+      "compiled_sources": [
+        "src/hdr_histogram.c"
+      ]
+    },
+    "toolchain": {
+      "platform": "linux",
+      "gcc_min_major": 11,
+      "clang_min_major": 14,
+      "flags": [
+        "-O2",
+        "-std=c++17",
+        "-fPIC",
+        "-pthread",
+        "-Wall",
+        "-Wextra"
+      ],
+      "c_flags": [
+        "-O2",
+        "-std=gnu11",
+        "-fPIC"
+      ]
+    },
+    "final_gate": {
+      "version": 1,
+      "declaration": "evaluation/data/telltale_final_gate_v1.json",
+      "drivers": [
+        "plumbline.compare (pass@1, pass^k, violation_rate)",
+        "telltale.eval.timing_stats",
+        "plumbline.eval.bfcl (existing pinned adapter)"
+      ]
+    }
   }
 }

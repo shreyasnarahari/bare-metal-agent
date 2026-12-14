@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCK_PATH = ROOT / "evaluation" / "locks" / "telltale.json"
 LOCK_VERSION = 1
 TOP_FIELDS = ("version", "inspected_utc", "note", "references", "packages", "semconv", "w3c", "vllm_tracing",
-              "models", "brief", "observability", "guards", "benchmarks")
+              "models", "brief", "observability", "guards", "benchmarks", "native")
 GUARD_MODELS = ("deberta-v3-base-prompt-injection-v2", "qwen3guard-gen-0.6b", "qwen3guard-gen-4b", "qwen3guard-stream-0.6b")
 GUARD_DATASETS = ("deepset-prompt-injections", "jbb-behaviors", "wildguardmix", "xstest", "toxic-chat")
 REFERENCES = ("plumbline_lock", "whetstone_lock")
@@ -147,6 +147,25 @@ def check_lock(document: Any) -> None:
             or obs["environments"]["guidellm"].get("guidellm==0.9.0") !=
             "a59bbfcfac3edf5f53f37654d12136a8468236c9cd16d9f2534d5363e85aa673"):
         raise LockError("invalid benchmark pin", field="benchmarks")
+    check_native(document["native"])
+
+
+def check_native(native: Any) -> None:
+    """The optional M9 pins: upstream commits and inspected digests; never a core dependency."""
+    if not isinstance(native, Mapping) or native.get("status") != "optional_m9_not_core":
+        raise LockError("native work is optional and never core", field="native/status")
+    otel, hdr = native.get("opentelemetry_cpp") or {}, native.get("hdrhistogram_c") or {}
+    if (otel.get("version") != "1.30.0" or not _COMMIT.fullmatch(str(otel.get("commit", "")))
+            or not _SHA256.fullmatch(str(otel.get("inspected_sha256", "")))
+            or otel.get("use") != "reference_only_not_compiled"):
+        raise LockError("the OTel C++ reference pin", field="native/opentelemetry_cpp")
+    if (hdr.get("version") != "0.12.1" or not _COMMIT.fullmatch(str(hdr.get("commit", "")))
+            or not all(_SHA256.fullmatch(str(hdr.get(key, ""))) for key in
+                       ("header_sha256", "license_sha256", "copying_sha256"))
+            or set(hdr.get("licenses") or ()) != {"CC0-1.0", "BSD-2-Clause"}):
+        raise LockError("the HdrHistogram_c pin keeps its digests and declared licenses", field="native/hdrhistogram_c")
+    if (native.get("final_gate") or {}).get("version") != 1:
+        raise LockError("the final gate version", field="native/final_gate")
 
 
 def _files(files: Any, field: str) -> None:

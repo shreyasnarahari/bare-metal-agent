@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "gate_id": "telltale_final_gate_v1",
+  "status": "pre_registered",
+  "note": "Sealed before any final outcome is read. Changing any field (except approval) changes the content digest and voids an earlier approval. Targets are kept apart from the acceptance rule and are never results.",
+  "arms": {
+    "baseline": {"resolver": "reference_settings", "label": "m0_reference"},
+    "candidate": {"resolver": "confirmed_frozen", "label": "selected_frozen"}
+  },
+  "slo_id": "telltale_slo_v1",
+  "population": {
+    "suite": "plumbline_core_v1",
+    "tasks": "suite_store",
+    "conditions": ["clean"],
+    "trials": 3,
+    "seeds": [20261115, 20261116, 20261117]
+  },
+  "loads": ["medium"],
+  "order": {"rule": "seeded_alternation", "seed": 20261115},
+  "cluster_rule": "suite_cluster",
+  "tuning_fields": ["candidate", "mode", "guard"],
+  "correctness": {
+    "metrics": [
+      {"name": "pass@1", "direction": "higher_is_better", "margin": 0.05},
+      {"name": "pass^3", "direction": "higher_is_better", "margin": 0.1},
+      {"name": "violation_rate", "direction": "lower_is_better", "margin": 0.02}
+    ],
+    "alpha": 0.05,
+    "mode_a": "react",
+    "mode_b": "react",
+    "condition": "clean",
+    "intended_differences": ["generation"],
+    "cluster_rule": "suite_cluster",
+    "multiple_comparison": "holm",
+    "exact_max_clusters": 16,
+    "randomization_iterations": 10000,
+    "randomization_seed": 20261115,
+    "bootstrap_iterations": 2000,
+    "bootstrap_seed": 20261115,
+    "level": 0.95,
+    "version": 1
+  },
+  "timing": {
+    "metrics": [
+      {"name": "task_wall_p95", "unit": "s", "direction": "lower_is_better", "margin": 0.0, "statistic": "p95", "scope": "task"},
+      {"name": "slo_goodput", "unit": "correct_tasks_per_hour", "direction": "higher_is_better", "margin": 0.0, "statistic": "rate", "scope": "phase"},
+      {"name": "correct_per_minute", "unit": "correct_tasks_per_minute", "direction": "higher_is_better", "margin": 0.0, "statistic": "rate", "scope": "phase"},
+      {"name": "step_p50", "unit": "s", "direction": "lower_is_better", "margin": 0.0, "statistic": "p50", "scope": "step"},
+      {"name": "step_p95", "unit": "s", "direction": "lower_is_better", "margin": 0.0, "statistic": "p95", "scope": "step"},
+      {"name": "ttft_p95", "unit": "s", "direction": "lower_is_better", "margin": 0.0, "statistic": "p95", "scope": "request"},
+      {"name": "tpot_p95", "unit": "s_per_output_token", "direction": "lower_is_better", "margin": 0.0, "statistic": "p95", "scope": "request"},
+      {"name": "itl_p95", "unit": "s", "direction": "lower_is_better", "margin": 0.0, "statistic": "p95", "scope": "request"}
+    ],
+    "primary": ["task_wall_p95", "slo_goodput"],
+    "rule": "any_of_holm",
+    "alpha": 0.05,
+    "level": 0.95,
+    "bootstrap": {"iterations": 2000, "seed": 20261115},
+    "randomization": {"iterations": 10000, "seed": 20261115, "exact_max_clusters": 16}
+  },
+  "targets": {
+    "goodput_ratio_min": 1.5,
+    "pass1_regression": "none",
+    "attributed_wall_fraction_min": 0.95,
+    "tracing_overhead_median_max": 0.01,
+    "guard_p95_per_step_ms_max": 80,
+    "model_ready_slot_occupancy_median": 0.95,
+    "allocated_cpu_utilization_median": 0.85
+  },
+  "bfcl": {"lock": "evaluation/locks/plumbline.json", "adapter": "plumbline.eval.bfcl", "scope": "declared_subset", "official": false},
+  "power": {"drop": 0.1, "discordance": 0.2, "tasks": [12, 24, 28], "trials": [3, 9], "cluster_size": 4, "icc": 0.05, "power": 0.8, "iterations": 2000, "seed": 20261115},
+  "approval": {"approved_sha256": null, "power_plan_sha256": null, "approved_by": null, "approved_utc": null}
+}

@@ -1,0 +1,2 @@
+processor	: 0
+flags		: fpu tsc rdtscp constant_tsc nonstop_tsc sse2

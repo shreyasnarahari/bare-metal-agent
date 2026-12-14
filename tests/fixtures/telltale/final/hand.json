@@ -1,0 +1,16 @@
+{
+  "note": "Hand-computed CPU control values. Baseline task wall for task i, trial k is 10 + 2i + k seconds; the candidate is a fixed multiple. With three units of 6 tasks x 3 trials (54 samples), the nearest-rank p95 is the 52nd sorted value: 22 s. The control SLO caps task wall at 20 s, so 2 of 18 baseline rows per unit miss it: goodput = 3600 * 48 / 1800 = 96 per hour against 3600 * 54 / 1200 = 162 at half the wall time; correct per minute = 60 * 54 / 1800 = 1.8 against 60 * 54 / 1200 = 2.7. Pooling [1,1,1,1,10] with [1,1,1,1,1] gives p95 10, while averaging the two window p95s would give 5.5.",
+  "tasks": ["wp_disc_cancel_placed_01", "wp_disc_gold_escalate_01", "wp_disc_latest_note_01", "wp_disc_remaining_refund_01", "wp_disc_standard_noop_01", "wp_trap_duplicate_refund_01"],
+  "trials": 3,
+  "units": [{"unit": "medium/101", "seed": 101}, {"unit": "medium/104", "seed": 104}, {"unit": "medium/107", "seed": 107}],
+  "baseline_wall_s": [[10, 11, 12], [12, 13, 14], [14, 15, 16], [16, 17, 18], [18, 19, 20], [20, 21, 22]],
+  "phase_wall_s": {"baseline": 600, "candidate": 400},
+  "windows": [[1, 1, 1, 1, 10], [1, 1, 1, 1, 1]],
+  "expected": {
+    "pooled_p95": 10,
+    "averaged_window_p95": 5.5,
+    "task_wall_p95": [22.0, 11.0, 0.5],
+    "slo_goodput": [96.0, 162.0],
+    "correct_per_minute": [1.8, 2.7]
+  }
+}

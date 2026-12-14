@@ -126,10 +126,11 @@ class ReferenceLoad:
         )
 
     def paths(self, phase):
-        name = "tt4-" + phase + "-" + self.suffix
+        name = ("tt5-" if phase == "final" else "tt4-") + phase + "-" + self.suffix
         return self.local / name, self.drive / name
 
-    def run(self, phase, label, rate, seed, *, mode="react", trials=3, sampling=1, guard="off"):
+    def run(self, phase, label, rate, seed, *, mode="react", trials=3, sampling=1, guard="off", tasks=None,
+            evidence=None):
         from plumbline.eval.runner import (
             build_mode_manifests,
             live_broker_factory,
@@ -151,6 +152,9 @@ class ReferenceLoad:
             sampling=sampling,
             label=label,
         )
+        if tasks is not None:
+            identity["tasks"] = list(tasks)
+        tasks = tuple(tasks) if tasks is not None else self.tasks
         path = Path("units") / (label + ".json")
         root = local / "experiments" / label
 
@@ -186,8 +190,8 @@ class ReferenceLoad:
             ):
                 runtime.set_phase("autotune")
                 cfg = RunConfig(
-                    "tt4-" + canonical_hash(identity)[:20],
-                    self.tasks,
+                    ("tt5-" if phase == "final" else "tt4-") + canonical_hash(identity)[:20],
+                    tasks,
                     TrialSpec(trials, base_seed=seed),
                     runtime.plan.workers,
                     modes=(mode,),
@@ -208,7 +212,7 @@ class ReferenceLoad:
                 manifests = build_mode_manifests(
                     self.suite,
                     run_id=cfg.run_id,
-                    task_ids=self.tasks,
+                    task_ids=tasks,
                     repeats=trials,
                     **info,
                     evidence="live",
@@ -225,7 +229,7 @@ class ReferenceLoad:
                     slot_context=self.plan.per_slot_context,
                     generation_path="buffered_stream",
                 )
-                count = trials * len(self.tasks)
+                count = trials * len(tasks)
                 warmup = 0 if trials == 1 else self.slo.document["warmup"]["excluded_tasks_per_phase"]
                 spec = ArrivalSpec(rate, count, cfg.block_size, seed=seed, warmup=warmup)
                 driver = LiveAgentDriver(server.base_url, phase="live_agent", boundary="store", arrivals=spec)
@@ -242,6 +246,7 @@ class ReferenceLoad:
                     secrets=secrets,
                     trace_fraction=sampling,
                     gateway=active,
+                    wrap_evidence=evidence,
                 )
                 sampler = getattr(self.ns.get("TELLTALE_SESSION"), "sampler", None)
                 gpu = [s for s in sampler.snapshot() if s["time_ns"] >= before] if sampler else []

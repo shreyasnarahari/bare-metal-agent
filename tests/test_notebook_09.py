@@ -1,5 +1,5 @@
 """Structure, canonical cells, honesty, plan documents, the real CPU gates, and fake-backed live wiring of the Telltale
-notebook (parts 1-4 CPU controls; part 5 pending; every live T4/L4 benchmark unrun)."""
+notebook (parts 1-5 CPU controls; every live T4/L4 benchmark unrun)."""
 
 import ast
 import copy
@@ -28,6 +28,9 @@ GUARD_LIVE_CELLS = ("telltale-guard-provision", "telltale-guard-fit", "telltale-
 LOAD_GATES = ("telltale-load-gate", "telltale-tuning-gate", "telltale-overhead-gate")
 LOAD_PHASES = ("telltale-load-smoke", "telltale-load-autotune", "telltale-autotune", "telltale-tuning-matrix",
                "telltale-overhead-study")
+FINAL_GATES = ("telltale-eval-gate", "telltale-native-gate", "telltale-power-plan")
+FINAL_PHASES = ("telltale-final-confirm", "telltale-final-gate", "telltale-native-probe", "telltale-native-overhead",
+                "telltale-report")
 CELL_IDS = [
     "introduction",
     "environment",
@@ -46,6 +49,7 @@ CELL_IDS = [
     "telltale-guard-gate",
     "telltale-guard-data-gate",
     *LOAD_GATES,
+    *FINAL_GATES,
     "telltale-live-notes",
     *LIVE_CELLS[:2],
     "telltale-observability-provision",
@@ -56,6 +60,7 @@ CELL_IDS = [
     "telltale-analyzer-smoke",
     *GUARD_LIVE_CELLS,
     *LOAD_PHASES,
+    *FINAL_PHASES,
     "telltale-service-stop",
     "steadyhand-server-stop",
     "cleanup",
@@ -72,7 +77,7 @@ ENV_NAMES = (
     "TELLTALE_PHASE", "TELLTALE_RUN_ID", "TELLTALE_AFFINITY", "TELLTALE_LOCAL", "TELLTALE_CAPTURE_CONTENT",
     "TELLTALE_SMOKE_TASK", "TELLTALE_SERVER_LOG", "OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT", "HF_TOKEN", "LOCAL_KEY",
     "TELLTALE_MODEL_ROOT", "TELLTALE_GUARD_PYTHON", "TELLTALE_EVAL_CACHE", "TELLTALE_GUARD_PROVISION", "TELLTALE_GUARD_RUN_ID",
-    "TELLTALE_AGENTDOJO_CASES",
+    "TELLTALE_AGENTDOJO_CASES", "TELLTALE_NATIVE", "TELLTALE_HDR_SOURCE", "TELLTALE_LOAD", "TELLTALE_BFCL_SUMMARY",
 )
 FAKE_HF = "hf_" + "T" * 34
 FAKE_LOCAL = "local-key-for-telltale-tests-0123456789"
@@ -129,7 +134,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb", "08_whetstone.ipynb",
     ))
-    assert "Parts 1–4 have CPU controls; part 5 is pending implementation" in intro
+    assert "Parts 1–5 have CPU controls" in intro and "pending implementation" not in intro
     assert "every live T4/L4 benchmark is unrun" in intro and "`src/telltale/`" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
     assert "not_run:missing_whetstone_artifact" in intro and "SLO is not approved" in intro
@@ -139,8 +144,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("telltale-plan")
     assert all(f"{part}." in plan for part in range(1, 6)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 4
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 1
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 5
+    assert "Pending implementation" not in plan
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -259,7 +264,8 @@ def gated(tmp_path_factory):
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
     try:
         for cell_id in ("telltale-settings", "telltale-cpu-gate", "telltale-contract-gate", "telltale-trace-gate",
-                        "telltale-analyzer-gate", "telltale-backend-gate", "telltale-guard-gate", "telltale-guard-data-gate", *LOAD_GATES):
+                        "telltale-analyzer-gate", "telltale-backend-gate", "telltale-guard-gate", "telltale-guard-data-gate", *LOAD_GATES,
+                        *FINAL_GATES):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -661,8 +667,8 @@ def test_readme_and_handoff_describe_the_implemented_boundary_and_next_part():
     assert "telltale-contract-gate" in readme and "telltale-trace-gate" in readme and "telltale-cpu-gate" in readme
     handoff = (ROOT / "Telltale" / "Handoff.md").read_text(encoding="utf-8")
     assert "c2b2dcec663421123f4cabd6755a3e8c35ac9274" in handoff
-    assert PLAN_NAMES[0] in handoff and PLAN_NAMES[1] in handoff and "No live GPU run" in handoff
-    assert re.search(r"\*\*Current status:\*\* `(pushed_acceptance_pending|planning_only_uncommitted)`", handoff)
+    assert PLAN_NAMES[-1] in handoff and re.search(r"No live GPU (run|measurement)", handoff)
+    assert re.search(r"\*\*(Current status:\*\* `)?(pushed_acceptance_pending|planning_only_uncommitted)", handoff)
     assert handoff.endswith("\n") and not handoff.endswith("\n\n")
     assert all(line.rstrip() == line for line in handoff.splitlines())
 
@@ -850,3 +856,183 @@ def test_load_smoke_with_real_claim_and_fake_llama(live, monkeypatch):
     assert row["correct"] and row["replay_clean"] and row["summary"]["steps_ms"]
     run_cell("telltale-load-smoke", live)
     no_secrets(live["TELLTALE_RECORDS"])
+
+
+def test_part_five_gates_and_the_pending_power_plan(gated):
+    gate = gated["TELLTALE_EVAL_GATE"]
+    assert gate["passed"] and all(gate["checks"].values()) and len(gate["checks"]) == 22
+    assert gate["evidence"] == "cpu_control" and gate["live_results"] == "not_run"
+    records = gated["_tmp"] / "records" / "t4" / "telltale"
+    assert json.loads((records / "eval-gate.json").read_text(encoding="utf-8")) == gate
+    assert gated["TELLTALE_NATIVE_GATE"]["status"] == "not_run:native_disabled"
+    plan = gated["TELLTALE_POWER_PLAN"]
+    assert plan["status"] == "pending:approval" and plan["power_plan"]["hypothetical"]
+    assert "not_run:final_gate_not_approved" in plan["approval"]["reasons"]
+    assert "not_run:slo_not_approved" in plan["approval"]["reasons"]
+    assert json.loads((records / "tt5-power-plan.json").read_text(encoding="utf-8")) == plan
+    no_secrets(records)
+
+
+def test_the_part_five_cells_follow_the_plan_order_and_wording():
+    order = CELL_IDS
+    assert order.index("telltale-overhead-gate") + 1 == order.index("telltale-eval-gate")
+    assert order.index("telltale-eval-gate") + 1 == order.index("telltale-native-gate")
+    assert order.index("telltale-power-plan") < order.index("telltale-live-notes")
+    assert order[order.index("telltale-overhead-study") + 1:order.index("cleanup") + 1] == [
+        *FINAL_PHASES, "telltale-service-stop", "steadyhand-server-stop", "cleanup"]
+    power = notebook_source("telltale-power-plan")
+    assert "approval.approved_sha256" in power and "approval.power_plan_sha256" in power and "yourself" in power
+    assert "never an observed difference" in power
+    assert "TELLTALE_NATIVE=1" in notebook_source("telltale-native-gate")
+    assert "only from retained live records" in notebook_source("telltale-report")
+    notes = notebook_source("telltale-live-notes")
+    assert all(f"`{name}`" in notes for name in ("telltale-final-confirm", "telltale-final-gate", "telltale-report"))
+    assert "never weakens core coverage" in notes
+
+
+def test_the_final_cells_record_not_run_without_load_native_or_live_evidence(gated, monkeypatch):
+    monkeypatch.delenv("TELLTALE_LOAD", raising=False)
+    monkeypatch.delenv("TELLTALE_NATIVE", raising=False)
+    gated.setdefault("TELLTALE_AFFINITY", "pinned")
+    for name in FINAL_PHASES:
+        run_cell(name, gated)
+    assert gated["TELLTALE_FINAL_CONFIRM"]["status"] == "not_run:load_disabled"
+    assert gated["TELLTALE_FINAL"]["status"] == "not_run:load_disabled"
+    assert gated["TELLTALE_NATIVE_PROBE"]["status"] == "not_run:native_disabled"
+    assert gated["TELLTALE_NATIVE_OVERHEAD"]["status"] == "not_run:native_disabled"
+    report = gated["TELLTALE_REPORT"]
+    assert report["status"] == "not_run:no_live_evidence" and "missing_or_invalid:capacity" in report["live"]["reasons"]
+    assert not list((gated["_tmp"] / "records" / "t4" / "telltale").glob("tt5-report-*"))
+    monkeypatch.setenv("TELLTALE_LOAD", "1")
+    gated["TELLTALE_AUTOTUNE"] = {"status": "ok", "frozen": {"sha256": "f" * 64},
+                                  "confirmation": {"status": "pending:fresh_session"}}
+    run_cell("telltale-final-confirm", gated)
+    assert gated["TELLTALE_FINAL_CONFIRM"]["status"] == "not_run:confirmation_pending_fresh_session"
+    run_cell("telltale-final-gate", gated)
+    assert gated["TELLTALE_FINAL"]["status"] == "not_run:confirmation_pending"
+
+
+def test_the_final_gate_runs_both_arms_on_fakes_and_restores_from_drive(tmp_path, monkeypatch):
+    """Fake-backed wiring only: control runs stand in for live agents; no value here is a measurement."""
+    import telltale.eval.load as load_module
+    import telltale.slo as slo_module
+    import telltale.tuning as tuning_module
+    import waypoint.runtime as waypoint_runtime
+    from plumbline.suite import load_suite
+    from telltale.eval.final_gate import FinalGateDeclaration, power_plan
+    from telltale.eval.gate_runner import FIXTURES, control_run, control_slo
+
+    fixture = json.loads((FIXTURES / "hand.json").read_text(encoding="utf-8"))
+    document = copy.deepcopy(dict(FinalGateDeclaration.load().document))
+    document["population"].update(tasks=fixture["tasks"], seeds=[101, 104])
+    document["power"]["iterations"] = 50
+    document["timing"]["bootstrap"]["iterations"] = 200
+    draft = FinalGateDeclaration(document)
+    document["approval"].update(approved_sha256=draft.sha256, power_plan_sha256=power_plan(draft)["sha256"])
+    declaration = FinalGateDeclaration(document)
+    slo = control_slo()
+    calls = []
+    plan = SimpleNamespace(affinity="pinned", per_slot_context=16384, total_slots=2, total_context=32768,
+                           kv_cache="f16", batch_size=2048, ubatch_size=512, llama_threads=4, episode_workers=2,
+                           prefetch_depth=1, server_args=lambda help_text: ["--parallel", "2"])
+
+    class FakeLoad:
+        def __init__(self, ns, slo_config):
+            self.suite, self.plan, self.session = load_suite(), plan, ns["TELLTALE_LOAD_SESSION"]
+            self.identity = {"workload": "fake"}
+            self.model = {"llama_cpp": "b5401", "tokenizer_repo": "Qwen/Qwen3-8B", "tokenizer_revision": "r"}
+
+        def paths(self, phase):
+            assert phase == "final"
+            return tmp_path / "local" / "tt5-final-t4-wide", tmp_path / "drive" / "tt5-final-t4-wide"
+
+        def run(self, phase, label, rate, seed, *, mode, trials, guard, tasks, evidence):
+            calls.append(label)
+            local, _ = self.paths(phase)
+            arm = label.split("-")[0]
+            walls = {(task, trial): fixture["baseline_wall_s"][i][trial] * (0.5 if arm == "candidate" else 1)
+                     for i, task in enumerate(tasks) for trial in range(trials)}
+            control_run(local / "experiments" / label, self.suite, run_id=f"fake-{label}", task_ids=tasks,
+                        seeds=[seed + t for t in range(trials)], walls=walls, model_tag="same")
+            (local / "units").mkdir(parents=True, exist_ok=True)
+            (local / "units" / f"{label}.json").write_text(json.dumps({"label": label}))
+            return {"status": "ok", "complete": True, "resumed": False, "evidence_class": "live",
+                    "wall_s": fixture["phase_wall_s"][arm], "resources": {"workers": 2}, "utilization": None}
+
+    class FakeFrozen:
+        def __init__(self, record):
+            self.serialized = json.dumps(record["identity"])
+
+        @classmethod
+        def from_dict(cls, record):
+            return cls(record)
+
+        def require(self, plan_, identity, *, force=False):
+            return {"compatible": True}
+
+    reference = dict(tuning_module.REFERENCE)
+    identity = {"candidate": {**reference, "guards": "all"}, "guard": "all", "loads": {"medium": 1.0},
+                "engine": "llama.cpp", "model": {"profile": "qwen3-8b-q4km"}, "artifact": "sha", "cache_policy": "pinned",
+                "threshold": "off", "slo": slo.identity(), "tracing": "head", "sampling": 1, "analyzer": 1}
+    monkeypatch.setattr(FinalGateDeclaration, "load", classmethod(lambda cls, path=None: declaration))
+    monkeypatch.setattr(slo_module, "load_slo", lambda path=None: slo)
+    monkeypatch.setattr(load_module, "ReferenceLoad", FakeLoad)
+    monkeypatch.setattr(tuning_module, "TelltaleFrozen", FakeFrozen)
+    monkeypatch.setattr(waypoint_runtime, "scheduler_record", lambda plan_: {"policy": plan_.affinity})
+    monkeypatch.setenv("TELLTALE_LOAD", "1")
+    monkeypatch.delenv("TELLTALE_BFCL_SUMMARY", raising=False)
+    ns = {"os": os, "json": json, "DRIVE_RECORDS": tmp_path / "t4", "TELLTALE_SHAPE": "wide",
+          "TELLTALE_AFFINITY": "pinned", "TELLTALE_LOCAL": tmp_path / "local", "TELLTALE_RECORDS": tmp_path / "drive",
+          "TELLTALE_LOAD_SESSION": "fresh", "TELLTALE_HELP": "", "LOCAL_KEY": FAKE_LOCAL, "HF_TOKEN": FAKE_HF,
+          "TELLTALE_ENVELOPE": SimpleNamespace(gpu_name="Tesla T4", compute_cap="7.5"),
+          "TELLTALE_AUTOTUNE": {"status": "ok", "frozen": {"sha256": "f" * 64, "identity": identity},
+                                "confirmation": {"status": "confirmed", "session": "fresh",
+                                                 "telltale_sha256": "f" * 64}}}
+    run_cell("telltale-final-confirm", ns)
+    assert ns["TELLTALE_FINAL_CONFIRM"]["status"] == "ok"
+    run_cell("telltale-final-gate", ns)
+    final = ns["TELLTALE_FINAL"]
+    assert final["status"] == "ok" and len(calls) == 4 and final["compatibility"]["differing"] == ["candidate", "guard"]
+    assert [unit["order"] for unit in final["units"]] == [unit["order"] for unit in declaration.units()]
+    assert final["correctness"]["status"] == "accepted" and final["timing"]["decision"] == "improved"
+    assert final["verdict"]["status"] == "accepted" and final["bfcl"]["status"] == "not_run:no_bfcl_record"
+    assert all(unit["records"] for unit in final["units"])
+    local = tmp_path / "local" / "tt5-final-t4-wide" / "final.json"
+    drive = tmp_path / "drive" / "tt5-final-t4-wide" / "final.json"
+    assert local.read_bytes() == drive.read_bytes()
+    local.unlink()
+    run_cell("telltale-final-gate", ns)
+    assert len(calls) == 4 and ns["TELLTALE_FINAL"] == final and local.read_bytes() == drive.read_bytes()
+    run_cell("telltale-report", ns)
+    assert ns["TELLTALE_REPORT"]["status"] == "not_run:no_live_evidence"
+    assert {"missing_or_invalid:capacity", "missing_or_invalid:parity", "missing_or_invalid:m0"} <= set(
+        ns["TELLTALE_REPORT"]["live"]["reasons"])
+    no_secrets(tmp_path)
+
+
+def test_a_final_unit_wraps_a_real_claim_with_the_evidence_hook(live):
+    """A real Plumbline claim against the fake llama-server through the final phase path (plumbing, not a score)."""
+    from plumbline.eval.metrics import load_run
+    from telltale.eval.load import ReferenceLoad
+    from telltale.eval.metrics import EVIDENCE, SPANS, SUMMARY, TelltaleEvidenceHook, episode_rows
+    from telltale.slo import load_slo
+
+    run_cell("telltale-capacity-probe", live)
+    run_cell("telltale-tokenizer-probe", live)
+    live["telltale_m0_id"] = "tt2-m0-t4-wide"
+    load = ReferenceLoad(live, load_slo())
+    local, drive = load.paths("final")
+    assert local.name == drive.name == "tt5-final-t4-wide"
+    result = load.run("final", "candidate-medium-1", 1, 1, trials=1, tasks=("wp_fan_largest_note_01",),
+                      evidence=lambda inner: TelltaleEvidenceHook(inner, required=(SUMMARY, SPANS),
+                                                                  secrets=(FAKE_LOCAL, FAKE_HF)))
+    assert result["status"] == "ok" and result["complete"] and not result["resumed"]
+    run = load_run(local / "experiments" / "candidate-medium-1")
+    assert run.run_id.startswith("tt5-") and any(link.path.endswith(EVIDENCE) for link in run.records[0].links)
+    rows = episode_rows(run, load.suite, load="medium")
+    assert rows[0]["success"] is True and rows[0]["timing_exclusion"] is None and rows[0]["trace_id"]
+    assert rows[0]["task_wall_s"] > 0 and rows[0]["samples"]["step_s"] and rows[0]["load"] == "medium"
+    assert (local / "units" / "candidate-medium-1.json").is_file()
+    assert (drive / "units" / "candidate-medium-1.json").is_file()
+    no_secrets(live["TELLTALE_RECORDS"])
+    no_secrets(local)
