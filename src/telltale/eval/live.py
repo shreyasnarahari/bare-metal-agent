@@ -24,7 +24,13 @@ from ..recording import OtlpJsonExporter, read_spans
 from ..trace_store import TraceStore
 from ..waterfall import report
 
-PHASES = ("observability-provision", "vllm-capability-probe", "serving-bringup", "m0-baseline", "analyzer-smoke")
+PHASES = (
+    "observability-provision",
+    "vllm-capability-probe",
+    "serving-bringup",
+    "m0-baseline",
+    "analyzer-smoke",
+)
 
 
 def publish(source, destination):
@@ -228,7 +234,8 @@ class Session:
             not gpu
             or any(s["gaps"] for s in gpu)
             or max(
-                b - a for a, b in zip([start] + [s["time_ns"] for s in gpu], [s["time_ns"] for s in gpu] + [end])
+                b - a
+                for a, b in zip([start] + [s["time_ns"] for s in gpu], [s["time_ns"] for s in gpu] + [end])
             )
             > 250_000_000
         ):
@@ -321,13 +328,133 @@ def smoke_export(session, run, drive, plan):
         parquet = runtime.submit_io(store.export, staging / "traces.parquet", 64 * 1024**2, session.python)
         result = runtime.submit_cpu(replay, store.path, manifest).result()
         report(staging, records, result)
-        write_json_durably(staging / "evidence.json", dict(parquet=parquet.result(), manifest=manifest, **join))
+        write_json_durably(
+            staging / "evidence.json", dict(parquet=parquet.result(), manifest=manifest, **join)
+        )
         checkpoint = runtime.submit_io(publish, staging, drive).result()
         write_json_durably(
             receipt,
             dict(
-                checkpoint=checkpoint, manifest=manifest_sha256(manifest), source=source, sqlite=digest(store.path)
+                checkpoint=checkpoint,
+                manifest=manifest_sha256(manifest),
+                source=source,
+                sqlite=digest(store.path),
             ),
         )
         staging.rename(output)
     return result
+
+
+def load_phase(name, ns):
+    """Run only explicitly enabled local phases. Missing inputs stay visible."""
+    from .load import ReferenceLoad, checkpoint, repeatability
+    from ..load import ArrivalSpec, TranscriptTrafficDriver, guidellm
+    from ..load.arrivals import levels
+    from ..load.journals import JournalWorkload
+    from ..slo import load_slo
+    from ..tuning import GRID, TelltaleFrozen
+
+    pending = dict(version=1, status="not_run:load_disabled", stage="unscored")
+    if os.getenv("TELLTALE_LOAD") != "1":
+        return pending
+    load = ReferenceLoad(ns, load_slo())
+    phase = "overhead" if name == "overhead-study" else "load" if name.startswith("load-") else "tuning"
+    root, drive = load.paths(phase)
+
+    def retain(filename, identity, execute):
+        return checkpoint(root / filename, drive / filename, dict(load.identity, inputs=identity), execute)
+
+    if name == "load-smoke":
+        source = os.getenv("TELLTALE_TRAFFIC")
+        agent = load.run("load", "smoke", 1, GRID["seeds"][0], trials=1)
+        if not source:
+            return dict(pending, status="ineligible:missing_rendered_prompt", agent=agent)
+        declaration = Path(source).resolve()
+        data = json.loads(declaration.read_text())
+        workload = JournalWorkload.read(
+            declaration.parent / data["journal"],
+            approved_root=declaration.parent,
+            journal_sha256=data["journal_sha256"],
+            manifest_sha256=data["manifest_sha256"],
+            rendered=data["rendered"],
+        )
+
+        def send():
+            server = ns["telltale_activate"](load.plan)
+            driver = TranscriptTrafficDriver(
+                server.base_url, phase="transcript", model=load.model["repo"], key=ns["LOCAL_KEY"]
+            )
+            return driver.run([workload], ArrivalSpec(1, 1, 1))
+
+        transcript = retain("transcript.json", digest(declaration), send)
+        ready = agent["complete"] and all(r["status"] == "ok" for r in transcript["rows"])
+        return dict(
+            version=1,
+            status="ok" if ready else "infrastructure",
+            scope="declared_subset",
+            agent=agent,
+            transcript=transcript,
+            requests_per_task=len(workload.prompts),
+        )
+    smoke = ns["TELLTALE_LOAD_SMOKE"]
+    if smoke["status"] != "ok":
+        return dict(pending, status="not_run:load_smoke")
+    if name == "load-autotune":
+        python = os.getenv("TELLTALE_GUIDELLM_PYTHON")
+        if not python:
+            return dict(pending, status="unsupported:guidellm")
+        if not os.getenv("TELLTALE_LOAD_TOKENIZER"):
+            return dict(pending, status="unsupported:tokenizer")
+
+        def sweep():
+            server = ns["telltale_activate"](load.plan)
+            tokenizer = os.getenv("TELLTALE_LOAD_TOKENIZER")
+            if not tokenizer:
+                return dict(pending, status="unsupported:tokenizer")
+            rows = guidellm.run(python, server.base_url, key=ns["LOCAL_KEY"], tokenizer=tokenizer)
+            try:
+                rates = levels(rows, requests_per_task=smoke["requests_per_task"])
+            except ValueError:
+                return dict(pending, status="insufficient_evidence", sweep=rows)
+            return dict(version=1, status="ok", sweep=rows, loads=rates, stage="unscored")
+
+        result = retain("loads.json", smoke["requests_per_task"], sweep)
+        if result["status"] == "ok":
+            repeats = [
+                load.run("load", f"repeat-{i}", result["loads"]["medium"], GRID["seeds"][0]) for i in range(3)
+            ]
+            result.update(repeats=repeats, repeatability=repeatability(repeats, load.slo))
+        return result
+    levels_record = ns["TELLTALE_LOAD_AUTOTUNE"]
+    if levels_record["status"] != "ok":
+        return dict(pending, status="not_run:loads")
+    rates = levels_record["loads"]
+    if name == "autotune":
+        matrix = retain("matrix.json", rates, lambda: load.matrix(rates))
+        if not matrix["selected"]:
+            return dict(pending, status="insufficient_evidence", goodput_winner=matrix["goodput_winner"])
+        frozen = retain("frozen.json", matrix["selected"], lambda: load.freeze(matrix, rates).as_dict())
+        confirmation = {"status": "pending:fresh_session"}
+        if frozen["identity"]["session"] != load.session:
+            confirmation = retain(
+                "confirmation-" + load.session + ".json",
+                frozen["sha256"],
+                lambda: load.confirm(TelltaleFrozen.from_dict(frozen)),
+            )
+        return dict(
+            version=1,
+            status="ok",
+            stage="unscored",
+            frozen=frozen,
+            confirmation=confirmation,
+            goodput_winner=matrix["goodput_winner"],
+        )
+    if name == "tuning-matrix":
+        return retain("matrix.json", rates, lambda: load.matrix(rates))
+    if name != "overhead-study":
+        raise ValueError("invalid_workload:phase")
+    winner = ns["TELLTALE_AUTOTUNE"]
+    if winner["status"] != "ok":
+        return dict(pending, status="not_run:no_frozen_candidate")
+    frozen = TelltaleFrozen.from_dict(winner["frozen"])
+    return retain("overhead.json", winner["frozen"]["sha256"], lambda: load.overhead(frozen))

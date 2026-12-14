@@ -394,7 +394,9 @@ class _Runner:
     def __init__(self, suite: Suite, manifest: RunManifest, *, run_dir: Path, client_factory: Callable[..., Any],
                  runtime: WaypointRuntime | None, backend: Any, capacity: CapacityGate | None, retries: int,
                  abort_limit: int | None, secrets: Sequence[str], sleep: Callable[[float], None], max_tokens: int,
-                 on_unit: Callable[[UnitResult], None] | None, journal: WaypointRunJournal, store: CheckpointStore) -> None:
+                 on_unit: Callable[[UnitResult], None] | None, journal: WaypointRunJournal, store: CheckpointStore,
+                 episode_controls: Any = None) -> None:
+        self.episode_controls = episode_controls
         self.suite, self.manifest, self.run_dir = suite, manifest, run_dir
         self.client_factory, self.runtime, self.backend, self.capacity = client_factory, runtime, backend, capacity
         self.retries, self.secrets, self.sleep, self.max_tokens, self.on_unit = retries, secrets, sleep, max_tokens, on_unit
@@ -474,6 +476,10 @@ class _Runner:
         client = self.runtime.client(inner, owner, purpose=Purpose.AGENT, pass_slot=pass_slot,
                                      cap=task.max_steps * 2 + 2) if self.runtime is not None else inner
         serving = self.manifest.serving
+        controls = self.episode_controls
+        gateway = controls.gateway if controls else None
+        if gateway is not None:
+            inputs.security = replace(inputs.security, guard_policy=gateway.guardrail_policy())
         episode = _episode_manifest(client, inputs, backend=self.backend, serving=serving)
         journal_path = self.journal_dir / f"{episode.episode_id}.jsonl"
         child_manifest = manifest_path_for(journal_path)
@@ -495,7 +501,8 @@ class _Runner:
                 guard_limit=DEFAULT_GUARD_LIMIT, secrets=self.secrets, run_label=inputs.run_label,
                 server_parallel=serving.get("total_slots"), context_size=serving.get("total_context"),
                 faults=inputs.faults, recovery=strategy_for(DEFAULT_RECOVERY), sleep=self.sleep, security=inputs.security,
-                backend=self.backend if sandbox else None,
+                backend=self.backend if sandbox else None, guards=gateway,
+                executor=controls.executor if controls else None,
             )
             if self.runtime is not None:
                 # The episode's model calls are over: free its pinned slot before scoring and replay verification.
@@ -510,6 +517,8 @@ class _Runner:
                     inputs.store = self.suite.fixtures.store(task.fixture_id)
                     replay_episode(journal_path, store=inputs.store, registry=inputs.registry)
             records = read_journal(journal_path)
+            if controls:
+                controls.retain(journal_path, records)
             evidence = None
             if sandbox:
                 evidence = capture_sandbox_evidence(task, self.suite, self.backend, episode.episode_id, records)
@@ -630,6 +639,7 @@ def run_react_baseline(
     sleep: Callable[[float], None] = no_sleep,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     on_unit: Callable[[UnitResult], None] | None = None,
+    episode_controls: Any = None,
     only: Collection[str] | None = None,
 ) -> BaselineRun:
     """Run every unit of ``manifest`` not already complete; resumable, claimed, and replay-verified.
@@ -674,7 +684,7 @@ def run_react_baseline(
                        segment=journal.state.segments + 1, pending=len(pending), done=len(done))
     runner = _Runner(suite, manifest, run_dir=run_dir, client_factory=client_factory, runtime=runtime, backend=backend,
                      capacity=capacity, retries=retries, abort_limit=abort_limit, secrets=secrets, sleep=sleep,
-                     max_tokens=max_tokens, on_unit=on_unit, journal=journal, store=store)
+                     max_tokens=max_tokens, on_unit=on_unit, journal=journal, store=store, episode_controls=episode_controls)
     if runtime is not None:
         runtime.run_units(
             pending, lambda unit, owner, files: runner.run_unit(unit, owner, next_attempt[unit.unit_id], files),

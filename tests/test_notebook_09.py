@@ -1,5 +1,5 @@
 """Structure, canonical cells, honesty, plan documents, the real CPU gates, and fake-backed live wiring of the Telltale
-notebook (parts 1-3 implemented; parts 4-5 pending; every live T4/L4 benchmark unrun)."""
+notebook (parts 1-4 CPU controls; part 5 pending; every live T4/L4 benchmark unrun)."""
 
 import ast
 import copy
@@ -25,6 +25,9 @@ SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup
 LIVE_CELLS = ("telltale-capacity-probe", "telltale-tokenizer-probe", "telltale-trace-smoke")
 GUARD_LIVE_CELLS = ("telltale-guard-provision", "telltale-guard-fit", "telltale-guard-eval", "telltale-agentdojo-guard-eval",
                     "telltale-guard-overhead-smoke")
+LOAD_GATES = ("telltale-load-gate", "telltale-tuning-gate", "telltale-overhead-gate")
+LOAD_PHASES = ("telltale-load-smoke", "telltale-load-autotune", "telltale-autotune", "telltale-tuning-matrix",
+               "telltale-overhead-study")
 CELL_IDS = [
     "introduction",
     "environment",
@@ -42,6 +45,7 @@ CELL_IDS = [
     "telltale-backend-gate",
     "telltale-guard-gate",
     "telltale-guard-data-gate",
+    *LOAD_GATES,
     "telltale-live-notes",
     *LIVE_CELLS[:2],
     "telltale-observability-provision",
@@ -51,6 +55,7 @@ CELL_IDS = [
     LIVE_CELLS[2],
     "telltale-analyzer-smoke",
     *GUARD_LIVE_CELLS,
+    *LOAD_PHASES,
     "telltale-service-stop",
     "steadyhand-server-stop",
     "cleanup",
@@ -124,7 +129,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb", "08_whetstone.ipynb",
     ))
-    assert "Parts 1–3 are implemented on CPU; parts 4–5 are pending implementation" in intro
+    assert "Parts 1–4 have CPU controls; part 5 is pending implementation" in intro
     assert "every live T4/L4 benchmark is unrun" in intro and "`src/telltale/`" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
     assert "not_run:missing_whetstone_artifact" in intro and "SLO is not approved" in intro
@@ -134,8 +139,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("telltale-plan")
     assert all(f"{part}." in plan for part in range(1, 6)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 3
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 2
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 4
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 1
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -254,7 +259,7 @@ def gated(tmp_path_factory):
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
     try:
         for cell_id in ("telltale-settings", "telltale-cpu-gate", "telltale-contract-gate", "telltale-trace-gate",
-                        "telltale-analyzer-gate", "telltale-backend-gate", "telltale-guard-gate", "telltale-guard-data-gate"):
+                        "telltale-analyzer-gate", "telltale-backend-gate", "telltale-guard-gate", "telltale-guard-data-gate", *LOAD_GATES):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -269,7 +274,7 @@ def gated(tmp_path_factory):
 def test_the_real_cpu_gate_executes_existing_components_and_records_part_1(gated):
     status = gated["TELLTALE_STATUS"]
     assert status["passed"] is True
-    assert status["implementation_present"] is True and status["implementation_status"] == "part_3_implemented"
+    assert status["implementation_present"] is True and status["implementation_status"] == "part_4_implemented"
     assert status["existing_suite"]["tasks"] == 60 and status["golden_replays"] == 3
     assert status["existing_scripted_baseline"] == {
         "tasks_run": 2, "replayed": 2, "evidence": "cpu_scripted_control_only",
@@ -803,4 +808,45 @@ def test_the_guard_eval_agentdojo_and_overhead_cells_drive_a_fake_ready_gateway(
     assert all(arm["n"] == 3 for arm in overhead["arms"].values())  # three model requests: three step boundaries
     assert live["TELLTALE_GUARD_DRIVER"].closed
     gateway.close()
+    no_secrets(live["TELLTALE_RECORDS"])
+
+
+def test_load_controls_and_disabled_phases(gated, monkeypatch):
+    monkeypatch.delenv("TELLTALE_LOAD", raising=False)
+    for name in LOAD_GATES:
+        record = gated[name.upper().replace("-", "_")]
+        assert record["passed"] and record["live_results"] == "not_run"
+    for name in LOAD_PHASES:
+        run_cell(name, gated)
+        assert gated[name.upper().replace("-", "_")]["status"] == "not_run:load_disabled"
+
+
+def test_load_smoke_with_real_claim_and_fake_llama(live, monkeypatch):
+    from telltale.eval.load import ReferenceLoad
+    run_cell("telltale-capacity-probe", live)
+    run_cell("telltale-tokenizer-probe", live)
+    live["telltale_m0_id"] = "tt2-m0-t4-wide"
+    monkeypatch.setenv("TELLTALE_LOAD", "1")
+    monkeypatch.delenv("TELLTALE_TRAFFIC", raising=False)
+    monkeypatch.setattr(ReferenceLoad, "tasks", ("wp_fan_largest_note_01",))
+    run_cell("telltale-load-smoke", live)
+    result = live["TELLTALE_LOAD_SMOKE"]
+    assert result["status"] == "ineligible:missing_rendered_prompt"
+    assert result["agent"]["claims"] == 1
+    from telltale.tuning import REFERENCE, TelltaleFrozen, confirm_frozen
+    from telltale.slo import load_slo
+    load = ReferenceLoad(live, load_slo())
+    selected = dict(settings=REFERENCE, units=[result["agent"]], score={"eligible": True})
+    frozen = load.freeze(dict(selected="test", candidates={"test": selected}), {"medium": 1})
+    saved = json.loads(json.dumps(frozen.as_dict()))
+    restored = TelltaleFrozen.from_dict(saved)
+    assert restored.require(load.plan, saved["identity"])["compatible"]
+    with pytest.raises(ValueError, match="fresh_session"):
+        confirm_frozen(restored, load.plan, saved["identity"], None)
+    with pytest.raises(ValueError, match="sampling"):
+        restored.require(load.plan, dict(saved["identity"], sampling=0))
+    assert not restored.require(load.plan, dict(saved["identity"], sampling=0), force=True)["compatible"]
+    row = result["agent"]["rows"][0]
+    assert row["correct"] and row["replay_clean"] and row["summary"]["steps_ms"]
+    run_cell("telltale-load-smoke", live)
     no_secrets(live["TELLTALE_RECORDS"])

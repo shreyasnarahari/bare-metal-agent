@@ -1,0 +1,1 @@
+{"group":"tracing","arm":"off","resources":{"policy":"pinned","workers":2},"frozen_sha256":"control","wall_s":1,"evidence_class":"cpu_control","rows":[{"task":"example","mode":"react","trial":0,"seed":7,"condition":"clean","repeat":0,"load":"low","wall_ms":100,"steps_ms":[20,80],"sampled":false,"dropped":false,"guard_overlap_ms":0,"correct":true,"replay_clean":true}]}

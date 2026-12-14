@@ -127,7 +127,13 @@ def rederive_unit(run_dir: Path, recorded: UnitResult, suite: Suite, manifest: R
     sandbox = task.environment is Environment.SANDBOX
     fixture_id = "store_v1" if sandbox else task.fixture_id
     store, before = suite.fixtures.store(fixture_id), suite.fixtures.store(fixture_id)
-    replay_episode(journal, store=store, registry=registry_for(task.environment))
+    if (child.security_config or {}).get("guard_policy"):
+        from telltale.load.controls import recorded_gateway
+
+        with recorded_gateway(journal) as gateway:
+            replay_episode(journal, store=store, registry=registry_for(task.environment), guards=gateway)
+    else:
+        replay_episode(journal, store=store, registry=registry_for(task.environment))
     records = read_journal(journal)
     if records[0]["episode_id"] != recorded.episode_id:
         raise UnitReplayMismatch(recorded.unit_id, "episode_id", "the journal belongs to another episode")

@@ -272,6 +272,11 @@ class GuardGateway:
     def memory_redactor(self, *, secrets: Sequence[str] = ()) -> MemoryRedactor:
         return MemoryRedactor(self, secrets=secrets)
 
+    def settled_verdict(self, request_sha256: str, occurrence: int) -> dict[str, Any]:
+        """Snapshot an already settled verdict for an episode-local replay record."""
+        with self._lock:
+            return dict(self._settled[request_sha256, occurrence])
+
     def summary(self) -> dict[str, Any]:
         with self._lock:
             return {"gateway_sha256": self.identity_sha256, "stats": dict(sorted(self.stats.items())),

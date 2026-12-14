@@ -218,6 +218,7 @@ class ModelBroker:
     secrets: Sequence[str] = ()
     max_tokens: int = 512
     retries: int = DEFAULT_RETRIES
+    episode_controls: Any = None
 
 
 AGENT_RECORD_FIELDS = ("episode_id", "task_id", "mode", "trial", "runner", "run_dir", "waypoint_run_id",
@@ -395,7 +396,7 @@ class OwnSuiteAdapter:
             if self.condition is not None:
                 factory = self.condition.wrap_factory(factory)
             run = run_react_baseline(
-                source, manifest, run_dir=run_dir, client_factory=factory,
+                source, manifest, run_dir=run_dir, client_factory=factory, episode_controls=broker.episode_controls,
                 runtime=broker.runtime, backend=self.backend, capacity=broker.capacity, retries=broker.retries,
                 secrets=broker.secrets, max_tokens=broker.max_tokens, only={unit.unit_id},
             )

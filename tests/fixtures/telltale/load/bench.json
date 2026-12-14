@@ -1,0 +1,1 @@
+{"completed":1,"request_goodput":0.5,"mean_ttft_ms":10,"mean_tpot_ms":5,"mean_itl_ms":5,"mean_e2el_ms":15,"mean_client_queue_time_ms":200,"mean_e2el_including_client_queue_ms":215,"start_times":[2],"queue_times":[0.2],"ttfts":[0.01],"itls":[[0.005]],"spec_decode_num_drafts":2,"spec_decode_draft_tokens":6,"spec_decode_accepted_tokens":4}

@@ -545,7 +545,8 @@ class EpisodeRunner:
 
     # Running
 
-    def run(self, *, only: Collection[str] | None = None) -> RunReport:
+    def run(self, *, only: Collection[str] | None = None,
+            before_claim: Callable[[str], None] | None = None) -> RunReport:
         """Claim and run pending episodes (restricted to ``only``) on ``workers`` threads until none is left."""
         report = RunReport()
         started = time.monotonic()
@@ -562,7 +563,16 @@ class EpisodeRunner:
         with ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="plumbline-episode") as pool:
             while True:
                 while error is None and not self._stop.is_set() and len(in_flight) < self.workers:
-                    claim = self.queue.claim(only=only, attempt_dir=attempt_relative)
+                    allowed = only
+                    if before_claim is not None:
+                        # No claim or SQLite transaction is held while waiting for an arrival.
+                        allowed = self.queue.pending_ids(1, only=only)
+                        if not allowed:
+                            break
+                        before_claim(allowed[0])
+                        if self._stop.is_set():
+                            break
+                    claim = self.queue.claim(only=allowed, attempt_dir=attempt_relative)
                     if claim is None:
                         break
                     report.claims += 1

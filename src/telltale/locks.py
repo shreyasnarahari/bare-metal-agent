@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCK_PATH = ROOT / "evaluation" / "locks" / "telltale.json"
 LOCK_VERSION = 1
 TOP_FIELDS = ("version", "inspected_utc", "note", "references", "packages", "semconv", "w3c", "vllm_tracing",
-              "models", "brief", "observability", "guards")
+              "models", "brief", "observability", "guards", "benchmarks")
 GUARD_MODELS = ("deberta-v3-base-prompt-injection-v2", "qwen3guard-gen-0.6b", "qwen3guard-gen-4b", "qwen3guard-stream-0.6b")
 GUARD_DATASETS = ("deepset-prompt-injections", "jbb-behaviors", "wildguardmix", "xstest", "toxic-chat")
 REFERENCES = ("plumbline_lock", "whetstone_lock")
@@ -94,7 +94,7 @@ def check_lock(document: Any) -> None:
                 or not _COMMIT.fullmatch(asset["commit"]) or not _SHA256.fullmatch(asset["sha256"])
                 or not _SHA256.fullmatch(asset["executable_sha256"])):
             raise LockError("invalid release", field=f"observability/assets/{name}")
-    for name in ("obs", "vllm"):
+    for name in ("obs", "vllm", "guidellm"):
         for package, digest in obs["environments"][name].items():
             if not re.fullmatch(r"[a-z0-9.-]+==[a-z0-9.+]+", package) or not _SHA256.fullmatch(digest):
                 raise LockError("invalid wheel", field=f"observability/environments/{name}/{package}")
@@ -139,6 +139,14 @@ def check_lock(document: Any) -> None:
         if not _SHA256.fullmatch(str(model.get("config_sha256", ""))) or not model.get("weights_sha256"):
             raise LockError("a locked model names its config and weight hashes", field=f"models/{key}")
     check_guards(document["guards"])
+    drivers = document["benchmarks"]
+    if (drivers.get("vllm_commit") != references["plumbline_lock"]["pins"]["/vllm/commit"]
+            or not _COMMIT.fullmatch(drivers.get("guidellm_commit", ""))
+            or len(drivers.get("files", {})) != 4
+            or not all(_SHA256.fullmatch(v) for v in drivers["files"].values())
+            or obs["environments"]["guidellm"].get("guidellm==0.9.0") !=
+            "a59bbfcfac3edf5f53f37654d12136a8468236c9cd16d9f2534d5363e85aa673"):
+        raise LockError("invalid benchmark pin", field="benchmarks")
 
 
 def _files(files: Any, field: str) -> None:

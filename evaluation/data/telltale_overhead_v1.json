@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "tracing": ["off", "head10", "head100", "content"],
+  "guards": ["off", "prompt_injection", "qwen3guard", "pii", "all"],
+  "minimum_pairs": 100,
+  "bootstrap": {"seed": 20261115, "draws": 1000},
+  "targets": {"head100_percent": 1, "qwen3guard_short_ms": 40, "all_ms": 80}
+}

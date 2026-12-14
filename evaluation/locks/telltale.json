@@ -43,7 +43,10 @@
         "opentelemetry-sdk": "39a60b871ead2d8679c355e1e03c03ad95a4815c36b7f6d62c9d7bcc2a72a80b",
         "opentelemetry-exporter-otlp-proto-grpc": "3a55e38bf05e1cb8dc90279e92ad4f38d16f5b2cfc664896cce3c330879c5385"
       },
-      "used_interfaces": ["opentelemetry.trace.propagation.tracecontext.TraceContextTextMapPropagator.inject", "opentelemetry.trace.propagation.tracecontext.TraceContextTextMapPropagator.extract"],
+      "used_interfaces": [
+        "opentelemetry.trace.propagation.tracecontext.TraceContextTextMapPropagator.inject",
+        "opentelemetry.trace.propagation.tracecontext.TraceContextTextMapPropagator.extract"
+      ],
       "status": "live_environment_only_not_core"
     }
   },
@@ -61,8 +64,14 @@
   },
   "w3c": {
     "traceparent_version": "00",
-    "known_flags": ["00", "01"],
-    "propagated_headers": ["traceparent", "tracestate"],
+    "known_flags": [
+      "00",
+      "01"
+    ],
+    "propagated_headers": [
+      "traceparent",
+      "tracestate"
+    ],
     "tracestate_max_members": 32,
     "tracestate_max_bytes": 512
   },
@@ -72,7 +81,10 @@
       "vllm/tracing/otel.py": "481f62779faa29b87a5b7a1f003a90b94eec81d84fbe6fd8e4e2e843297149bf",
       "vllm/tracing/utils.py": "889bce0fdf8e6a13380b32a58ce133401d80623f463b88c37b54a1e504d12fc4"
     },
-    "allowlisted_headers": ["traceparent", "tracestate"],
+    "allowlisted_headers": [
+      "traceparent",
+      "tracestate"
+    ],
     "slot_ids": "none: vLLM requests never carry a llama.cpp id_slot"
   },
   "models": {
@@ -80,7 +92,10 @@
       "repo": "Qwen/Qwen3-8B-FP8",
       "revision": "220b46e3b2180893580a4454f21f22d3ebb187d3",
       "config_sha256": "79e454d6cc36c41ab0e9418c8f78a033afa9ac88e5a58d67c1471de315c8d29a",
-      "weights_sha256": ["83bb444edc7d4a1ed91ab67ad19620e2ed74724cdd62ede330fcaa7748c64404", "c59d27856ca358b24770802ea52f1785258830f61ff3ac72a4b3896fad648f9b"],
+      "weights_sha256": [
+        "83bb444edc7d4a1ed91ab67ad19620e2ed74724cdd62ede330fcaa7748c64404",
+        "c59d27856ca358b24770802ea52f1785258830f61ff3ac72a4b3896fad648f9b"
+      ],
       "quantization": "fp8_dynamic_w8a8",
       "engine": "vllm",
       "note": "the pinned hardware table marks Turing unsupported and Ada supported; the actual startup/kernel log decides"
@@ -89,7 +104,9 @@
       "repo": "Qwen/Qwen3-4B-Instruct-2507-FP8",
       "revision": "8591804019c8b22094c3b5b4454e0edc05dffc98",
       "config_sha256": "46c086c1975c333a0c1423371a711d9927179c01b54a7b7c308a8e90ac9030ee",
-      "weights_sha256": ["b6154d74332140fd6dfbfbe70bbb3650dd6955861132bd59dda6789e6322b485"],
+      "weights_sha256": [
+        "b6154d74332140fd6dfbfbe70bbb3650dd6955861132bd59dda6789e6322b485"
+      ],
       "quantization": "fp8",
       "engine": "vllm",
       "note": "a Whetstone LoRA on this base is a separate artifact profile and needs its retained artifact manifest"
@@ -369,6 +386,104 @@
         "xgrammar==0.2.8": "4045b096735bb2523e0d874039a55994c1b390620d547c4a0d4f43b9a106177b",
         "yarl==1.25.1": "c6f117789d22dce188e5754e8bc65b7e6ebf8cb73963b9fa761f672a5883769d",
         "z3-solver==4.15.4.0": "7e103a6f203f505b8b8b8e5c931cc407c95b61556512d4921c1ddc0b3f41b08e"
+      },
+      "guidellm": {
+        "aiofiles==25.1.0": "abe311e527c862958650f9438e859c1fa7568a141b22abcd015e120e86a85695",
+        "aiologic==0.17.1": "c66b319830fedb7ca3d2b2125fa6f5b653f89418c2a27ea76f259ec5f00943c0",
+        "annotated-doc==0.0.7": "6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6",
+        "annotated-types==0.8.0": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+        "anyio==4.16.0": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+        "click==8.4.2": "e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76",
+        "cuda-bindings==13.5.1": "fb2dc7ec757658eaa49cabb6cc940fef6c52e896dfd1c26e13f34f389240e31b",
+        "cuda-pathfinder==1.9.1": "b743c132f90ad2d1e71d43fd28f31ebcde518f943e50fd44aca62b2a80d5230d",
+        "cuda-toolkit==13.2.2": "d12edc1aad1356236a2ee10c0d794b1aff5d3e79bfeca54867c3bb8e5afd87b0",
+        "culsans==0.10.0": "e832c9635ab7016cf62565de294269f4708cd92200d00dafdd2e5a1943587f2e",
+        "datasets==5.2.0": "4be9e2882caaf5db13eadc39e93f3da2a995187b99acebac1595bf6c58dfa927",
+        "dill==0.4.1": "1e1ce33e978ae97fcfcff5638477032b801c46c7c65cf717f95fbc2248f79a9d",
+        "eval-type-backport==0.4.0": "ad5e2a8db71b6696a56eafb938b0f5a337d3217f256b8e158b469422b4772b20",
+        "faker==40.69.0": "3e6b21ef41b436474114ea2a6bd31ed835c23a68e80ba69ca4ef341c9578401c",
+        "filelock==4.5.3": "06886998a31a109eba424856c325ba935bc3a3d4c78e902b64a0179780f33ea9",
+        "fsspec==2026.9.0": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+        "ftfy==6.3.1": "7c70eb532015cd2f9adb53f101fb6c7945988d023a085d127d1573dc49dd0083",
+        "guidellm==0.9.0": "a59bbfcfac3edf5f53f37654d12136a8468236c9cd16d9f2534d5363e85aa673",
+        "h11==0.16.0": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+        "h2==4.4.1": "0e25f1462b23c9cb82d9eb02e28bc706dac2a68cb457c6a0d74d63c8a2a5d0e6",
+        "hf-xet==1.8.2": "37ca99065226ae1795d51108603d3b7822e2f95b6e643aa10a10ab59d0704802",
+        "hpack==4.2.0": "858ac0b02280fa582b5080d68db0899c62a80375e0e5413a74970c5e518b6986",
+        "html5tagger==2.0.0": "c7a46fa74c81fdbd33b7e4a9630f4d592ec818181fc58702585e9bad0b76f891",
+        "httpcore2==2.18.1": "7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252",
+        "httptools==0.9.0": "3e3201fe4d46e0d15d7ff9fafc94a605da9eb82d2c5b9837f0368acb325481f1",
+        "httpx2==2.18.1": "72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372",
+        "huggingface-hub==2.7.0": "25ba03433b07d6283d9e2e44dec70dc81995018c2800d72653dcb2ec2a2f8ad6",
+        "hyperframe==6.1.0": "b03380493a519fce58ea5af42e4a42317bf9bd425596f7a0835ffce80f1a42e5",
+        "idna==3.22": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+        "jinja2==3.1.6": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+        "kernels==0.19.1": "e17104ea57199cac5fa61623c2dbc0a643a902e3c0acdefc574c332a57e0266c",
+        "loguru==0.8.0": "e0fba09d6f76ba2d2f4bd1757122942f5a670c702e988b5efaeab99dacba0069",
+        "markdown-it-py==4.3.0": "7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa",
+        "markupsafe==3.0.4": "8e124f974786f831d6043728e38296969d3579db8896fe004682f5758e613581",
+        "mdurl==0.1.2": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+        "more-itertools==11.2.1": "35a7377edd1dd6608dcb2cdf534ded55ea32d49448875ad042cd3f879fb1ded0",
+        "mpmath==1.3.0": "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c",
+        "msgpack==1.2.4": "c4d5bbdbea8f5669b3a734d6c226772804fb120848f99cbe63a0ddee63b049c9",
+        "multidict==6.9.1": "976fd7689d69ec78d67d31d38d396d8adb562f7e8368279f76aed4aa451fa06d",
+        "multiprocess==0.70.19": "3a56c0e85dd5025161bac5ce138dcac1e49174c7d8e74596537e729fd5c53c28",
+        "networkx==3.7": "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0",
+        "numpy==2.5.5": "704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507",
+        "nvidia-cublas==13.4.1.3": "a5917cb642cfb07f4a0231ee16aec7e2e0357d8cb8b1b78a0c9c68dba3e6afc7",
+        "nvidia-cuda-cccl==13.3.5.0.6": "d5230098fa2df5021e1a00c0c4eee41797671a91119d31e892463e5ccf3ee326",
+        "nvidia-cuda-cupti==13.2.86": "8fa29f15dd8336181f961764d9d95236fc6b931dd0c8fcf8cd70aab0c310b586",
+        "nvidia-cuda-nvrtc==13.2.86": "8111c5130e967b78222ea2124145f8efe9ce201b752b2579a2513100a53be1c5",
+        "nvidia-cuda-runtime==13.2.86": "3498247680dfddce31bad102af7e3e26fc795342a3cac64722bb0fa95e7f60f0",
+        "nvidia-cudnn-cu13==9.26.0.51": "9c976d539786698c71d6bcdbe2053b7485fae062ff7e1215d2f2ff67b1a2149a",
+        "nvidia-cufft==12.2.0.57": "34da27fadf3979b0b042c43823f0530be8408b86df31ee0108e1ca0b621d4ef6",
+        "nvidia-cufile==1.17.1.22": "87feaf8c3ad20d3d03a01933181801ff6892bace5c8f0b1e4b48f319d3e62d36",
+        "nvidia-cusolver==12.2.0.11": "fab5778f6769947389a1a6abc07e635576825a08c0ffc68c3ae7f1392c794b42",
+        "nvidia-cusparse==12.7.10.12": "25907c75e4db1581685f06f61cc6cdecc04611765516a52373e0a18ebd69fa00",
+        "nvidia-cusparselt-cu13==0.8.1": "786ce87568c303fadb5afcc7102d454cd3040d75f6f8626f5db460d1871f4dd0",
+        "nvidia-nccl-cu13==2.30.7": "cefa7fdb9710efd0f39c5f1be1d61ff6fc9a996c451265bd7fbdcf9455ed4b50",
+        "nvidia-nvjitlink==13.5.79": "a5921ccc7a3b110952e60bfac6b4886d296f526d51c07beeef7e51113651dcf0",
+        "nvidia-nvshmem-cu13==3.7.2": "b9a4f843c62b5dded8ad33fd6d220e007dcd39f06cee549292f5ba14ce4c235c",
+        "nvidia-nvtx==13.2.86": "968ce72baee2a01791c7d3254000eac81f24677b0b91c62d21b449a1f309c245",
+        "packaging==26.4": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+        "pandas==3.1.2": "fd9db4e343bdea7949c1daa8c532839ebf3ab00176b435b51cd8528af1e3d045",
+        "protobuf==7.37.0": "b711b8fea9ed92527a2239b1fc22b6f70a05ef1d58ff602d4698e35f10b271c7",
+        "pyarrow==26.0.1": "c718bf97a92a6dea97fd1062c3b9f9e2e83cb9cc926e752289fa4ffff41738f9",
+        "pydantic==2.14.4": "653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc",
+        "pydantic-core==2.50.5": "470bbc2495367f60d3ca849a8039e4c164701d10637e7743f4427d92651bdb6d",
+        "pydantic-settings==2.16.4": "4847e7bee4579e8cc3c74beb22e462807270811e6aaadb4d07271a481e9daa75",
+        "pygments==2.21.0": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+        "python-dateutil==4.0.0": "a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c",
+        "python-dotenv==1.2.4": "42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc",
+        "pyyaml==6.0.4": "93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0",
+        "regex==2026.12.10": "dd1e49a1e6739678cf4769f1976e6795171313747e0210308da7a722b570b04b",
+        "rich==15.0.0": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+        "safetensors==0.8.0": "fd6f3f93c9a0a7cc2788ee63fb763353d4bd2e89b0751bc78fcf7dda00bea774",
+        "sanic==25.12.1": "3874f1fe0442e3b12ce4a3f6524f676d5d3c43839c6a4967d1b82fd8db53c0f3",
+        "sanic-routing==23.12.0": "1558a72afcb9046ed3134a5edae02fc1552cff08f0fff2e8d5de0877ea43ed73",
+        "setuptools==84.2.1": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+        "shellingham==1.5.4": "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686",
+        "sniffio==1.3.1": "2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2",
+        "sympy==1.14.0": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5",
+        "tabulate==0.10.0": "f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3",
+        "tokenizers==0.23.3": "376851d22bcf9d650a5c3090bb83e6cf9e895fbf0595369fa4cd43c1f69b5f87",
+        "tomlkit==0.15.3": "a83ce6de3b648e68dd9b50aabadad749ba823eb58b1d026f3c0a283c4767a9c1",
+        "torch==2.15.0": "6d8c86f4e33a9f12a58149bd9b0d64351632b8eb44479be8ff85e5389932dd79",
+        "tqdm==4.70.1": "c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73",
+        "tracerite==2.6.5": "0de23ea33cede6a905448bf0bd5fa869c4d950d06a3595693eebe55e44070f15",
+        "transformers==5.27.1": "fa82934c056b7cbec8f5db14b2a9ed6ea80ca9e61594f35e434ce208ed5f3ca8",
+        "triton==3.9.0": "5e52ab4e2f1d64f0ac494c9aa723697b793f81a91c4cae4c36608ca0bc4267bf",
+        "truststore==0.10.5": "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c",
+        "typer==0.29.3": "1fd37275046faecc86caa2e0e313978c10db71533fc0fe1a48f4e03a60efc23c",
+        "typing-extensions==4.16.0": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+        "typing-inspection==0.4.5": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+        "tzdata==2026.6": "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec",
+        "ujson==6.1.0": "94324dab8c3918b47188b6df9fee7c013013c96d4d131c62b711ec3084c1b29d",
+        "uvloop==0.24.0": "d4b46b9b381bdab5fcd12b0757a96333c8c89b5ea97613a73b71f9ffef8d9956",
+        "wcwidth==0.9.6": "d71521ccee1bf117a6cc7d1fed8c8d926e908e5b8cda9bc6f84fef386be7233b",
+        "websockets==17.4": "9ae1429ee9e52b139167ed0169757806a27ed7307e942e8c62037a9184e9843b",
+        "wrapt==2.5.2": "092472b7b1494deef40dac5e9f6295013a9d51b112b5fbc4350f64dc2574e46a",
+        "xxhash==4.1.0": "34b86625dc36b54403b525e1d7b74a64343d9b65cee6e94872c6bd70722267ac"
       }
     }
   },
@@ -863,6 +978,23 @@
       "nemo-guardrails-0.24.1": "optional dialogue rails, redundant with Bulkhead",
       "llm-guard": "archived; never imported",
       "hosted-moderation": "no moderation SaaS or hosted judge"
+    }
+  },
+  "benchmarks": {
+    "guidellm_commit": "f89bb05351ac7981f5e50f36d63ace6df4662846",
+    "vllm_commit": "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca",
+    "files": {
+      "vllm/benchmarks/serve.py": "41e8e852089432ccb844becaf741c5d57c3cba1a0d530f91cdaac881f7d32778",
+      "docs/benchmarking/cli.md": "f24d39f05efb0aa8e3c4ca2eae063f0120a9911582c7aa7fcd8f74075b5b430c",
+      "benchmarks/auto_tune/README.md": "26161432d898d94e6dd0f3cfcf7913a060d9203ee7f6723880648a29385b2c37",
+      "benchmarks/auto_tune/auto_tune.sh": "8798fc9f7e8479724c30d6e8829a8acf30b3f8400eee06d1e0238ef182690162"
+    },
+    "eagle3": {
+      "repo": "RedHatAI/Qwen3-8B-speculator.eagle3",
+      "revision": "08610ffa01dd9f16731fe8f627b85905b6aa51c4",
+      "config": "84870e0313ac492b78fd0d96de0f1e2958c230a32ca47d0295158f9d3c21981a",
+      "weight": "ca1fa9bba3eaa6a42848d6f7aede55ec0cc3a72e23381ee58afb8d594917a69a",
+      "bytes": 2044116968
     }
   }
 }
