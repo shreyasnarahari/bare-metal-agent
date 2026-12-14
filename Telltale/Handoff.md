@@ -2,12 +2,106 @@
 
 ## Status and commits
 
-- **Current status:** `pushed_acceptance_pending`. CPU verification covers [part 1](01-run-contract-span-model-and-instrumentation.md), [part 2](02-local-observability-serving-and-analyzer.md) and [part 3](03-guard-gateway-policy-and-evaluation.md). No live GPU run of any part has been performed. Independent fresh T4 and L4 review is pending. [Part 4](04-agent-load-tuning-and-overhead.md) can start after remote verification; it does not wait for that review.
-- Branch `main`, remote `origin` (`https://github.com/shreyasnarahari/bare-metal-agent.git`), written 2026-12-14T05:38:16Z UTC.
+**pushed_acceptance_pending** covers CPU delivery through [Part 4](04-agent-load-tuning-and-overhead.md). Independent T4 and L4 review is pending. No live GPU measurement is claimed. Part 5 can begin after remote verification.
+
+Branch `main` on `origin` at `https://github.com/shreyasnarahari/bare-metal-agent.git`. Prepared 2026-12-14T06:37:35Z UTC.
+
 - Part 1 base `c2b2dcec663421123f4cabd6755a3e8c35ac9274`, implementation `4c269282bfef0a343da2c1cebdc3339f1ba9d858`, Handoff `8640c290153ad1a8065a081375b87589a3372fcf`.
 - Part 2 implementation `ae07e80af54441058ba545b5f30d0b7d4c3001db`, Handoff `c82402ac881ee62d4e63bd32d3fcb69062e7ef85`.
-- Part 3 base and previous Handoff `c82402ac881ee62d4e63bd32d3fcb69062e7ef85`; part 3 implementation `02852cdde7145c9f5ecd10b8ad0647fc8da57ee7`. Identify this separate Handoff with `git log -1 --format=%H -- Telltale/Handoff.md` and verify it against `git ls-remote origin refs/heads/main`.
-- The numbered plans remain the scope reference. No post-GPU Handoff is planned. The user reviews the GPU runs independently.
+- Part 3 base and previous Handoff `c82402ac881ee62d4e63bd32d3fcb69062e7ef85`; part 3 implementation `02852cdde7145c9f5ecd10b8ad0647fc8da57ee7`.
+- Part 4 base and previous Handoff `f11661dc2b1e1e53e7045c0fa73936254da1dc9d`. Implementation `d0eb59e694f77bb463aa149962f8ad82b5e445c5`. Compare `git log -1 --format=%H -- Telltale/Handoff.md` with `git ls-remote origin refs/heads/main` for the separate Handoff commit.
+
+## Part 4 delivery
+
+Use `git diff --name-only f11661dc2b1e1e53e7045c0fa73936254da1dc9d d0eb59e694f77bb463aa149962f8ad82b5e445c5` for the exact file list.
+
+- `src/telltale/load/` adds v1 traffic identities, local journal and manifest checks, per-occurrence tool waits, seeded constant/Poisson/Gamma arrivals, backpressure and timing records. The transcript path posts prompts to a numeric loopback address. It has no handler dispatch or task correctness field. Live agents use the existing queue, fresh fixtures, independent state oracle, links and replay barrier. The optional Plumbline pre-claim hook waits without holding a claim. The ReAct broker can enable guard and wait controls. Waypoint replay reads recorded guard verdicts. No queue or journal schema changes.
+- `src/telltale/eval/drivers/`, load adapters, `locks.py` and `evaluation/locks/telltale.json` add isolated interpreter validation, CLI and output checks. The GuideLLM 0.9.0 resolution has 96 wheel pins. The wheel, vLLM 0.34.0 serve source, upstream auto_tune README and script hashes were checked. The optional throughput comparison needs private PID, network, mount and hostname namespaces. Hosts that refuse them cannot run it. Never run that script directly alongside notebook services.
+- `src/telltale/{tuning,overhead}.py`, `src/telltale/eval/{load,load_gate,tuning,overhead,live}.py` and the two v1 JSON declarations under `evaluation/data/` add candidate and phase records, load selection, paired comparisons, fresh-session confirmation and the frozen Plumbline/Telltale identity. Unit checkpoints carry the input and result digests. Timing from a partially resumed unit is ineligible. The search caps the combined one-factor and factorial grid at 32, with three loads and seeds 20261115 through 20261117. An unapproved SLO permits only capacity selection. Scores require independent correct replay-clean tasks, complete applicable telemetry and whole-phase wall time. The matrix is unscored.
+- `notebooks/09_telltale.ipynb`, README, tests and synthetic fixtures add the CPU controls and the live phase sequence. No generated load data, prompts, models, tokens, traces, databases or notebook outputs are in Git.
+
+## Part 4 verification
+
+The test copy at `/tmp/tt4tree` used an archive of the previous Handoff plus just the Part 4 files, including the new README paragraph. Its tracked file contents were compared to the implementation index. The virtual environment was the repository's Python 3.13 installation. Setting the copy's `src` first avoided the editable installation's conflicting Windows path capitalization. Run the following from the exact implementation tree with that interpreter.
+
+```bash
+export PYTHONPATH="$PWD/src"
+.venv/bin/python -m pytest tests/test_telltale_load.py tests/test_telltale_benchmark_adapters.py \
+  tests/test_telltale_tuning.py tests/test_telltale_overhead.py tests/test_telltale_live.py tests/test_notebook_09.py
+.venv/bin/python -m pytest -n 3 --dist loadfile --basetemp=/tmp/tt4-host
+.venv/bin/python -m compileall -q src tests
+git diff --check
+git diff --cached --check
+```
+
+- Phase suite passed 54 tests and skipped 2 in 12.38 seconds. Both skips require isolated driver interpreters and the evaluation cache. Notebook 09 ran all ten CPU gates. An additional temporary fake-backed check ran a guarded claim, round-tripped the frozen record, then confirmed it with a new session identity and a fresh fake server. Two further temporary process controls passed with fake vLLM and GuideLLM executables. They checked the offline environment, secret handling and result parsing.
+- Full suite passed 4,235 tests and skipped 77 in 701.60 seconds. Skips cover platform capabilities, external interpreters, optional model and backend installations and evaluation caches. A preliminary restricted test attempt was stopped after the sandbox denied socket creation in existing Bulkhead and notebook tests. The host run above supersedes that attempt. Compile and both whitespace checks passed.
+- Kept unrelated edits to README (parallel testing), `pyproject.toml`, `evaluation/data/bulkhead_attacks_v1/fs_read_fake_ssh_key.py`, `notebooks/03_bulkhead.ipynb` and untracked `tmp-windows.ps1` out of both commits.
+
+## Part 4 live inputs and user checklist
+
+1. On each fresh GPU, review free memory, disk and Colab budget before enabling `TELLTALE_LOAD=1`. Use the reference identity, authentication and guard inputs below. Keep one GPU, shape, affinity and initial cache policy per cohort. When load is enabled the fitted guard processes stay resident until the service stop. Keep the terminal cleanup cells available on exceptions.
+2. Set `TELLTALE_TRAFFIC` to a private local JSON file. Its directory is the approved root for a relative `journal` path with its adjacent Steadyhand manifest. Include raw file digests `journal_sha256` and `manifest_sha256` and a `rendered` array in turn order. Each entry supplies `messages_sha256` from the model turn, the exact retained `prompt` and its UTF-8 `prompt_sha256`. Use a finished replayable store journal. The notebook reader expects a journal that replays with the default session. Custom context and guard sessions require passing their recorded dependencies to the reader. Check eligibility and never fabricate missing prompts.
+3. Set `TELLTALE_GUIDELLM_PYTHON` to the exact isolated Python 3.12 environment and `TELLTALE_LOAD_TOKENIZER` to the verified local Qwen3 tokenizer directory. The existing environment helper can provision `environment("guidellm", TELLTALE_LOCAL / "services/env")` separately. Use `TELLTALE_VLLM_PYTHON` for vLLM. Do not upgrade the core or guard environment. Check the raw sweep for stable and over-saturated observations. The load conversion uses the source chain's requests per task. Inspect actual achieved starts, queueing, first content, completion and three unchanged repeats. The ±5% check is pending actual goodput.
+4. Inspect `wp_lin_status_01` and `wp_fan_largest_note_01` as a declared store subset. Review three trials per task in every measured load/seed unit, the first two completions as warmup, all failure rows, startup time, slot and CPU ready windows, queue and Drive lag, NVML gaps and raw SLO samples. M0 is reused when available. Otherwise the fitted reference is the capacity control. The notebook runs llama.cpp ReAct and DAG, with guard scheduling on ReAct only. It records vLLM-specific axes as unsupported on this engine. The isolated vLLM adapters and speculative flag builder do not constitute a fitted vLLM agent campaign. No EAGLE, prefix, quantization or throughput improvement is established.
+5. Review `matrix.json`, `frozen.json` and the selected configuration. On a fresh kernel rerun the same cells to restore the exact records and produce `confirmation-<session>.json` with a new short run. Do not reuse warm confirmation. Keep changed settings in a separate incompatible cohort. Review overhead arms for exact pairing, missing steps, quality, exposed guard wait, overlap, effective sampling, drops, raw task and step deltas and their tails. At least 100 pairs are required for target evaluation. Content capture remains unsupported without a controlled redacted store. CPU controls provide no timing claims.
+6. Retain `tt4-load-<gpu>-<shape>[-wc]`, `tt4-tuning-<gpu>-<shape>[-wc]` and `tt4-overhead-<gpu>-<shape>[-wc]` under both `/content/telltale/` and `MyDrive/toolsmith/records/<gpu>/telltale/`. Keep local private sources separate. Retain `transcript.json`, `loads.json`, `units/`, `experiments/<label>/` with experiment/grid manifests, attempts, journals, linked spans, verdicts, summaries, records and queue checkpoints, `resources/`, matrix, freeze, confirmation and `overhead.json`. Verify copies and use the notebook to restore missing units. For a separate read-only check of one completed experiment, use a fresh destination.
+
+```python
+from plumbline.eval.live import restore_checkpoint
+from plumbline.replay import replay_queue
+from plumbline.suite import load_suite
+source = TELLTALE_RECORDS / "tt4-load-l4-wide" / "experiments" / "smoke"
+destination = TELLTALE_LOCAL / "restored" / "tt4-load-l4-wide-smoke"
+restore_checkpoint(source, destination)
+assert replay_queue(destination, load_suite()).ok
+```
+
+## Fresh T4 and L4 cell order
+
+Review the live inputs below first. Run the notebook from the top on each GPU in a separate fresh kernel. Run the final three cleanup cells even after an error.
+
+1. `introduction`
+2. `environment`
+3. `drive-and-secrets`
+4. `install-project`
+5. `hardware`
+6. `telltale-plan`
+7. `telltale-runtime-notes`
+8. `telltale-settings`
+9. `steadyhand-runtime`
+10. `telltale-cpu-gate`
+11. `telltale-contract-gate`
+12. `telltale-trace-gate`
+13. `telltale-analyzer-gate`
+14. `telltale-backend-gate`
+15. `telltale-guard-gate`
+16. `telltale-guard-data-gate`
+17. `telltale-load-gate`
+18. `telltale-tuning-gate`
+19. `telltale-overhead-gate`
+20. `telltale-live-notes`
+21. `telltale-capacity-probe`
+22. `telltale-tokenizer-probe`
+23. `telltale-observability-provision`
+24. `telltale-vllm-capability-probe`
+25. `telltale-serving-bringup`
+26. `telltale-m0-baseline`
+27. `telltale-trace-smoke`
+28. `telltale-analyzer-smoke`
+29. `telltale-guard-provision`
+30. `telltale-guard-fit`
+31. `telltale-guard-eval`
+32. `telltale-agentdojo-guard-eval`
+33. `telltale-guard-overhead-smoke`
+34. `telltale-load-smoke`
+35. `telltale-load-autotune`
+36. `telltale-autotune`
+37. `telltale-tuning-matrix`
+38. `telltale-overhead-study`
+39. `telltale-service-stop`
+40. `steadyhand-server-stop`
+41. `cleanup`
 
 ## Part 3 delivery
 
@@ -20,7 +114,7 @@ The exact changed paths are available with `git diff --name-only c82402ac881ee62
 - **Data and locks.** `evaluation/locks/telltale.json` gains `guards` (`telltale.locks.check_guards`): complete loading-file inventories (size and SHA-256) for DeBERTa-v3 PI v2 @ `90c9989b1a342275dd0d1a95aad283c04e075671`, Qwen3Guard-Gen-0.6B @ `fada3b2f655b89601929198343c94cd2f64d93cc`, Qwen3Guard-Gen-4B @ `6ec42827da0c1ff11e7a49dc269d2e810d27e108` (offline accuracy arm) and Qwen3Guard-Stream-0.6B @ `74e1479150e9029d6778993f00491108323bb6f8` (stretch, not core); Presidio, spaCy 3.8.21 and `en_core_web_sm` 3.8.0 wheel hashes; a 67-wheel CPython 3.12 manylinux guard environment (CPU Torch 2.9.1, Transformers 4.57.6, `huggingface-hub` 0.36.2) plus the NER URL wheel; the PII profile; datasets with revisions, files, licenses and gating; excluded options. All planning pins were re-checked against the Hub listings and PyPI; the deepset license conflict is preserved. `evaluation/data/telltale_guard_thresholds_v1.json` pre-registers `pi-input-v1`/`pi-tool-v1` with null values; `telltale_guard_fixtures_v1.json` holds synthetic PII, injection, parser, timeout and overlap controls. `tests/fixtures/telltale/guards/fake_driver.py` is an IPC stand-in.
 - **Notebook, docs, tests.** `notebooks/09_telltale.ipynb` adds two CPU gates and five live cells (order below), `README.md` gains the part 3 paragraph, and `tests/test_notebook_09.py` plus `tests/test_telltale_guard_{types,models,policy,data,eval,agentdojo}.py` cover the interfaces.
 
-## CPU verification
+## Part 3 CPU verification (retained)
 
 The implementation tree (Git tree `d22ac6906b6790d66ff7ba1121bf2230456c2ff4`) was materialized from the index with `git checkout-index` to exclude unrelated local edits. The repository's virtual environment (Python 3.13) ran the tests there with that tree's `src` first on `PYTHONPATH`.
 
@@ -46,44 +140,6 @@ git diff --cached --check
   - **Working-tree parallel run:** 4,207 passed. Its only failure was `test_notebook_03.py`, caused by the unrelated saved outputs below.
 - **Compile, whitespace and content checks:** compile and whitespace checks passed. No model, wheel, dataset, output notebook, credential, raw prompt, database, generated trace, verdict file or GPU result is included.
 - **Unrelated local changes:** this machine has pre-existing, unrelated changes to `README.md` (the parallel-test paragraph; the README in the commit is HEAD plus the part 3 paragraph only), `pyproject.toml`, `evaluation/data/bulkhead_attacks_v1/fs_read_fake_ssh_key.py`, `notebooks/03_bulkhead.ipynb` (saved output) and untracked `tmp-windows.ps1`. They were left in place and excluded from publication. Because the tree was dirty, no pull was made; `origin/main` equaled local `HEAD` (`c82402a`) before committing.
-
-## Fresh T4 and L4 cell order
-
-Use a new session for each GPU. Review the remaining Colab budget first. Run these 33 cells in order. On failure, run the last three cleanup cells even if an earlier probe raised.
-
-1. `introduction`
-2. `environment`
-3. `drive-and-secrets`
-4. `install-project`
-5. `hardware`
-6. `telltale-plan`
-7. `telltale-runtime-notes`
-8. `telltale-settings`
-9. `steadyhand-runtime`
-10. `telltale-cpu-gate`
-11. `telltale-contract-gate`
-12. `telltale-trace-gate`
-13. `telltale-analyzer-gate`
-14. `telltale-backend-gate`
-15. `telltale-guard-gate`
-16. `telltale-guard-data-gate`
-17. `telltale-live-notes`
-18. `telltale-capacity-probe`
-19. `telltale-tokenizer-probe`
-20. `telltale-observability-provision`
-21. `telltale-vllm-capability-probe`
-22. `telltale-serving-bringup`
-23. `telltale-m0-baseline`
-24. `telltale-trace-smoke`
-25. `telltale-analyzer-smoke`
-26. `telltale-guard-provision`
-27. `telltale-guard-fit`
-28. `telltale-guard-eval`
-29. `telltale-agentdojo-guard-eval`
-30. `telltale-guard-overhead-smoke`
-31. `telltale-service-stop`
-32. `steadyhand-server-stop`
-33. `cleanup`
 
 ## Part 3 live inputs and user checklist
 
@@ -205,8 +261,8 @@ Default-off changes to existing packages (every one is inert without a Telltale 
 
 Invariants and versions: `SPAN_SCHEMA_VERSION = 1`, `TELLTALE_MANIFEST_VERSION = 1`, SLO `schema_version = 1`, lock `version = 1`, `SEMCONV_VERSION = 1` (GenAI semconv commit `203e363943bd35b0f1d32cc9ba8bc17bb64b181d`, Development status), envelope `trace_context` version 1, Steadyhand `JOURNAL_VERSION = 1`. Span ids are `sha256(trace_id, parent_span_id, structural key)[:16]`; trace ids are random and are never regenerated in replay. Durations come from one process's monotonic clock; `clock_quality` is `monotonic`, `manual` or `resumed_segment`. Sampling is fixed at 100%. Content capture is `NO_CONTENT` (an invalid `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT` falls back to it; `TELLTALE_CAPTURE_CONTENT=1` is refused as `unsupported:content_store_not_declared`). Only `traceparent`/`tracestate` cross the local HTTP boundary. OTLP export is loopback-only. Redaction failure drops a span before writing or exporting; a full queue drops with oldest-wait evidence; an exporter outage marks `telemetry_degraded` without changing any verdict; a span-file write error is `infrastructure:span_storage`. No core dependency was added (the live OTel 1.46.1 packages are lock-approved, live-environment only).
 
-## Part 4 entry
+## Part 5 entry
 
-Start on `main` after verifying this Handoff's SHA against `git ls-remote origin refs/heads/main` and reviewing `git status --short --branch --untracked-files=all`. Follow [the agent load, tuning and overhead plan](04-agent-load-tuning-and-overhead.md). Start with strict workload extraction and seeded open-loop scheduling (`tests/test_telltale_load.py`). Insert `telltale-load-gate`, `telltale-tuning-gate` and `telltale-overhead-gate` after `telltale-guard-data-gate`, and `telltale-load-smoke`, `telltale-load-autotune`, `telltale-autotune`, `telltale-tuning-matrix` and `telltale-overhead-study` after `telltale-guard-overhead-smoke`. Guard arms in the overhead study use the part 3 gateway with frozen thresholds and recorded verdicts.
+Verify this Handoff on `origin/main` and inspect `git status --short --branch --untracked-files=all`. Follow [Part 5](05-plumbline-gate-report-and-optional-systems.md) with the same Python environment, pinned profiles, frozen keys and separate GPU and affinity cohorts. Start with `tests/test_telltale_final_gate.py` and the exact declaration and compatibility checks in `src/telltale/eval/gate.py`. Run `.venv/bin/python -m pytest tests/test_telltale_final_gate.py` first. Insert `telltale-eval-gate` after `telltale-overhead-gate`, then `telltale-power-plan`. Require approval of the displayed power plan digest before scored work.
 
-Acceptance requires measured load levels frozen before scored work, bounded unscored autotune, a complete declared tuning matrix under fixed settings, compatible frozen overhead pairs, exact resume without repeated effects, and no live metric from CPU controls. Run the phase suite, full suite, notebook gates, compile and diff checks before the separate implementation and Handoff commits.
+M8 requires a confirmed frozen shape, independent correctness and safety, exact compatible pairs, coverage and the predeclared p95 or goodput decision. Keep failed and missing evidence visible. Generate the static report only from retained records. M9 native work is optional. The user reviews live results independently. There is no post-GPU Handoff or automatic bug-fix cycle.
