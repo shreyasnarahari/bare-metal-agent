@@ -633,7 +633,7 @@ class ModelSeam:
         )
 
 
-HANDLER_EVENTS = frozenset({"memory_operation"})
+HANDLER_EVENTS = frozenset({"memory_operation", "guard_decision"})  # guard_decision: memory-write redaction (Telltale part 3)
 
 
 def journal_handler_events(journal: EpisodeJournal, execution_context: Any, step: int) -> list[dict[str, Any]]:
@@ -648,7 +648,8 @@ def journal_handler_events(journal: EpisodeJournal, execution_context: Any, step
     for event, fields in drain():
         if event not in HANDLER_EVENTS:
             raise ValueError(f"a handler may not journal {event!r}")
-        records.append(journal.memory_operation(step=step, **fields))
+        writer = journal.guard_decision if event == "guard_decision" else journal.memory_operation
+        records.append(writer(step=step, **fields))
     return records
 
 

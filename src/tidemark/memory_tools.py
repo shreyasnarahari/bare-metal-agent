@@ -28,6 +28,18 @@ the loop journals right after the attempt. Replay serves the recorded outcome
 (``tidemark.memory_replay.RecordedMemoryBackend``) after checking the
 tool-level request hash, and never opens a writable store.
 
+**Redaction (Telltale part 3, default off).** A session built with a
+``redactor`` (the guard gateway's PII ``MemoryRedactor``) redacts a write's
+value before the store prepares it; ``MemoryToolConfig.redactor`` then holds
+the redactor's identity (serialized only when set, so every existing
+configuration hash is unchanged) and the two must agree. The decision is a
+``guard_decision`` event queued before the write's ``memory_operation``. The
+journaled tool call keeps the raw arguments (the replay source) and the tool
+request hash is computed from them; only the stored value is redacted. A
+redaction that cannot complete fails the write closed (nothing is stored).
+Replay re-derives the decision from recorded verdicts and serves the recorded
+write as before.
+
 **Boundary retrieval.** With a ``RetrievalPlan``, the session retrieves once,
 at session start, and pins the canonical result block in segment 1. The
 render carries a ``memory_retrieval`` event, journaled before its
@@ -166,6 +178,7 @@ class MemoryToolConfig:
     expose_refs: bool = True
     retrieval: Mapping[str, Any] | None = None
     version: int = MEMORY_TOOLS_VERSION
+    redactor: Mapping[str, Any] | None = None  # Telltale part 3: the pre-commit redactor's identity (absent: none)
 
     def __post_init__(self) -> None:
         if not 1 <= self.default_k <= self.max_k <= 20:
@@ -176,6 +189,8 @@ class MemoryToolConfig:
             raise ValueError("as_of must be a canonical UTC time")
         if self.retrieval is not None:
             object.__setattr__(self, "retrieval", RetrievalPlan(**dict(self.retrieval)).as_dict())
+        if self.redactor is not None:
+            object.__setattr__(self, "redactor", dict(self.redactor))
 
     @classmethod
     def for_store(cls, store: MemoryStore, *, ranking: RankingConfig | None = None, retrieval: RetrievalPlan | None = None,
@@ -203,6 +218,10 @@ class MemoryToolConfig:
         value["authorized_episodes"] = list(self.authorized_episodes)
         value["ranking"] = dict(self.ranking)
         value["retrieval"] = dict(self.retrieval) if self.retrieval is not None else None
+        if self.redactor is None:  # absent by default, so legacy configuration hashes never change
+            value.pop("redactor")
+        else:
+            value["redactor"] = dict(self.redactor)
         return value
 
     @classmethod
@@ -385,6 +404,14 @@ class MemoryCall:
                  trust: str | None = None, server_as_of: str | None = None) -> dict[str, Any]:
         recorded = self.session.recorded_backend_for(self.env)
         base = self._base(operation, request, arguments, trust)
+        refused = False
+        if tool == "memory_write" and self.session.redactor is not None:
+            # Redacted before prepare/commit; the decision is journaled before the write's memory_operation.
+            value, event = self.session.redactor.redact(self.env, str(arguments.get("value", "")))
+            with self._lock:
+                self.events.append(("guard_decision", event))
+            refused = value is None
+            arguments = arguments if refused else {**arguments, "value": value}
         if recorded is not None:
             served = recorded.serve(self.env, base)
             if served is not None:
@@ -395,6 +422,8 @@ class MemoryCall:
                 return value
         store = self.session.live_store()
         try:
+            if refused:
+                raise MemoryOperationFailed("redaction_failed: the memory text could not be redacted; nothing was stored")
             if operation == "search":
                 value, extra = self.session.live_search(self.env, arguments, server_as_of)
             elif operation == "forget":
@@ -441,7 +470,11 @@ class MemorySession:
 
     def __init__(self, config: MemoryToolConfig, store: MemoryStore | None = None, *, embedder: Any = None,
                  clock: Callable[[], str] = utc_now, monotonic: Callable[[], float] = time.monotonic,
-                 timeout_s: float = 60.0, deadline_margin_s: float = 2.0) -> None:
+                 timeout_s: float = 60.0, deadline_margin_s: float = 2.0, redactor: Any = None) -> None:
+        if (redactor is None) != (config.redactor is None) or (
+                redactor is not None and dict(redactor.identity()) != dict(config.redactor or {})):
+            raise MemoryConfigMismatch("the memory redactor does not match MemoryToolConfig.redactor")
+        self.redactor = redactor
         if store is not None:
             if store.namespace != config.namespace or store.config.sha256() != config.store_config_sha256:
                 raise MemoryConfigMismatch("the memory store does not match the memory tool configuration")

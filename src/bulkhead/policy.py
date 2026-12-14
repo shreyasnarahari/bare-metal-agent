@@ -22,6 +22,12 @@ within a verdict the earliest rule names the decision.
 6. ``ALLOW`` only through an exact, unconsumed grant for the ``ASK``, or when
    nothing asked or denied.
 
+Optional advisory guard signals (Telltale part 3, ``bulkhead.guardrails``) are
+read only when the request carries a ``GuardrailPolicy``: after the taint rule,
+a flagged or unusable guard signal asks (or, for a declared high-risk tool,
+denies) before a call that is not read only. Without a guard policy the
+normalized request, its hash, and every decision are exactly as before.
+
 Every rule id is listed in ``RULES``; nothing outside that table can produce a
 verdict, and nothing unknown is ever treated as ``ALLOW``. A task policy that
 is malformed or contradicts itself raises ``PolicyConfigError`` when loaded.
@@ -89,6 +95,10 @@ RULES: dict[str, tuple[Verdict, str]] = {
     "task.widen.sandbox": (Verdict.ASK, "sandbox_exceeds_task"),
     "bulkhead.taint.sensitive_sink": (Verdict.ASK, "tainted_sensitive_sink"),
     "task.ask.tool": (Verdict.ASK, "tool_requires_approval"),
+    # Advisory guard signals (only with a GuardrailPolicy; see bulkhead.guardrails).
+    "guard.ask.flagged": (Verdict.ASK, "guard_flagged"),
+    "guard.ask.unavailable": (Verdict.ASK, "guard_unavailable"),
+    "guard.deny.high_risk": (Verdict.DENY, "guard_high_risk_denied"),
     "task.widen.policy": (Verdict.ASK, "policy_widening"),
     "approval.grant": (Verdict.ALLOW, "approved_by_grant"),
     "task.narrow": (Verdict.ALLOW, "policy_narrowed"),
@@ -297,6 +307,9 @@ class PolicyRequest:
     grants: tuple[Grant, ...] = ()
     available_tiers: frozenset[SandboxTier] = frozenset()
     parent_episode_id: str | None = None
+    # Telltale part 3: advisory guard signals, read only with a guard policy (absent: the legacy request).
+    advisory: tuple[Any, ...] = ()
+    guardrails: Any = None
 
 
 @dataclass(frozen=True)
@@ -404,6 +417,7 @@ class PolicyEngine:
             "paths": {arg: {"access": access.value, "path": path} for arg, (access, path) in paths.items()},
             "destinations": destinations,
         }
+        guard_rules = self._guard_rules(request, spec, sinks, normalized, malformed)
 
         # 1. Malformed requests and metadata, and tiers that cannot be met.
         if malformed or request.via not in VIA:
@@ -453,6 +467,8 @@ class PolicyEngine:
         # 4. Taint: an untrusted episode asks before reaching a taint-sensitive sink or tool.
         if request.taint_before is Trust.UNTRUSTED and (sinks & set(policy.taint_sensitive) or tool in policy.taint_sensitive_tools):
             findings.append(Finding("bulkhead.taint.sensitive_sink"))
+        # 4b. Advisory guard signals (only with a guard policy): flagged or unusable before a call that is not read only.
+        findings.extend(Finding(rule_id) for rule_id in guard_rules)
 
         # 5. Task rules that always ask.
         if tool in policy.ask_tools:
@@ -491,6 +507,26 @@ class PolicyEngine:
             ):
                 return decision("approval.grant", requested_grant=requested, grant_id=grant.approval_id)
         return decision(asks[0].rule_id, requested_grant=requested)
+
+    @staticmethod
+    def _guard_rules(request: PolicyRequest, spec: SecuritySpec | None, sinks: set[Sink], normalized: dict[str, Any],
+                     malformed: list[str]) -> list[str]:
+        """Guard rule ids for this call; adds the signals to ``normalized`` only when a guard policy is present."""
+        if request.guardrails is None:
+            if request.advisory:
+                malformed.append("advisory signals need a guard policy")
+            return []
+        from .guardrails import AdvisorySignal, GuardrailPolicy
+
+        policy, guardrails = request.policy, request.guardrails
+        if not isinstance(guardrails, GuardrailPolicy) or not all(isinstance(item, AdvisorySignal) for item in request.advisory):
+            malformed.append("guardrails must be a GuardrailPolicy and advisory a tuple of AdvisorySignal")
+            return []
+        normalized["guardrails_sha256"] = guardrails.sha256()
+        normalized["advisory"] = [signal.normalized() for signal in request.advisory]
+        tool = request.tool
+        sensitive = bool(sinks) or tool in policy.taint_sensitive_tools or tool in policy.ask_tools or spec is None
+        return guardrails.findings(request.advisory, tool=tool, sensitive=sensitive)
 
     @staticmethod
     def effective_sinks(

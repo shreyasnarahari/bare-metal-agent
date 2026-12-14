@@ -1,5 +1,5 @@
 """Structure, canonical cells, honesty, plan documents, the real CPU gates, and fake-backed live wiring of the Telltale
-notebook (parts 1-2 implemented; parts 3-5 pending; every live T4/L4 benchmark unrun)."""
+notebook (parts 1-3 implemented; parts 4-5 pending; every live T4/L4 benchmark unrun)."""
 
 import ast
 import copy
@@ -23,6 +23,8 @@ STEADYHAND_NOTEBOOK = ROOT / "notebooks" / "02_steadyhand.ipynb"
 SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "hardware")
 SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup")
 LIVE_CELLS = ("telltale-capacity-probe", "telltale-tokenizer-probe", "telltale-trace-smoke")
+GUARD_LIVE_CELLS = ("telltale-guard-provision", "telltale-guard-fit", "telltale-guard-eval", "telltale-agentdojo-guard-eval",
+                    "telltale-guard-overhead-smoke")
 CELL_IDS = [
     "introduction",
     "environment",
@@ -38,6 +40,8 @@ CELL_IDS = [
     "telltale-trace-gate",
     "telltale-analyzer-gate",
     "telltale-backend-gate",
+    "telltale-guard-gate",
+    "telltale-guard-data-gate",
     "telltale-live-notes",
     *LIVE_CELLS[:2],
     "telltale-observability-provision",
@@ -46,6 +50,7 @@ CELL_IDS = [
     "telltale-m0-baseline",
     LIVE_CELLS[2],
     "telltale-analyzer-smoke",
+    *GUARD_LIVE_CELLS,
     "telltale-service-stop",
     "steadyhand-server-stop",
     "cleanup",
@@ -61,6 +66,8 @@ BRIEF = "https://agent-track-day-9-of-10-nov-15-2026-5qbe.pages.grok.bot/"
 ENV_NAMES = (
     "TELLTALE_PHASE", "TELLTALE_RUN_ID", "TELLTALE_AFFINITY", "TELLTALE_LOCAL", "TELLTALE_CAPTURE_CONTENT",
     "TELLTALE_SMOKE_TASK", "TELLTALE_SERVER_LOG", "OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT", "HF_TOKEN", "LOCAL_KEY",
+    "TELLTALE_MODEL_ROOT", "TELLTALE_GUARD_PYTHON", "TELLTALE_EVAL_CACHE", "TELLTALE_GUARD_PROVISION", "TELLTALE_GUARD_RUN_ID",
+    "TELLTALE_AGENTDOJO_CASES",
 )
 FAKE_HF = "hf_" + "T" * 34
 FAKE_LOCAL = "local-key-for-telltale-tests-0123456789"
@@ -117,7 +124,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
         "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb", "08_whetstone.ipynb",
     ))
-    assert "Parts 1–2 are implemented on CPU; parts 3–5 are pending implementation" in intro
+    assert "Parts 1–3 are implemented on CPU; parts 4–5 are pending implementation" in intro
     assert "every live T4/L4 benchmark is unrun" in intro and "`src/telltale/`" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
     assert "not_run:missing_whetstone_artifact" in intro and "SLO is not approved" in intro
@@ -127,8 +134,8 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("telltale-plan")
     assert all(f"{part}." in plan for part in range(1, 6)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 2
-    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 3
+    assert plan.count("**Implemented on CPU; live T4/L4 review pending.**") == 3
+    assert plan.count("**Pending implementation; live T4/L4 benchmarks unrun.**") == 2
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -247,7 +254,7 @@ def gated(tmp_path_factory):
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
     try:
         for cell_id in ("telltale-settings", "telltale-cpu-gate", "telltale-contract-gate", "telltale-trace-gate",
-                        "telltale-analyzer-gate", "telltale-backend-gate"):
+                        "telltale-analyzer-gate", "telltale-backend-gate", "telltale-guard-gate", "telltale-guard-data-gate"):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -262,7 +269,7 @@ def gated(tmp_path_factory):
 def test_the_real_cpu_gate_executes_existing_components_and_records_part_1(gated):
     status = gated["TELLTALE_STATUS"]
     assert status["passed"] is True
-    assert status["implementation_present"] is True and status["implementation_status"] == "part_2_implemented"
+    assert status["implementation_present"] is True and status["implementation_status"] == "part_3_implemented"
     assert status["existing_suite"]["tasks"] == 60 and status["golden_replays"] == 3
     assert status["existing_scripted_baseline"] == {
         "tasks_run": 2, "replayed": 2, "evidence": "cpu_scripted_control_only",
@@ -698,4 +705,102 @@ def test_fitted_reference_with_backend_cells_and_stop(live, monkeypatch):
         assert (output / "traces.parquet").stat().st_size > 0
     run_cell("telltale-service-stop", live)
     assert live["TELLTALE_SESSION"].stopped
+    no_secrets(live["TELLTALE_RECORDS"])
+
+
+def test_part_three_guard_gates(gated):
+    gate, data = gated["TELLTALE_GUARD_GATE"], gated["TELLTALE_GUARD_DATA_GATE"]
+    assert gate["passed"] and all(gate["checks"].values()) and len(gate["checks"]) == 16
+    assert data["passed"] and all(data["checks"].values()) and len(data["checks"]) == 8
+    for item in (gate, data):
+        assert item["evidence"] == "cpu_control" and item["live_results"] == "not_run"
+    records = gated["_tmp"] / "records" / "t4" / "telltale"
+    assert json.loads((records / "guard-gate.json").read_text(encoding="utf-8")) == gate
+    assert json.loads((records / "guard-data-gate.json").read_text(encoding="utf-8")) == data
+    no_secrets(records)
+
+
+def test_the_guard_live_cells_record_missing_inputs_as_not_run_and_never_score(live, monkeypatch):
+    monkeypatch.setenv("TELLTALE_GUARD_PROVISION", "0")
+    for name in GUARD_LIVE_CELLS:
+        run_cell(name, live)
+    guard = live["TELLTALE_GUARD"]
+    assert guard["status"] == "incomplete" and guard["environment"]["status"] == "not_run:guard_environment_not_provisioned"
+    assert {key: item["status"] for key, item in guard["models"].items()} == {
+        "deberta-v3-base-prompt-injection-v2": "not_run:missing_guard_model", "qwen3guard-gen-0.6b": "not_run:missing_guard_model"}
+    assert {key: item["status"] for key, item in guard["datasets"].items()} == {
+        "deepset-prompt-injections": "not_run:missing_dataset", "jbb-behaviors": "not_run:missing_dataset",
+        "wildguardmix": "unsupported:gated_dataset_access", "xstest": "unsupported:gated_dataset_access"}
+    assert guard["hosted_moderation"] is False and guard["llm_guard_imported"] is False
+    assert live["TELLTALE_GUARD_FIT"]["status"] == "not_run:missing_guard_model"
+    for name in ("TELLTALE_GUARD_EVAL", "TELLTALE_AGENTDOJO_GUARD", "TELLTALE_GUARD_OVERHEAD"):
+        assert live[name]["status"] == "not_run:guard_not_provisioned"
+    assert live["TELLTALE_GUARD_RUN_ID"] == "tt3-guards-t4-wide"
+    records = live["TELLTALE_RECORDS"] / "tt3-guards-t4-wide"
+    assert sorted(path.name for path in records.iterdir()) == ["eval.json", "fit.json", "overhead.json", "provision.json"]
+    written = [*records.iterdir(), live["TELLTALE_RECORDS"] / "tt3-agentdojo-t4-wide" / "pairs.json"]
+    assert all(json.loads(path.read_text(encoding="utf-8"))["targets_asserted"] is False for path in written)
+    assert not live["_model"].agent_calls
+    no_secrets(live["TELLTALE_RECORDS"])
+    sources = "\n".join(notebook_source(name) for name in GUARD_LIVE_CELLS)
+    for text in ("TELLTALE_MODEL_ROOT", "TELLTALE_GUARD_PYTHON", "TELLTALE_EVAL_CACHE", "unsupported:gated_dataset_access",
+                 "VllmAdmission", "did_not_fit", "target", "policy_taint", "calibration rows only"):
+        assert text in sources, text
+
+
+def test_the_guard_eval_agentdojo_and_overhead_cells_drive_a_fake_ready_gateway(live, monkeypatch, tmp_path):
+    import telltale.eval.guard_live as guard_live
+    import telltale.guards.driver as driver_module
+    from telltale.eval.guard_gate import KeywordScorer, fake_gateway
+    from telltale.eval.guards import calibrate, freeze, load_declaration
+
+    monkeypatch.setenv("TELLTALE_GUARD_PROVISION", "0")
+    run_cell("telltale-guard-provision", live)
+    live["TELLTALE_GUARD"] = {**live["TELLTALE_GUARD"], "status": "ready",
+                              "environment": {"status": "verified", "python": "/fake/python"},
+                              "models": {key: {"status": "verified", "directory": str(tmp_path / key)}
+                                         for key in guard_live.GUARD_KEYS}}
+    live["TELLTALE_GUARD_QWEN"] = SimpleNamespace(client=object())
+
+    class Driver:
+        def __init__(self, *args, **kwargs):
+            self.closed = False
+
+        def pi_scorer(self):
+            return KeywordScorer()
+
+        def close(self):
+            self.closed = True
+
+    gateway = fake_gateway(tmp_path / "verdicts.jsonl")
+    calls = []
+
+    def fake_evaluate(gateway_arg, provisioned, *, cache, records_dir, benign_tool_rows, pi_scorer):
+        declaration = load_declaration()
+        rows = [{"id": "deepset/train/0", "score": 0.9, "positive": True}, {"id": "deepset/train/1", "score": 0.1, "positive": False}]
+        tool = [rows[0], {"id": "benign-tool/ep/call", "score": 0.2, "positive": False}]
+        freeze([calibrate(declaration, "pi-input-v1", rows), calibrate(declaration, "pi-tool-v1", tool)],
+               Path(records_dir) / "thresholds-frozen.json")
+        calls.append(gateway_arg)
+        return {"version": 1, "status": "measured", "thresholds_sha256": "fixture", "direct_prompt_injection": {},
+                "targets_asserted": False}
+
+    monkeypatch.setattr(driver_module, "GuardDriver", Driver)
+    monkeypatch.setattr(guard_live, "evaluate", fake_evaluate)
+    monkeypatch.setattr(guard_live, "build_gateway", lambda *args, **kwargs: (gateway, kwargs["driver"]))
+    run_cell("telltale-guard-eval", live)
+    assert live["TELLTALE_GUARD_EVAL"]["status"] == "measured" and calls == [None, gateway]
+    assert live["TELLTALE_GUARD_GATEWAY"] is gateway
+    run_cell("telltale-agentdojo-guard-eval", live)
+    from bulkhead.eval.agentdojo import installed_pin
+
+    if installed_pin() is None:
+        assert live["TELLTALE_AGENTDOJO_GUARD"]["status"] == "not_run:agentdojo_missing"
+    run_cell("telltale-guard-overhead-smoke", live)
+    overhead = live["TELLTALE_GUARD_OVERHEAD"]
+    assert overhead["status"] == "measured" and set(overhead["arms"]) == {"off", "prompt_injection", "qwen3guard", "pii", "all"}
+    assert set(overhead["added"]) == {"prompt_injection", "qwen3guard", "pii", "all"} and overhead["targets_asserted"] is False
+    assert all(arm["n"] == 3 for arm in overhead["arms"].values())  # three model requests: three step boundaries
+    assert live["TELLTALE_GUARD_DRIVER"].closed
+    gateway.close()
     no_secrets(live["TELLTALE_RECORDS"])

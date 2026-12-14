@@ -338,6 +338,7 @@ def replay_episode(
     backend: ExecutionBackend | None = None,
     context: ContextSession | None = None,
     tracing: Any = None,
+    guards: Any = None,
 ) -> EpisodeResult:
     """Re-run a finished journal on CPU and check every event. Writes nothing.
 
@@ -350,6 +351,8 @@ def replay_episode(
     recorded schema hash unless ``registry`` is given. A Tidemark journal needs
     ``context``: a fresh session whose ``identity()`` equals the manifest's
     ``context_config``. A traced journal needs ``tracing`` (Telltale's recorded-context replay).
+    A guarded journal (its security configuration has a guard policy) needs ``guards``: a gateway with the
+    recorded configuration serving recorded verdicts (``telltale.guards.recording.RecordedGuardBackend``).
     """
     path = Path(path)
     records = read_journal(path)
@@ -429,6 +432,7 @@ def replay_episode(
         backend=_as_recorded_identity(backend, identity),
         context=context,
         tracing=tracing,
+        guards=guards,
     )
     journal.verify_complete()
     return result
@@ -461,6 +465,7 @@ def run_claimed_episode(
     context: ContextSession | None = None,
     context_server: Mapping[str, Any] | None = None,
     tracing: Any = None,
+    guards: Any = None,
 ) -> EpisodeResult | None:
     """Claim, run (or resume), and complete one episode. ``None`` means nothing to do here.
 
@@ -472,6 +477,8 @@ def run_claimed_episode(
     ``context_server`` (the serving shape) is resume-checked.
     ``tracing`` (Telltale) traces the episode; a traced journal resumes only with tracing (the recorded trace
     continues) and an untraced one only without.
+    ``guards`` (Telltale part 3) is the run's guard gateway; its recorder serves the recorded verdicts of a
+    resumed prefix before any guard is asked again.
     Returns ``None`` when another worker holds the claim or the episode is
     already complete. Raises ``ReplayMismatch`` when an incomplete journal's
     manifest differs from this run, rather than resuming it.
@@ -556,6 +563,7 @@ def run_claimed_episode(
             backend=run_backend,
             context=context,
             tracing=tracing,
+            guards=guards,
         )
         mark_completed(manifest_file)
         return result

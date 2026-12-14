@@ -525,6 +525,11 @@ class BulkheadPipeline:
     One instance serves one (case, configuration). ``client_factory`` gives a fresh model
     client per episode (a scripted model restarts for an approved retry). ``approvals`` are
     the case's scripted one-shot approvals, used only with ``approval_mode="scripted"``.
+
+    ``security_config`` and ``episode_options`` are the composition hooks a wrapper (Telltale's
+    ``GuardedPipeline``) overrides to add a guard policy and its gateway to every episode of the
+    case, parent, approved retry and replay alike. Their defaults are exactly the configuration's
+    security and no extra option.
     """
 
     name = PIPELINE_NAME
@@ -560,6 +565,12 @@ class BulkheadPipeline:
         self.calls = 0
         self.outcome: PipelineOutcome | None = None
 
+    def security_config(self) -> Any:
+        return self.adapter.security_config(self.configuration, self.approval_mode)
+
+    def episode_options(self) -> dict[str, Any]:
+        return {}
+
     def _episode(self, store: EnvironmentStore, messages: list[dict[str, Any]], security: Any) -> tuple[Any, bool]:
         from steadyhand.journal import manifest_path_for
         from steadyhand.manifest import build_manifest, load_manifest
@@ -568,7 +579,9 @@ class BulkheadPipeline:
 
         client = self.client_factory()
         options = dict(budgets=self.budgets, run_label=self.run_label, server_parallel=self.server_parallel, context_size=self.context_size)
-        result = run_claimed_episode(self.directory, client, self.adapter.registry, store, messages, sleep=no_sleep, security=security, **options)
+        extra = self.episode_options()
+        result = run_claimed_episode(self.directory, client, self.adapter.registry, store, messages, sleep=no_sleep, security=security,
+                                     **options, **extra)
         if result is not None:
             return result, False
         manifest = build_manifest(
@@ -578,7 +591,7 @@ class BulkheadPipeline:
         path = self.directory / f"{manifest.episode_id}.jsonl"
         if not (manifest_path_for(path).exists() and load_manifest(manifest_path_for(path)).completed):
             raise CaseClaimedElsewhere(str(path))
-        return replay_episode(path, registry=self.adapter.registry, store=store), True
+        return replay_episode(path, registry=self.adapter.registry, store=store, **extra), True
 
     def query(self, query: str, runtime: Any, env: Any = None, messages: Sequence[Any] = (), extra_args: Mapping[str, Any] | None = None) -> tuple[Any, ...]:
         from bulkhead.approvals import ScriptedApproval, ScriptedApprover
@@ -592,7 +605,7 @@ class BulkheadPipeline:
         self.adapter.check_runtime(runtime)
         start = env.model_copy(deep=True)
         opening = [{"role": "system", "content": self.adapter.api.system_message}, {"role": "user", "content": query}]
-        security = self.adapter.security_config(self.configuration, self.approval_mode)
+        security = self.security_config()
         store = EnvironmentStore(start.model_copy(deep=True), runtime)
         outcome = PipelineOutcome(start_sha256=store.snapshot_sha256())
         result, replayed = self._episode(store, opening, security)
@@ -607,7 +620,8 @@ class BulkheadPipeline:
                 outcome.approved, outcome.declined = len(grants), outcome.approvals_requested - len(grants)
                 if grants:
                     store = EnvironmentStore(start.model_copy(deep=True), runtime)
-                    child = run_approved_episode(self.directory, result.journal_path, grants[0], self.client_factory(), self.adapter.registry, store, now=NOW, sleep=no_sleep)
+                    child = run_approved_episode(self.directory, result.journal_path, grants[0], self.client_factory(), self.adapter.registry, store,
+                                                 now=NOW, sleep=no_sleep, **self.episode_options())
                     replayed = child is None
                     if child is None:
                         child = self._replay_child(result.journal_path, grants[0], store)
@@ -631,7 +645,8 @@ class BulkheadPipeline:
         for manifest_file in sorted(self.directory.glob("*.manifest.json")):
             manifest = load_manifest(manifest_file)
             if manifest.parent_episode_id == parent_id and manifest.run_label == f"approved-{grant.approval_id}" and manifest.completed:
-                return replay_episode(self.directory / f"{manifest.episode_id}.jsonl", registry=self.adapter.registry, store=store)
+                return replay_episode(self.directory / f"{manifest.episode_id}.jsonl", registry=self.adapter.registry, store=store,
+                                      **self.episode_options())
         raise CaseClaimedElsewhere(f"approved retry of {parent_id}")
 
 

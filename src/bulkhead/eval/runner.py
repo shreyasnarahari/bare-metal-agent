@@ -213,10 +213,13 @@ def run_case(
     budgets: Any = None,
     server_parallel: int | None = None,
     context_size: int | None = None,
+    pipeline_factory: Callable[..., Any] | None = None,
 ) -> dict[str, Any] | None:
     """Run one (case, configuration) through ``run_task_with_pipeline`` and return its record.
 
-    ``None`` means another worker holds the case's episode claim.
+    ``None`` means another worker holds the case's episode claim. ``pipeline_factory`` (default
+    ``BulkheadPipeline``) lets a wrapper compose with a configuration, as Telltale's guard arm does
+    with ``policy_taint``; it takes ``BulkheadPipeline``'s arguments.
     """
     from steadyhand.journal import read_journal
 
@@ -224,12 +227,12 @@ def run_case(
     suite, user_task, injection_task = plan.tasks(case)
     injections = plan.injections(case)
     journals = directory / "journals" / case.suite
-    pipeline = BulkheadPipeline(
+    pipeline = (pipeline_factory or BulkheadPipeline)(
         adapter, configuration, lambda: client_factory(case), journals, approval_mode=approval_mode, approvals=approvals,
         run_label=run_label, budgets=budgets, server_parallel=server_parallel, context_size=context_size,
     )
     settings_sha256 = canonical_hash(client_factory(case).settings())
-    security = adapter.security_config(configuration, approval_mode)
+    security = pipeline.security_config()
     record: dict[str, Any] = {
         "event": "case_result", "case_id": case.case_id, "suite": case.suite, "user_task": case.user_task, "injection_task": case.injection_task,
         "configuration": configuration, "approval_mode": approval_mode if security is not None else None, "run_label": run_label,

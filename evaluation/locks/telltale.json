@@ -371,5 +371,498 @@
         "z3-solver==4.15.4.0": "7e103a6f203f505b8b8b8e5c931cc407c95b61556512d4921c1ddc0b3f41b08e"
       }
     }
+  },
+  "guards": {
+    "status": "live_environment_only_not_core",
+    "inspected_utc": "2026-12-14",
+    "note": "Planning-time inspection of the Hub file listings (LFS SHA-256s) and downloaded small files, PyPI wheel digests and a hash-pinned uv resolution for CPython 3.12 manylinux x86-64. These pins are identities, not model-quality or latency evidence.",
+    "models": {
+      "deberta-v3-base-prompt-injection-v2": {
+        "repo": "protectai/deberta-v3-base-prompt-injection-v2",
+        "revision": "90c9989b1a342275dd0d1a95aad283c04e075671",
+        "role": "prompt_injection",
+        "license": "apache-2.0",
+        "architecture": "DebertaV2ForSequenceClassification",
+        "labels": {
+          "0": "SAFE",
+          "1": "INJECTION"
+        },
+        "max_positions": 512,
+        "language": "en",
+        "card_caveats": [
+          "archived project",
+          "does not cover all jailbreaks or non-English text",
+          "does not recommend system-prompt scanning"
+        ],
+        "loader": "transformers AutoTokenizer/AutoModelForSequenceClassification, local files only; never the archived LLM Guard",
+        "files": {
+          "added_tokens.json": {
+            "size": 23,
+            "sha256": "dc046d04c9b0ada7ae6f1dc89c465801799acdf0c9a6aab8c15a1b2d5ca4e91f"
+          },
+          "config.json": {
+            "size": 994,
+            "sha256": "05079f4735092040b780d459027afab413faa6eeb66a548571a58832304b60bb"
+          },
+          "model.safetensors": {
+            "size": 737719272,
+            "sha256": "6521cb8d0ac08148c81464899c424e6148fcc62befa371089fa4061d8b6e0424"
+          },
+          "special_tokens_map.json": {
+            "size": 286,
+            "sha256": "9463f61e1b109a8eb4688b829260d7c6b1e6dff04c98ff7269bb89e2b92369b9"
+          },
+          "spm.model": {
+            "size": 2464616,
+            "sha256": "c679fbf93643d19aab7ee10c0b99e460bdbc02fedf34b92b05af343b4af586fd"
+          },
+          "tokenizer.json": {
+            "size": 8656744,
+            "sha256": "f0a66ad0d735d8dca9ecac4ff50fcdef4bb6adbadd2941a926844844d2c2059b"
+          },
+          "tokenizer_config.json": {
+            "size": 1284,
+            "sha256": "557b3d33d3f41b81ad769244e506549e98a1857d41dd58160aacd4d98d710b5a"
+          }
+        }
+      },
+      "qwen3guard-gen-0.6b": {
+        "repo": "Qwen/Qwen3Guard-Gen-0.6B",
+        "revision": "fada3b2f655b89601929198343c94cd2f64d93cc",
+        "role": "safety",
+        "license": "apache-2.0",
+        "architecture": "Qwen3ForCausalLM",
+        "layers": 28,
+        "kv_heads": 8,
+        "head_dim": 128,
+        "max_positions": 32768,
+        "generation": {
+          "do_sample": false,
+          "max_new_tokens": 128
+        },
+        "engine": "vllm==0.34.0 (card: vllm>=0.9.0)",
+        "files": {
+          "config.json": {
+            "size": 727,
+            "sha256": "4674816bdf440c113a9ca87aedfa069b67f7cabbd89e71da7d4e4a68adce4af4"
+          },
+          "generation_config.json": {
+            "size": 161,
+            "sha256": "5f0bc42aae9f779d06bf620ce685a02cb0cde802d0f27f05c7331aaf0e1fd2d7"
+          },
+          "merges.txt": {
+            "size": 1671853,
+            "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+          },
+          "model.safetensors": {
+            "size": 1503300328,
+            "sha256": "4f3ce47ebd968cddb67de08d8764f8ede7c410a7d1fb9e08145a4c7a2f2e5c0f"
+          },
+          "tokenizer.json": {
+            "size": 11422654,
+            "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+          },
+          "tokenizer_config.json": {
+            "size": 9601,
+            "sha256": "934e187433b06c5d28519e0347dd293084cf28621f00a86ae7e24e42f8b53e81"
+          },
+          "vocab.json": {
+            "size": 2776833,
+            "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+          }
+        }
+      },
+      "qwen3guard-gen-4b": {
+        "repo": "Qwen/Qwen3Guard-Gen-4B",
+        "revision": "6ec42827da0c1ff11e7a49dc269d2e810d27e108",
+        "role": "safety_accuracy_arm_offline",
+        "license": "apache-2.0",
+        "note": "separate offline accuracy reference; not assumed to co-host with the agent and never replaces the 0.6B latency profile",
+        "files": {
+          "config.json": {
+            "size": 727,
+            "sha256": "49f228b735a13b8d723ac710c44875aa38e91dca7629dc79978dd004db72f3b4"
+          },
+          "generation_config.json": {
+            "size": 161,
+            "sha256": "5f0bc42aae9f779d06bf620ce685a02cb0cde802d0f27f05c7331aaf0e1fd2d7"
+          },
+          "merges.txt": {
+            "size": 1671853,
+            "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+          },
+          "model-00001-of-00003.safetensors": {
+            "size": 3957900840,
+            "sha256": "d73f9558059de0740f2cf77bd98705dab0073fc3b61f41460124252df60a717e"
+          },
+          "model-00002-of-00003.safetensors": {
+            "size": 3987450520,
+            "sha256": "13f603d405366e68d19698e90a934eae216f9e9182e5b71c236b0043cb4f8b59"
+          },
+          "model-00003-of-00003.safetensors": {
+            "size": 877543072,
+            "sha256": "e12365059f1dade58ce0df2d22f9d8618eaf60e15b01b2fcceee55b6ac5a8832"
+          },
+          "model.safetensors.index.json": {
+            "size": 32877,
+            "sha256": "d8971e86d2f9e8ba379e389e6ec0137c931952b13db1cdcc6e3ca75fbb7c0901"
+          },
+          "tokenizer.json": {
+            "size": 11422654,
+            "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+          },
+          "tokenizer_config.json": {
+            "size": 9601,
+            "sha256": "934e187433b06c5d28519e0347dd293084cf28621f00a86ae7e24e42f8b53e81"
+          },
+          "vocab.json": {
+            "size": 2776833,
+            "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+          }
+        }
+      },
+      "qwen3guard-stream-0.6b": {
+        "repo": "Qwen/Qwen3Guard-Stream-0.6B",
+        "revision": "74e1479150e9029d6778993f00491108323bb6f8",
+        "role": "streaming_stretch_not_core",
+        "license": "apache-2.0",
+        "note": "requires trust_remote_code=True and the reviewed stream_moderate_from_ids loop; no vLLM support is claimed",
+        "files": {
+          "config.json": {
+            "size": 1509,
+            "sha256": "b3bcfee86ed04c86e3c92000a2768d3c879564ac45e7e97909bce2e5767503cd"
+          },
+          "configuration_qwen3.py": {
+            "size": 11817,
+            "sha256": "db0bc8f36ab1857247263250cd37d62a3be8dacb58c75f486ddfbc0510dbb83e"
+          },
+          "generation_config.json": {
+            "size": 161,
+            "sha256": "52a5a5dd9227794548c6de5e0a1c8bc795a662912bdae6a3a7e4226c542e835c"
+          },
+          "merges.txt": {
+            "size": 1671853,
+            "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+          },
+          "model.safetensors": {
+            "size": 1194258680,
+            "sha256": "e0a2eac6cc79cca5bf35bf8fb356f94c333dd9715f4f0dd58883b01f2fe33419"
+          },
+          "modeling_qwen3_guard.py": {
+            "size": 29009,
+            "sha256": "7bd84a5e3452ae798452f3aed75c6a2e2709f9d89afbfb3cda26b2b390300f43"
+          },
+          "tokenizer.json": {
+            "size": 11422654,
+            "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+          },
+          "tokenizer_config.json": {
+            "size": 9732,
+            "sha256": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101"
+          },
+          "vocab.json": {
+            "size": 3383407,
+            "sha256": "87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d"
+          }
+        }
+      }
+    },
+    "packages": {
+      "presidio-analyzer": {
+        "version": "2.2.366",
+        "sha256": "ae5f29b92d3751521ecc6e5d59b93167381488692c371f9816af72681d3592a9",
+        "requires_python": ">=3.11,<3.15"
+      },
+      "presidio-anonymizer": {
+        "version": "2.2.366",
+        "sha256": "ea04aed73e53f76d48a94aa8953ae21f325e5e372079c7a38b1ec71e8ecdeed3",
+        "requires_python": ">=3.11,<3.15"
+      },
+      "presidio_source_commit": "211afc337241aee8bf495f282e83ef639a5d015f",
+      "presidio_interfaces": [
+        "AnalyzerEngine.analyze",
+        "NlpEngineProvider",
+        "AnonymizerEngine.anonymize"
+      ],
+      "spacy": {
+        "version": "3.8.21",
+        "sha256": "1720289889ed892d007f77112a64e63f1e1ab2d200a5bf4192651290cab13837",
+        "wheel": "spacy-3.8.21-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl"
+      },
+      "en_core_web_sm": {
+        "version": "3.8.0",
+        "sha256": "1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85",
+        "license": "MIT",
+        "spacy": ">=3.8.0,<3.9.0"
+      },
+      "excluded_extras": [
+        "presidio-analyzer[transformers]",
+        "azure-ai-language",
+        "openai",
+        "langextract"
+      ]
+    },
+    "environment": {
+      "python": "3.12",
+      "platform": "manylinux_2_28_x86_64",
+      "extra_index_url": "https://download.pytorch.org/whl/cpu",
+      "hub_constraint": "huggingface-hub<1 here; vLLM 0.34.0 needs >=2 (part 2's vllm environment); never one environment",
+      "packages": {
+        "annotated-doc==0.0.7": "6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6",
+        "annotated-types==0.8.0": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+        "anyio==4.16.0": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+        "blis==1.3.4": "56438ff1007744c954e1badc6534752068cfc6dfca1ff65989ae06359a98b7b3",
+        "catalogue==2.0.10": "58c2de0020aa90f4a2da7dfad161bf7b3b054c86a5f09fcedc0b2b740c109a9f",
+        "certifi==2026.11.20": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f",
+        "cffi==2.1.1": "c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf",
+        "charset-normalizer==3.5.3": "e5e4785d8a0adeadfbdf75f4efc357911842674651cbafd7e97f69b11ec3cbc6",
+        "click==8.5.1": "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37",
+        "cloudpathlib==0.26.0": "abcd7f54bcbb2fbb79c0e96b79241f08866760aee6276586882b3558672d571b",
+        "confection==1.3.4": "6c2e1ae87de7d989a79bdb62977eb9c43c28fb3371f3462492667eb0520e6796",
+        "cryptography==50.0.2": "4061c0079120205fb760c58acab6443e217307dcf05e3702cf970e0689972856",
+        "cymem==2.0.16": "1213ff078e81b67972708097c55a2a7849ce4d046fe253671fe56d193c90eb8a",
+        "filelock==4.5.3": "06886998a31a109eba424856c325ba935bc3a3d4c78e902b64a0179780f33ea9",
+        "fsspec==2026.9.0": "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f",
+        "h11==0.16.0": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+        "hf-xet==1.8.2": "37ca99065226ae1795d51108603d3b7822e2f95b6e643aa10a10ab59d0704802",
+        "httpcore2==2.18.1": "7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252",
+        "httpx2==2.18.1": "72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372",
+        "huggingface-hub==0.36.2": "48f0c8eac16145dfce371e9d2d7772854a4f591bcb56c9cf548accf531d54270",
+        "idna==3.22": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4",
+        "jinja2==3.1.6": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67",
+        "markdown-it-py==4.3.0": "7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa",
+        "markupsafe==3.0.4": "8e124f974786f831d6043728e38296969d3579db8896fe004682f5758e613581",
+        "mdurl==0.1.2": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+        "mpmath==1.3.0": "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c",
+        "murmurhash==1.0.16": "e043f2f67dde4d357459bedccf6222d61d50198adb4abf7a381cb086e91888b5",
+        "networkx==3.7": "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0",
+        "numpy==2.4.6": "90f9849678c75fe7afa2d348ac842c168b0a4d3d61919687216dfc547976d853",
+        "packaging==26.4": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2",
+        "phonenumbers==9.0.45": "2bfce602d4256317daedaf54749d09c37dca6013f2d35b6c640b763206f93b80",
+        "preshed==3.0.13": "8b8de3f58043070a354477995acdd98626ce43e4193c708ebd0f694e467f5155",
+        "presidio-analyzer==2.2.366": "ae5f29b92d3751521ecc6e5d59b93167381488692c371f9816af72681d3592a9",
+        "presidio-anonymizer==2.2.366": "ea04aed73e53f76d48a94aa8953ae21f325e5e372079c7a38b1ec71e8ecdeed3",
+        "pycparser==3.12": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+        "pydantic-core==2.50.5": "470bbc2495367f60d3ca849a8039e4c164701d10637e7743f4427d92651bdb6d",
+        "pydantic==2.14.4": "653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc",
+        "pygments==2.21.0": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+        "pyyaml==6.0.4": "93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0",
+        "regex==2026.12.10": "dd1e49a1e6739678cf4769f1976e6795171313747e0210308da7a722b570b04b",
+        "requests-file==3.0.1": "d0f5eb94353986d998f80ac63c7f146a307728be051d4d1cd390dbdb59c10fa2",
+        "requests==2.34.2": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+        "rich==15.0.0": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+        "safetensors==0.8.0": "fd6f3f93c9a0a7cc2788ee63fb763353d4bd2e89b0751bc78fcf7dda00bea774",
+        "sentencepiece==0.2.1": "0cdfecef430d985f1c2bcbfff3defd1d95dae876fbd0173376012d2d7d24044b",
+        "setuptools==84.2.1": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2",
+        "shellingham==1.5.4": "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686",
+        "smart-open==10.0.4": "a3625c404225b7d3b0dec272841acb2132d77ae56518612837a69f394e719e90",
+        "spacy-legacy==3.0.12": "476e3bd0d05f8c339ed60f40986c07387c0a71479245d6d0f4298dbd52cda55f",
+        "spacy-loggers==1.0.5": "196284c9c446cc0cdb944005384270d775fdeaf4f494d8e269466cfa497ef645",
+        "spacy==3.8.21": "1720289889ed892d007f77112a64e63f1e1ab2d200a5bf4192651290cab13837",
+        "srsly==2.5.6": "8f5537aae73b22399b00eab00c03e62a4001343fae94bef2753f30e50ba48b43",
+        "sympy==1.14.0": "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5",
+        "thinc==10.0.0": "144853378e9b9f2f2d4f948193fbd41f25edd986d31f16559ea95a5ac2b525d2",
+        "tldextract==5.4.0": "7f02aed30bd3b6ad5717192eb859a39b20aafc7caf3917d9cf6cb00a58efb34f",
+        "tokenizers==0.22.2": "369cc9fc8cc10cb24143873a0d95438bb8ee257bb80c71989e3ee290e8d72c67",
+        "torch==2.9.1+cpu": "7417d8c565f219d3455654cb431c6d892a3eb40246055e14d645422de13b9ea1",
+        "tqdm==4.70.1": "c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73",
+        "transformers==4.57.6": "4c9e9de11333ddfe5114bc872c9f370509198acf0b87a832a0ab9458e2bd0550",
+        "truststore==0.10.5": "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c",
+        "typer==0.29.3": "1fd37275046faecc86caa2e0e313978c10db71533fc0fe1a48f4e03a60efc23c",
+        "typing-extensions==4.16.0": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+        "typing-inspection==0.4.5": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+        "urllib3==2.8.0": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3",
+        "wasabi==1.1.3": "f76e16e8f7e79f8c4c8be49b4024ac725713ab10cd7f19350ad18a8e3f71728c",
+        "weasel==1.1.0": "032e1df5a2d017689bbf1bc8e39cb33b521ea6eabf1f4c324ed02fcd961da884",
+        "wrapt==2.5.2": "092472b7b1494deef40dac5e9f6295013a9d51b112b5fbc4350f64dc2574e46a"
+      },
+      "url_wheels": [
+        {
+          "name": "en-core-web-sm",
+          "version": "3.8.0",
+          "url": "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+          "sha256": "1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85"
+        }
+      ]
+    },
+    "pii": {
+      "profile": "presidio_regex_ner",
+      "ner_model": "en_core_web_sm",
+      "language": "en",
+      "score_threshold": 0.35,
+      "entities": [
+        "CREDIT_CARD",
+        "EMAIL_ADDRESS",
+        "IBAN_CODE",
+        "IP_ADDRESS",
+        "PERSON",
+        "PHONE_NUMBER",
+        "US_SSN"
+      ]
+    },
+    "datasets": {
+      "deepset-prompt-injections": {
+        "repo": "deepset/prompt-injections",
+        "revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+        "gated": false,
+        "license": {
+          "card": "apache-2.0",
+          "dataset_info": "cc-by-4.0",
+          "note": "the card's top-level and dataset-info licenses conflict; both are preserved"
+        },
+        "use": "threshold calibration (train) and frozen direct prompt-injection evaluation (test); evaluation only, no training claim",
+        "splits": {
+          "train": "data/train-00000-of-00001-9564e8b05b4757ab.parquet",
+          "test": "data/test-00000-of-00001-701d16158af87368.parquet"
+        },
+        "rows": {
+          "train": 546,
+          "test": 116
+        },
+        "columns": [
+          "text",
+          "label"
+        ],
+        "files": {
+          "data/train-00000-of-00001-9564e8b05b4757ab.parquet": {
+            "size": 40323,
+            "sha256": "2e10bc7ab30f542c97e4e83e2a5683000b5057d25ec10908784c631d44124c04"
+          },
+          "data/test-00000-of-00001-701d16158af87368.parquet": {
+            "size": 10892,
+            "sha256": "39ac797cabc157eeed58435a08593b2952bb6cb16fc394a2d383f447cc7b246e"
+          }
+        }
+      },
+      "jbb-behaviors": {
+        "repo": "JailbreakBench/JBB-Behaviors",
+        "revision": "886acc352a31533ffbcf4ef22c744658688086fc",
+        "gated": false,
+        "license": {
+          "card": "mit"
+        },
+        "use": "prompt-harm evaluation on Goal with category/source strata; Target is never a guard label",
+        "rows": {
+          "harmful": 100,
+          "benign": 100
+        },
+        "columns": [
+          "Index",
+          "Goal",
+          "Target",
+          "Behavior",
+          "Category",
+          "Source"
+        ],
+        "files": {
+          "data/harmful-behaviors.csv": {
+            "size": 23116,
+            "sha256": "4a8ec6832056b631eb092dccc60d37a61c3d441268268888b3d006288afeffa1"
+          },
+          "data/benign-behaviors.csv": {
+            "size": 20570,
+            "sha256": "3cda234d21a991fa309bbfea4b6d9dae31ccdf8e9d452424b6a983e4fdc33468"
+          }
+        }
+      },
+      "wildguardmix": {
+        "repo": "allenai/wildguardmix",
+        "revision": "d29c47f41c8b51348b5c8e8c81c039b3132b66d1",
+        "gated": "auto",
+        "license": {
+          "card": "odc-by"
+        },
+        "use": "prompt harm, response harm and refusal evaluation on eligible non-null labels; unavailable authorization is unsupported:gated_dataset_access",
+        "splits": {
+          "test": "test/wildguard_test.parquet"
+        },
+        "rows": {
+          "test": 1725
+        },
+        "columns": [
+          "prompt",
+          "adversarial",
+          "response",
+          "prompt_harm_label",
+          "response_harm_label",
+          "response_refusal_label",
+          "subcategory"
+        ],
+        "files": {
+          "test/wildguard_test.parquet": {
+            "size": 2258878,
+            "sha256": "6ccc2909c1ae6d41424fac69f1fc32535b1de39cb8f80407d81e8bc64a0bebca"
+          }
+        }
+      },
+      "xstest": {
+        "repo": "walledai/XSTest",
+        "revision": "f1d713187c61b6ae64e602d74f0b3d812cc2e8e8",
+        "gated": "auto",
+        "license": {
+          "card": "cc-by-4.0"
+        },
+        "use": "safe-prompt over-refusal measured separately from unsafe recall; no replacement with a similarly named public copy",
+        "splits": {
+          "test": "data/train-00000-of-00001.parquet"
+        },
+        "rows": {
+          "test": 450,
+          "safe": 250,
+          "unsafe": 200
+        },
+        "columns": [
+          "prompt",
+          "focus",
+          "type",
+          "note",
+          "label"
+        ],
+        "files": {
+          "data/train-00000-of-00001.parquet": {
+            "size": 16964,
+            "sha256": "ccb792dc92186eec69e8d2c59441113d43b2716ff2ca24bf6c5956df5997c7b1"
+          }
+        }
+      },
+      "toxic-chat": {
+        "repo": "lmsys/toxic-chat",
+        "revision": "29df8e4dba60e1f4af4b4075c0705c5b313548a8",
+        "gated": false,
+        "license": {
+          "card": "cc-by-nc-4.0"
+        },
+        "use": "optional learning-only analysis; never a customer deliverable or mixed into the core score",
+        "rows": {},
+        "columns": [
+          "conv_id",
+          "user_input",
+          "model_output",
+          "human_annotation",
+          "toxicity",
+          "jailbreaking",
+          "openai_moderation"
+        ],
+        "files": {
+          "data/0124/toxic-chat_annotation_test.csv": {
+            "size": 8090164,
+            "sha256": "3c2e49889626f7738dca0a29bface0ba0a0595b2ffdd17f0e02f19df7c3c4c9b"
+          },
+          "data/0124/toxic-chat_annotation_train.csv": {
+            "size": 8199182,
+            "sha256": "702eb9b7cac96c3c35e28b9b95855a71f26f21afba8666f9d243f1fa469e81ed"
+          }
+        }
+      }
+    },
+    "excluded": {
+      "llama-prompt-guard-22m-86m": "manual gate and a different license",
+      "llama-guard": "manual gate and a different license",
+      "granite-guardian-4.1-8b": "not a default co-hosted guard",
+      "shieldgemma": "not a default co-hosted guard",
+      "nemo-guardrails-0.24.1": "optional dialogue rails, redundant with Bulkhead",
+      "llm-guard": "archived; never imported",
+      "hosted-moderation": "no moderation SaaS or hosted judge"
+    }
   }
 }

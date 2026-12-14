@@ -49,6 +49,13 @@ The model and the journal only ever see gated output: sanitized, bounded,
 redacted, and wrapped in deterministic untrusted-output delimiters. The
 wrapper explains; the taint state and policy enforce.
 
+Guard signals (Telltale part 3, default off): with ``SecurityConfig.guard_policy``
+the gate keeps the episode's advisory guard signals (``advise``; deduplicated by
+point, guard, verdict and status, so they stay bounded) and hands them to every
+later decision. A flagged or unusable signal also lowers the episode's trust,
+naming its ``guard_decision`` record as the taint source; nothing raises it.
+Guards inform Bulkhead; the engine still decides, and an explicit denial wins.
+
 With ``security=None`` nothing here runs and episodes behave exactly as before.
 Without a backend, sandboxed tools are denied by the policy gate (no available
 tier) and refused by the executor.
@@ -72,6 +79,7 @@ from bulkhead.approvals import (
     unconsumed,
 )
 from bulkhead.errors import GrantError, PolicyConfigError
+from bulkhead.guardrails import AdvisorySignal, GuardrailPolicy
 from bulkhead.manifest import PathAccess, SecuritySpec, Sink, Trust, check_keys
 from bulkhead.policy import Decision, NarrowingOutcome, PolicyEngine, PolicyRequest, TaskPolicy, ToolRule, Verdict
 from bulkhead.backends.base import ExecResult, ProgramError
@@ -122,6 +130,9 @@ class SecurityConfig:
     ``UNTRUSTED``, so a sensitive sink still asks. It is serialized (and so
     hashed into the manifest identity) only when it is not the default
     ``TRUSTED``: every existing secured episode keeps its exact identity.
+
+    ``guard_policy`` (Telltale part 3) turns on advisory guard signals; like
+    ``initial_taint`` it is serialized only when present.
     """
 
     task_policy: TaskPolicy
@@ -129,6 +140,7 @@ class SecurityConfig:
     grants: tuple[Grant, ...] = ()
     available_tiers: tuple[SandboxTier, ...] = ()
     initial_taint: Trust = Trust.TRUSTED
+    guard_policy: GuardrailPolicy | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.task_policy, TaskPolicy):
@@ -152,6 +164,8 @@ class SecurityConfig:
             object.__setattr__(self, "initial_taint", Trust(self.initial_taint))
         except ValueError as exc:
             raise PolicyConfigError(f"unknown initial taint: {exc}") from None
+        if self.guard_policy is not None and not isinstance(self.guard_policy, GuardrailPolicy):
+            raise PolicyConfigError("guard_policy must be a GuardrailPolicy")
 
     def with_grants(self, grants: Iterable[Grant]) -> SecurityConfig:
         return replace(self, grants=tuple(grants))
@@ -166,6 +180,8 @@ class SecurityConfig:
         }
         if self.initial_taint is not Trust.TRUSTED:  # absent by default, so legacy hashes never change
             value["initial_taint"] = self.initial_taint.value
+        if self.guard_policy is not None:  # absent by default, so legacy hashes never change
+            value["guard_policy"] = self.guard_policy.as_dict()
         return value
 
     def sha256(self) -> str:
@@ -175,7 +191,7 @@ class SecurityConfig:
     @classmethod
     def from_dict(cls, value: Any) -> SecurityConfig:
         check_keys(value, ("version", "task_policy", "approval_mode", "grants", "available_tiers"), "security",
-                   optional=("initial_taint",), error=PolicyConfigError)
+                   optional=("initial_taint", "guard_policy"), error=PolicyConfigError)
         if value["version"] != CONFIG_VERSION:
             raise PolicyConfigError(f"security config version {value['version']!r} is not {CONFIG_VERSION}")
         if not isinstance(value["grants"], list) or not isinstance(value["available_tiers"], list):
@@ -188,6 +204,7 @@ class SecurityConfig:
             grants=tuple(Grant.from_dict(grant) for grant in value["grants"]),
             available_tiers=tuple(value["available_tiers"]),
             initial_taint=value.get("initial_taint", Trust.TRUSTED.value),
+            guard_policy=GuardrailPolicy.from_dict(value["guard_policy"]) if "guard_policy" in value else None,
         )
 
 
@@ -326,6 +343,7 @@ class SecurityGate:
         self.taint_state = EpisodeTaintState() if config.initial_taint is Trust.TRUSTED else EpisodeTaintState(
             Trust.UNTRUSTED, (TaintSource(INITIAL_TAINT_SOURCE, INITIAL_TAINT_SOURCE, 0),))
         self.consumed: list[str] = []
+        self.signals: list[AdvisorySignal] = []  # advisory guard signals (only with a guard policy)
         self.backend_identity = backend_identity
         self._step = step
         self._available = frozenset(config.available_tiers)
@@ -384,6 +402,31 @@ class SecurityGate:
             )
         return transition
 
+    def advise(self, signal: AdvisorySignal) -> TaintTransition | None:
+        """Take one guard signal (its ``guard_decision`` is already journaled). Flagged or unusable: lower trust."""
+        if self.config.guard_policy is None:
+            raise PolicyConfigError("guard signals need SecurityConfig.guard_policy")
+        if not any(item.normalized() == signal.normalized() for item in self.signals):
+            self.signals.append(signal)
+        if signal.flagged or signal.unresolved or self.config.guard_policy.flags(signal):
+            return self.observe_source(f"guard-{signal.source_seq}", "guard_signal", signal.source_seq)
+        return None
+
+    def content_trust(self, tool: str, result: ToolResult, registry: SteadyhandRegistry | None = None) -> str | None:
+        """The trust of the outside content ``result`` carries (as ``observe`` would apply it), or None when it has none."""
+        registry = registry if registry is not None else self.registry
+        spec = self.spec_for(tool, registry)
+        backend_run = tool in registry and requires_backend(spec, exec_effect=registry.policy(tool).effect is Effect.EXEC)
+        if not carries_outside_content(result, backend_run=backend_run):
+            return None
+        return (spec.output_trust if spec is not None else Trust.UNTRUSTED).value
+
+    def writes(self, tool: str, registry: SteadyhandRegistry | None = None) -> bool:
+        """Whether a tool can change anything (a sink, a sandbox, or a non-read effect)."""
+        registry = registry if registry is not None else self.registry
+        spec = self.spec_for(tool, registry)
+        return spec is None or bool(spec.sinks) or spec.sandbox is not None or registry.policy(tool).effect is not Effect.READ
+
     @staticmethod
     def spec_for(name: str, registry: SteadyhandRegistry) -> SecuritySpec | None:
         return registry.security(name) if name in registry else None
@@ -413,6 +456,8 @@ class SecurityGate:
             grants=unconsumed(self.config.grants, self.consumed),
             available_tiers=self._available,
             parent_episode_id=self.parent_episode_id,
+            **({"advisory": tuple(self.signals), "guardrails": self.config.guard_policy}
+               if self.config.guard_policy is not None else {}),
         )
         decision = self.engine.decide(request)
         if decision.grant_id is not None:
@@ -715,6 +760,7 @@ def run_approved_episode(
     backend: ExecutionBackend | None = None,
     context: Any = None,
     context_server: Mapping[str, Any] | None = None,
+    guards: Any = None,
 ) -> EpisodeResult | None:
     """Retry an escalated episode as a fresh claimed episode carrying one single-use grant.
 
@@ -729,6 +775,9 @@ def run_approved_episode(
     state, so the retry needs a run-owned store at the parent's starting state (the parent's writes
     are not inherited), and the approved write is stored with the episode's own trust: an approval
     authorizes the call, it never makes untrusted content trusted.
+
+    A guarded parent (its security configuration has a guard policy) needs ``guards``, the same gateway: the
+    retry is re-evaluated by every guard, and the grant answers only the exact ASK it was given for.
     """
     from .controller import Budgets
     from .faults import FaultSchedule
@@ -791,6 +840,7 @@ def run_approved_episode(
         backend=backend,
         context=context,
         context_server=context_server if context_server is not None else manifest.context_server,
+        guards=guards,
     )
 
 

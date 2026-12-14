@@ -52,6 +52,17 @@ Endings: ``done`` (visible text), ``budget_exhausted``, ``escalated``, or
 controller endings, ``final_content`` is rendered from the journal records,
 so reading the journal back reproduces it.
 
+Guards (Telltale part 3, opt-in, ``guards=``, only with a Bulkhead guard
+policy) add advisory checks without a second loop: the user-input checks
+start just before the first model request (overlapping its prefill) and are
+settled right after that turn is recorded, before any of its calls is
+authorized or its text released; an untrusted tool result is checked after
+its raw ``tool_result`` is journaled and before it is shaped or taints the
+episode (its ``guard_decision`` follows any ``observation_shaped``); the final
+text is held until the output guards answer and is released redacted, or
+withheld (the episode escalates; the raw model turn stays in the journal).
+``guards=None`` is the legacy path, byte for byte.
+
 Telltale (opt-in, ``tracing=``) opens an ``invoke_agent`` span for the episode,
 a ``chat`` span per model request (through the seam), an ``execute_tool`` span
 per call (from its plan to its journaled result, with Bulkhead's decision as a
@@ -142,6 +153,7 @@ class _Episode:
     security: SecurityGate | None = None
     seam: ModelSeam | None = None
     tracing: Any = None
+    guards: Any = None  # Telltale part 3: this episode's guard session (EpisodeGuards); None without guards
 
 
 @dataclass
@@ -190,6 +202,7 @@ def run_episode(
     backend: ExecutionBackend | None = None,
     context: ContextSession | None = None,
     tracing: Any = None,
+    guards: Any = None,
 ) -> EpisodeResult:
     """Run one episode against ``store``, which the episode owns and mutates.
 
@@ -217,6 +230,9 @@ def run_episode(
 
     ``tracing`` (a Telltale ``SteadyhandTracing``) adds spans and the journal's correlation block (module
     docstring). ``None`` changes nothing.
+
+    ``guards`` (a Telltale ``GuardGateway``) needs ``security`` with a ``guard_policy`` naming that gateway, and
+    such a policy needs ``guards`` (module docstring). ``None`` changes nothing.
     """
     if (parent_episode_id is not None or backend is not None) and security is None:
         raise ValueError("Only a Bulkhead-secured episode can have a parent episode or a backend")
@@ -224,6 +240,8 @@ def run_episode(
         raise ValueError("The backend's tier is not among the configuration's available tiers")
     if security is not None and security.available_tiers and backend is None:
         raise ValueError("Available sandbox tiers need a backend to run them")
+    if (guards is not None) != (security is not None and security.guard_policy is not None):
+        raise ValueError("A guard gateway needs Bulkhead with a guard policy, and a guard policy needs its gateway")
     budgets = budgets or Budgets()
     executor = executor or SequentialExecutor()
     strategy = recovery or TypedHint()
@@ -256,6 +274,10 @@ def run_episode(
         executor = tracing.wrap_executor(executor)
         if gate is not None:
             gate.tracing = tracing
+    session = None
+    if guards is not None:
+        session = guards.episode(journal, gate, step=lambda: controller.steps, tracing=tracing,
+                                 secrets=getattr(journal, "secrets", ()))
     seam = ModelSeam(
         client, journal, context=context, initial_count=len(history),
         budget_state=lambda: {
@@ -282,6 +304,7 @@ def run_episode(
         security=gate,
         seam=seam,
         tracing=tracing,
+        guards=session,
     )
     tools = registry.schemas()
     final_content: str | None = None
@@ -324,6 +347,9 @@ def run_episode(
                 break
 
             # 2. One model turn through the seam. Call ids are numbered by step, so replay sees the same ids.
+            #    Guards: the user-input checks start now, overlapping the first request's prefill.
+            if session is not None:
+                session.start_input(history)
             call = seam.call(history, tools, step=controller.steps)
             if call.exhausted:
                 assert call.rendered is not None
@@ -334,12 +360,22 @@ def run_episode(
             turn = _visible_or_parse_error(call.turn.with_call_ids(controller.steps))
             controller.record_usage(turn)
             seam.record(call, turn, step=controller.steps)
+            if session is not None:
+                session.settle_input()  # before anything this turn produced is authorized or released
 
             # 3. Classify the turn: text ends the episode; a fatal error aborts it; a parse error
             #    becomes an observation the model can fix on its next step.
             if turn.kind is TurnKind.TEXT:
-                final_content = turn.content
+                released, withheld = turn.content, None
+                if session is not None:
+                    released, withheld = session.final_output(_task_prompt(messages), turn.content or "",
+                                                              _last_seq(journal, "model_turn"))
                 history.append(turn.assistant_message or {"role": "assistant", "content": turn.content})
+                if withheld is not None:
+                    journal.escalated(step=controller.steps, reason=withheld)
+                    controller.escalate(withheld)
+                    break
+                final_content = released
                 controller.answer()
                 break
             if turn.kind is TurnKind.FATAL_ERROR:
@@ -369,7 +405,7 @@ def run_episode(
         if status in (EpisodeStatus.BUDGET_EXHAUSTED, EpisodeStatus.ESCALATED):
             final_content = render_final_message(status, journal.records)
             if paraphrase_final and final_content is not None:
-                final_content = _paraphrase(seam, history, tools, final_content, controller, journal)
+                final_content = _paraphrase(seam, history, tools, final_content, controller, journal, session)
     except BaseException as exc:
         # A replay mismatch is the result, not a crash to journal. Otherwise record
         # the crash, without letting a second failure hide the first.
@@ -639,7 +675,7 @@ def _finish_call(plan: _Plan, first: ToolResult | None, episode: _Episode) -> tu
         # What the handler recorded during that attempt (memory_operation), in call order.
         handler_records = journal_handler_events(journal, plan.execution_context, step)
         if episode.tracing is not None:
-            episode.tracing.memory_operations(call.id, handler_records)
+            episode.tracing.memory_operations(call.id, [r for r in handler_records if r["event"] == "memory_operation"])
         registry = episode.registry
         context = RecoveryContext(
             call=call,
@@ -675,9 +711,12 @@ def _finish_call(plan: _Plan, first: ToolResult | None, episode: _Episode) -> tu
         controller.guard.record_outcome(plan.decision.key, result)
     message = observation_message(call, result)
     seam = episode.seam
+    guards, checked = episode.guards, ()
     if seam is not None and seam.enabled:
-        # Raw result first (the source of truth for replay and taint), then shape once, then append.
+        # Raw result first (the source of truth for replay and taint), then guard it, shape once, then append.
         record = journal.tool_result(step=step, result=result)
+        if guards is not None:
+            checked = guards.check_tool_result(call, result)
         episode.history.append(seam.shape_result(
             call.id, call.name, result.ok, result.handler_called, result.observation(), message,
             step=step, source_seq=record["seq"],
@@ -685,10 +724,24 @@ def _finish_call(plan: _Plan, first: ToolResult | None, episode: _Episode) -> tu
     else:
         episode.history.append(message)
         record = journal.tool_result(step=step, result=result)
+        if guards is not None:
+            checked = guards.check_tool_result(call, result)
+    if checked:
+        guards.commit(checked, record["seq"])  # journaled after any observation_shaped, before taint
     if episode.security is not None:
         # Taint lands before the next call in this message (or the next turn) is decided.
         episode.security.observe(call_id=call.id, tool=call.name, result=result, source_seq=record["seq"])
     return escalate_reason, suspicious
+
+
+def _task_prompt(messages: Sequence[Mapping[str, Any]]) -> str | None:
+    """The task request (the last opening user message): the prompt a response check is judged against."""
+    return next((m.get("content") for m in reversed(messages) if m.get("role") == "user"
+                 and isinstance(m.get("content"), str)), None)
+
+
+def _last_seq(journal: EpisodeJournal, event: str) -> int:
+    return next(int(r["seq"]) for r in reversed(journal.records) if r["event"] == event)
 
 
 def _is_write(call: ToolCall, registry: SteadyhandRegistry) -> bool:
@@ -714,10 +767,12 @@ def _paraphrase(
     template: str,
     controller: EpisodeController,
     journal: EpisodeJournal,
+    guards: Any = None,
 ) -> str:
     """One tool-free sentence from the model, through the same seam. Falls back to the template on any failure.
 
     With a context session, a render that cannot fit records its ``context_render`` and keeps the template.
+    With guards, the paraphrase is model output too: withheld, it falls back to the template.
     """
     request = {"role": "user", "content": PARAPHRASE_REQUEST + template}
     sent = [*_answerable(history), request]
@@ -732,6 +787,9 @@ def _paraphrase(
     seam.record(call, turn, step=controller.steps, tool_choice="none")
     if turn.kind is TurnKind.TEXT and has_visible_character(turn.content) and turn.assistant_message:
         history.append(turn.assistant_message)
+        if guards is not None:
+            released, _ = guards.final_output(_task_prompt(history), turn.content or "", _last_seq(journal, "model_turn"))
+            return released or template
         return turn.content or template
     return template
 

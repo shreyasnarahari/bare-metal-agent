@@ -295,6 +295,22 @@ class SteadyhandTracing:
             finally:
                 span.end()
 
+    # Guards (Telltale part 3): one telltale.guard span per check, from submission to its verdict.
+
+    def begin_guard(self, *, point: str, guard: str, occurrence: int, call_id: str | None = None) -> Any:
+        key = f"telltale.guard:{point}:{guard}:{call_id or 'episode'}:{int(occurrence)}"
+        return self._start("telltale.guard", key=key, attributes={"telltale.purpose": point, "telltale.engine": guard})
+
+    def end_guard(self, span: Any, verdict: Mapping[str, Any]) -> None:
+        span.set_attributes({"telltale.verdict": _code(verdict.get("verdict"), "unknown"),
+                             "telltale.reason_code": _code(verdict.get("reason_code"), "unknown"),
+                             "telltale.outcome": _code(verdict.get("status"), "unknown")})
+        if verdict.get("status") == "completed":
+            span.ok()
+        else:
+            span.error(f"guard:{_code(verdict.get('status'), 'unavailable')}")
+        span.end()
+
     # Memory
 
     def memory_operations(self, call_id: str, records: Sequence[Mapping[str, Any]]) -> None:

@@ -88,6 +88,15 @@ record is compared with the recorded line at the same ``seq`` instead of
 being written. Replay uses it with ``write=False``; resume uses it with
 ``write=True`` so events past the recorded prefix are appended.
 
+Telltale part 3 adds ``guard_decision`` (only on episodes run with a guard
+gateway): one record per guard verdict at a guard point, written after the
+raw source it checks (the opening messages, a ``tool_result``, or the final
+``model_turn``) and before any policy, taint, output, or memory action that
+follows from it. Its fields and value rules live in ``bulkhead.guardrails``:
+request and verdict hashes, the guard identity hash, the threshold id, the
+point, verdict, status, reason, action, a redaction count, and a volatile
+latency; never content. Journals written without a gateway are unchanged.
+
 Telltale (opt-in tracing) adds one optional common field under the
 optional-field rule, so ``JOURNAL_VERSION`` stays 1: with a correlation
 provider bound (``correlation=`` or ``bind_correlation``), every record,
@@ -114,7 +123,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from bulkhead import audit
+from bulkhead import audit, guardrails
 from toolsmith.artifacts import copy_file_atomic, copy_snapshot
 from toolsmith.json_utils import StrictJSONError, strict_json_loads
 from toolsmith.recording import JsonlRecorder
@@ -178,6 +187,8 @@ EVENT_FIELDS: dict[str, frozenset[str]] = {
     # Bulkhead security events (policy_decision, approval_requested, taint_transition,
     # sandbox_execution, egress_decision); fields and value rules come from bulkhead.audit.
     **{event: frozenset(fields) for event, fields in audit.SECURITY_EVENT_FIELDS.items()},
+    # Telltale part 3: one guard verdict (fields and value rules from bulkhead.guardrails).
+    **{event: frozenset(fields) for event, fields in guardrails.GUARD_EVENT_FIELDS.items()},
     "recovery": frozenset({"step", "tool_call_id", "tool", "strategy", "recovered_by", "escalated"}),
     # Tool-side faults only. Model-output failures stay on model_turn.
     "injected_fault": frozenset({
@@ -291,6 +302,7 @@ VOLATILE_FIELDS: dict[str, frozenset[str]] = {
     "backend_timings": frozenset({"attempt_timings", "ttft_ms", "prompt_ms", "predicted_ms", "response_elapsed_ms"}),
     "compaction": frozenset({"timings"}),
     **audit.VOLATILE_SECURITY_FIELDS,
+    **guardrails.VOLATILE_GUARD_FIELDS,
 }
 
 
@@ -418,6 +430,13 @@ def check_record(record: Mapping[str, Any], expected_seq: int) -> None:
             audit.validate(event, {name: record[name] for name in EVENT_FIELDS[event]})
         except audit.AuditError as exc:
             raise JournalFormatError(f"{event}: {exc}", seq=expected_seq, field=exc.field) from None
+    if event in guardrails.GUARD_EVENT_FIELDS:
+        try:
+            guardrails.validate_guard_event(event, {name: record[name] for name in EVENT_FIELDS[event]})
+        except audit.AuditError as exc:
+            raise JournalFormatError(f"{event}: {exc}", seq=expected_seq, field=exc.field) from None
+        if record["source_seq"] >= expected_seq:
+            raise JournalFormatError("guard_decision follows the raw source it checks", seq=expected_seq, field="source_seq")
     if event in CONTEXT_EVENTS:
         problem = check_context_values(event, record)
         if problem is not None:
@@ -1388,6 +1407,13 @@ class EpisodeJournal:
     def output_gate(self, **fields: Any) -> dict[str, Any]:
         """What the output gate did to a backend result's streams (counts and flags, never content)."""
         return self._security("output_gate", **fields)
+
+    def guard_decision(self, **fields: Any) -> dict[str, Any]:
+        """One guard verdict (Telltale part 3): hashes, labels, and counts, never content."""
+        checked = guardrails.validate_guard_event("guard_decision", fields)
+        if checked["source_seq"] >= self._seq:
+            raise ValueError("guard_decision follows the raw source it checks")
+        return self.append("guard_decision", **checked)
 
     def _security(self, event: str, **fields: Any) -> dict[str, Any]:
         # Checked before writing, so an invalid security record never reaches the file.

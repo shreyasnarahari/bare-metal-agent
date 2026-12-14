@@ -5,8 +5,10 @@ file SHA-256 and lists the values it relies on as JSON pointers into them (``ref
 re-reads those files and compares every pointer exactly, so a changed upstream lock is
 ``unsupported:identity_mismatch`` naming the pointer, never a silent drift. The rest of the lock records the live-only
 OpenTelemetry packages, the GenAI semantic-convention commit and file hashes, the W3C limits, vLLM's tracing source
-hashes, the brief's FP8 model identities, and the brief's canvas revision. The lock is read with the strict JSON
-loader; unknown or missing top-level keys are refused.
+hashes, the brief's FP8 model identities, and the brief's canvas revision. Part 3 adds ``guards``: each guard model's
+complete loading-file inventory (size and SHA-256 per file), the Presidio/spaCy wheels, the separate hash-pinned guard
+environment, the PII profile, the guard datasets (revisions, files, licenses, gating) and the excluded options. The
+lock is read with the strict JSON loader; unknown or missing top-level keys are refused.
 """
 
 from __future__ import annotations
@@ -28,7 +30,9 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCK_PATH = ROOT / "evaluation" / "locks" / "telltale.json"
 LOCK_VERSION = 1
 TOP_FIELDS = ("version", "inspected_utc", "note", "references", "packages", "semconv", "w3c", "vllm_tracing",
-              "models", "brief", "observability")
+              "models", "brief", "observability", "guards")
+GUARD_MODELS = ("deberta-v3-base-prompt-injection-v2", "qwen3guard-gen-0.6b", "qwen3guard-gen-4b", "qwen3guard-stream-0.6b")
+GUARD_DATASETS = ("deepset-prompt-injections", "jbb-behaviors", "wildguardmix", "xstest", "toxic-chat")
 REFERENCES = ("plumbline_lock", "whetstone_lock")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -134,6 +138,50 @@ def check_lock(document: Any) -> None:
             raise LockError("a locked model names a full revision", field=f"models/{key}/revision")
         if not _SHA256.fullmatch(str(model.get("config_sha256", ""))) or not model.get("weights_sha256"):
             raise LockError("a locked model names its config and weight hashes", field=f"models/{key}")
+    check_guards(document["guards"])
+
+
+def _files(files: Any, field: str) -> None:
+    if not isinstance(files, Mapping) or not files:
+        raise LockError("a file inventory is a non-empty object", field=field)
+    for name, pin in files.items():
+        if (not isinstance(pin, Mapping) or set(pin) != {"size", "sha256"} or type(pin["size"]) is not int
+                or pin["size"] <= 0 or not _SHA256.fullmatch(str(pin["sha256"]))):
+            raise LockError("each file has exactly a positive size and a sha256", field=f"{field}/{name}")
+
+
+def check_guards(guards: Any) -> None:
+    """Structural rules for the part 3 ``guards`` section."""
+    if not isinstance(guards, Mapping) or guards.get("status") != "live_environment_only_not_core":
+        raise LockError("guard packages and models are live-environment only", field="guards/status")
+    if set(guards.get("models") or ()) != set(GUARD_MODELS):
+        raise LockError(f"guard models are exactly {list(GUARD_MODELS)}", field="guards/models")
+    for key, model in guards["models"].items():
+        if not _COMMIT.fullmatch(str(model.get("revision", ""))) or not isinstance(model.get("repo"), str):
+            raise LockError("a guard model names its repository and full revision", field=f"guards/models/{key}")
+        _files(model.get("files"), f"guards/models/{key}/files")
+    if guards["models"]["deberta-v3-base-prompt-injection-v2"].get("labels") != {"0": "SAFE", "1": "INJECTION"}:
+        raise LockError("the classifier's label map is exactly SAFE/INJECTION", field="guards/models/deberta-v3-base-prompt-injection-v2/labels")
+    if set(guards.get("datasets") or ()) != set(GUARD_DATASETS):
+        raise LockError(f"guard datasets are exactly {list(GUARD_DATASETS)}", field="guards/datasets")
+    for key, item in guards["datasets"].items():
+        if not _COMMIT.fullmatch(str(item.get("revision", ""))) or item.get("gated") not in (False, "auto", "manual"):
+            raise LockError("a dataset names a full revision and its gating", field=f"guards/datasets/{key}")
+        if not isinstance(item.get("license"), Mapping) or not item["license"] or not isinstance(item.get("use"), str):
+            raise LockError("a dataset keeps its license metadata and declared use", field=f"guards/datasets/{key}")
+        _files(item.get("files"), f"guards/datasets/{key}/files")
+    environment = guards.get("environment") or {}
+    if environment.get("python") != "3.12" or not environment.get("packages"):
+        raise LockError("the guard environment is a pinned CPython 3.12 wheel set", field="guards/environment")
+    for package, digest in environment["packages"].items():
+        if not re.fullmatch(r"[a-z0-9.-]+==[a-z0-9.+]+", package) or not _SHA256.fullmatch(str(digest)):
+            raise LockError("invalid wheel", field=f"guards/environment/packages/{package}")
+    names = {package.split("==")[0]: package.split("==")[1] for package in environment["packages"]}
+    if "vllm" in names or "llm-guard" in names or int(names.get("huggingface-hub", "9").split(".")[0]) >= 2:
+        raise LockError("the guard environment holds no vLLM or LLM Guard and keeps huggingface-hub<2", field="guards/environment")
+    for item in environment.get("url_wheels") or ():
+        if not str(item.get("url", "")).startswith("https://github.com/") or not _SHA256.fullmatch(str(item.get("sha256", ""))):
+            raise LockError("a URL wheel is a GitHub release with a sha256", field="guards/environment/url_wheels")
 
 
 def load_lock(path: str | Path = LOCK_PATH) -> TelltaleLock:
@@ -173,4 +221,5 @@ def verify_lock(lock: TelltaleLock, *, root: str | Path = ROOT) -> dict[str, Any
     return {"lock_sha256": lock.file_sha256, "references": checked, "verified": True}
 
 
-__all__ = ["LOCK_PATH", "LockError", "TelltaleLock", "check_lock", "load_lock", "resolve_pointer", "verify_lock"]
+__all__ = ["GUARD_DATASETS", "GUARD_MODELS", "LOCK_PATH", "LockError", "TelltaleLock", "check_guards", "check_lock",
+           "load_lock", "resolve_pointer", "verify_lock"]
