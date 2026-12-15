@@ -212,7 +212,7 @@ def test_targets_are_pre_registered_targets_only_and_refuse_outcome_fields(tmp_p
 
 def test_the_additive_lock_verifies_referenced_pins_and_refuses_drift(tmp_path):
     report = verify_lock(ROOT / "evaluation" / "locks" / "keystone.json")
-    assert set(report["references"]) == {"whetstone_lock", "telltale_lock", "telltale_slo"}
+    assert set(report["references"]) == {"whetstone_lock", "telltale_lock", "telltale_slo", "plumbline_lock"}
     for relative in ("evaluation/locks/keystone.json", "evaluation/locks/whetstone.json", "evaluation/locks/telltale.json",
                      "evaluation/data/telltale_slo_v1.yaml"):
         (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)

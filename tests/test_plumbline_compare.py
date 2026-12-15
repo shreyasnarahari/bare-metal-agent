@@ -202,6 +202,6 @@ def test_the_console_entry_point_is_declared_without_a_new_dependency():
     from plumbline_support import ROOT
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert project["scripts"] == {"plumbline": "plumbline.cli:main"}
+    assert project["scripts"] == {"plumbline": "plumbline.cli:main", "keystone": "keystone.cli:main"}
     assert project["dependencies"] == ["fastapi>=0.115,<1", "httpx>=0.27,<1", "jsonschema>=4.21,<5", "openai>=1.50,<3",
                                        "pydantic>=2.9,<3"]

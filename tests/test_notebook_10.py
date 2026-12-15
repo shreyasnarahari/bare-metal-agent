@@ -1,7 +1,6 @@
-"""Structure, canonical cells, honesty, plan documents, the real existing-component CPU gate and the real part 1 Keystone
-CPU gates of the Keystone notebook, plus a fake-backed did_not_fit capacity probe.
+"""Structure, canonical cells, honesty, plan documents, and the real Keystone CPU gates, plus fake-backed lifecycle probes.
 
-Part 1 is implemented on CPU; parts 2-3 are pending implementation; every live GPU, customer-host and clean-room
+Parts 1-2 are implemented on CPU; part 3 is pending implementation; every live GPU, customer-host and clean-room
 benchmark is unrun.
 """
 
@@ -33,11 +32,21 @@ CELL_IDS = [
     "keystone-config-gate",
     "keystone-tool-gate",
     "keystone-suite-gate",
+    "keystone-bundle-gate",
+    "keystone-gateway-gate",
+    "keystone-lifecycle-gate",
+    "keystone-egress-gate",
     "keystone-live-notes",
     "keystone-capacity-probe",
     "keystone-tokenizer-probe",
+    "keystone-process-provision",
+    "keystone-process-up",
+    "keystone-tenancy-smoke",
+    "keystone-resume-smoke",
+    "keystone-process-down",
     "keystone-compose-smoke",
     "keystone-autotune",
+    "keystone-service-stop",
     "steadyhand-server-stop",
     "cleanup",
 ]
@@ -49,12 +58,13 @@ PLAN_NAMES = [
 BRIEF = "https://agent-track-day-10-of-10-nov-16-2026-7hod.pages.grok.bot/"
 ENV_NAMES = (
     "KEYSTONE_PHASE", "KEYSTONE_PROFILE", "KEYSTONE_AFFINITY", "KEYSTONE_RUN_ID", "KEYSTONE_LOCAL",
-    "STEADYHAND_PHASE", "HF_TOKEN", "LOCAL_KEY",
+    "STEADYHAND_PHASE", "HF_TOKEN", "LOCAL_KEY", "KEYSTONE_CPU_FAKE",
 )
 PART1_GATES = ("keystone-config-gate", "keystone-tool-gate", "keystone-suite-gate")
+PART2_GATES = ("keystone-bundle-gate", "keystone-gateway-gate", "keystone-lifecycle-gate", "keystone-egress-gate")
 LIVE_CELLS = ("keystone-capacity-probe", "keystone-tokenizer-probe", "keystone-compose-smoke", "keystone-autotune")
-UNIMPLEMENTED_MODULES = ("keystone.bundle", "keystone.gateway", "keystone.service", "keystone.lifecycle", "keystone.egress",
-                         "keystone.tenancy", "keystone.release", "keystone.drills", "keystone.scorecard")
+PROCESS_CELLS = ("keystone-process-provision", "keystone-process-up", "keystone-tenancy-smoke", "keystone-resume-smoke", "keystone-process-down")
+UNIMPLEMENTED_MODULES = ("keystone.tenancy", "keystone.release", "keystone.drills", "keystone.scorecard")
 FAKE_HF = "hf_" + "K" * 34
 FAKE_LOCAL = "local-key-for-keystone-tests-0123456789"
 
@@ -111,7 +121,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
         "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb", "08_whetstone.ipynb",
         "09_telltale.ipynb",
     ))
-    assert "Part 1 is implemented on CPU; parts 2–3 are pending implementation" in intro
+    assert "Parts 1–2 are implemented on CPU; part 3 is pending implementation" in intro
     assert "every live T4/L4 and customer-host benchmark is unrun" in intro and "`src/keystone/`" in intro
     assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
     assert "Keystone/Handoff.md" in intro and "tests/test_notebook_10.py" in intro
@@ -119,7 +129,7 @@ def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_p
 
     plan = notebook_source("keystone-plan")
     assert all(f"{part}." in plan for part in range(1, 4)) and all(name in plan for name in PLAN_NAMES)
-    assert plan.count("**Pending implementation;") == 2 and plan.count("**Implemented on CPU; `pushed_acceptance_pending`") == 1
+    assert plan.count("**Pending implementation;") == 1 and plan.count("**Implemented on CPU; `pushed_acceptance_pending`") == 2
     assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
     assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
     assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
@@ -225,7 +235,7 @@ def test_the_real_cpu_gates_execute_existing_components_and_the_part_1_gates(tmp
     os.environ["LOCAL_KEY"] = FAKE_LOCAL
     namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
     try:
-        for cell_id in ("keystone-settings", "keystone-cpu-gate", *PART1_GATES):
+        for cell_id in ("keystone-settings", "keystone-cpu-gate", *PART1_GATES, *PART2_GATES):
             run_cell(cell_id, namespace)
     finally:
         for name, value in saved.items():
@@ -237,7 +247,7 @@ def test_the_real_cpu_gates_execute_existing_components_and_the_part_1_gates(tmp
     status = namespace["KEYSTONE_STATUS"]
     assert status["passed"] is True
     assert status["implementation_present"] is True
-    assert status["implementation_status"] == "part_1_implemented_pending_parts_2_3"
+    assert status["implementation_status"] == "part_1_and_2_implemented_pending_part_3"
     assert status["existing_suite"]["tasks"] == 60 and status["golden_replays"] == 3
     assert status["existing_scripted_baseline"] == {
         "tasks_run": 2, "replayed": 2, "evidence": "cpu_scripted_control_only",
@@ -289,25 +299,31 @@ def test_the_real_cpu_gates_execute_existing_components_and_the_part_1_gates(tmp
     assert suite_gate["controls"]["reference"]["outcomes"] == {"success": 80}
     assert suite_gate["controls"]["null"]["outcomes"] == {"failure": 80}
     assert suite_gate["evidence"] == "cpu_scripted_control_only_not_model_quality"
+    for name in ("BUNDLE", "GATEWAY", "LIFECYCLE", "EGRESS"):
+        gate = namespace[f"KEYSTONE_{name}_GATE"]
+        assert gate["passed"] and all(gate["checks"].values())
 
     pending = namespace["KEYSTONE_IMPLEMENTATION_STATUS"]
     assert pending["status"] == "pushed_acceptance_pending" and pending["implementation_present"] is True
     assert {key: value["status"] for key, value in pending["parts"].items()} == {
-        "1": "implemented_cpu_tested_live_review_pending", "2": "pending_implementation", "3": "pending_implementation",
+        "1": "implemented_cpu_tested_live_review_pending", "2": "implemented_cpu_tested_live_review_pending", "3": "pending_implementation",
     }
     assert pending["parts"]["1"]["milestones"] == ["M0", "M1", "M2"]
     assert pending["parts"]["2"]["milestones"] == ["M3", "M4", "M5", "M6", "M7", "M8"]
     assert pending["parts"]["3"]["milestones"] == ["M9", "M10", "M11"]
-    assert {pending["live_benchmarks"][name] for name in ("capacity_and_tokenizer_parity", "compose_smoke", "autotune")} == {
-        "not_run:pending_live_review"}
-    assert {value for name, value in pending["live_benchmarks"].items() if name not in (
-        "capacity_and_tokenizer_parity", "compose_smoke", "autotune")} == {"not_run:pending_implementation"}
+    live_pending = ("capacity_and_tokenizer_parity", "compose_smoke", "autotune", "process_mode", "tenant_and_resume_smoke",
+                    "offline_install", "egress_capture")
+    assert {pending["live_benchmarks"][name] for name in live_pending} == {"not_run:pending_live_review"}
+    assert {value for name, value in pending["live_benchmarks"].items() if name not in live_pending} == {
+        "not_run:pending_implementation"}
     assert pending["targets_asserted"] is False and pending["live_results"] == "not_run"
+    assert pending["part_2_cpu_gates"] == {"bundle": True, "gateway": True, "lifecycle": True, "egress": True}
 
     records = tmp / "records" / "t4" / "keystone"
     assert json.loads((records / "cpu-gate.json").read_text(encoding="utf-8")) == status
     assert json.loads((records / "implementation-status.json").read_text(encoding="utf-8")) == pending
-    for name in ("config-gate.json", "tool-gate.json", "suite-gate.json"):
+    for name in ("config-gate.json", "tool-gate.json", "suite-gate.json", "bundle-gate.json", "gateway-gate.json",
+                 "lifecycle-gate.json", "egress-gate.json"):
         assert json.loads((records / name).read_text(encoding="utf-8"))["passed"] is True
     no_secrets(records)
 
@@ -369,6 +385,58 @@ def test_the_live_cells_follow_the_part_1_contract():
     assert "live_unscored_tuning_not_a_result" in autotune
 
 
+def test_the_part2_process_cells_use_offline_secret_safe_loopback_lifecycle_and_exact_stop_order():
+    provision = notebook_source("keystone-process-provision")
+    assert "write_secret" in provision and "local_artifact" in provision and "provision_tenants" in provision
+    assert "MISSING_LIVE_INPUTS" in provision and "OFFLINE_FLAGS" in provision and "docker" not in provision.lower()
+    up = notebook_source("keystone-process-up")
+    assert "record_step_p99" in up and "measured_p99_step_seconds" in up and "range(5)" in up
+    assert "air_gap_certified': False" in up and "quality_or_performance_result': False" in up
+    tenancy = notebook_source("keystone-tenancy-smoke")
+    assert "cross_tenant" in tenancy and "quota_429" in tenancy and "approve_task" in tenancy and "safe_events" in tenancy
+    resume = notebook_source("keystone-resume-smoke")
+    assert "VerifiedMirror" in resume and "TaskStore.restore" in resume and "restarts'] == 1" in resume
+    assert CELL_IDS.index("keystone-process-down") < CELL_IDS.index("keystone-service-stop")
+    assert CELL_IDS.index("keystone-service-stop") < CELL_IDS.index("steadyhand-server-stop") < CELL_IDS.index("cleanup")
+
+
+def test_fake_process_bring_up_tenancy_resume_and_stop_order(tmp_path, monkeypatch):
+    import shutil
+    import socket
+
+    import httpx
+    from keystone.manifest import atomic_write_json
+
+    monkeypatch.setenv("KEYSTONE_CPU_FAKE", "1")
+    records = tmp_path / "records"
+    namespace = {
+        "os": os,
+        "Path": Path,
+        "json": json,
+        "socket": socket,
+        "shutil": shutil,
+        "httpx": httpx,
+        "time": __import__("time"),
+        "PROJECT_DIR": ROOT,
+        "KEYSTONE_LOCAL": tmp_path / "local",
+        "KEYSTONE_RECORDS": records,
+        "atomic_write_json": atomic_write_json,
+    }
+    for cell_id in (*PROCESS_CELLS, "keystone-service-stop"):
+        run_cell(cell_id, namespace)
+    assert namespace["KEYSTONE_PROCESS_UP"]["status"] == "ready_cpu_control"
+    assert namespace["KEYSTONE_TENANCY_SMOKE"]["passed"] is True
+    assert namespace["KEYSTONE_RESUME_SMOKE"]["passed"] is True
+    assert namespace["KEYSTONE_PROCESS_DOWN"]["stopped"] is True
+    assert namespace["KEYSTONE_SERVICE_STOP"]["order"] == [
+        "keystone-process-down", "keystone-service-stop", "steadyhand-server-stop", "cleanup"
+    ]
+    assert not namespace["KEYSTONE_PROCESS_SUPERVISOR"]._owned
+    for name in ("process-provision.json", "process-up.json", "tenancy-smoke.json", "resume-smoke.json", "process-down.json", "service-stop.json"):
+        assert (records / name).is_file(), name
+    no_secrets(records)
+
+
 class FakeBackground:
     def __init__(self):
         self.results = {}
@@ -418,7 +486,7 @@ def test_readme_and_handoff_describe_the_implemented_boundary_and_next_part():
     assert "notebooks/10_keystone.ipynb" in readme and "Keystone/" in readme
     assert "tests/test_notebook_10.py" in readme and "src/keystone/" in readme
     assert "Keystone/Handoff.md" in readme
-    assert "Part 1 is implemented on CPU" in readme and "keystone-suite-gate" in readme
+    assert "Parts 1–2 are implemented on CPU" in readme and "keystone-suite-gate" in readme and "keystone-process-up" in readme
     handoff = (ROOT / "Keystone" / "Handoff.md").read_text(encoding="utf-8")
     assert "70de75882b715541056fc47646d8ffb3193d8f25" in handoff
     assert re.search(r"No live GPU run", handoff)

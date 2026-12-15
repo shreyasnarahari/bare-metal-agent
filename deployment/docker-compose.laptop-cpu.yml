@@ -1,0 +1,12 @@
+services:
+  gateway:
+    environment:
+      KEYSTONE_PROFILE: laptop-cpu
+      KEYSTONE_PROCESS_MODE: "false"
+  core:
+    environment:
+      KEYSTONE_PROFILE: laptop-cpu
+      KEYSTONE_PROCESS_MODE: "false"
+  model:
+    cpus: 2.0
+    mem_limit: 8g

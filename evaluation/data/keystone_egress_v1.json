@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "declaration_id": "keystone_egress_v1",
+  "status": "declaration_only_not_run",
+  "services": ["gateway", "core", "agent", "model", "guard", "toolhost", "collector", "jaeger", "prometheus"],
+  "probe_matrix": [
+    {"kind": "dns", "target": "example.invalid", "port": 53, "expected": "external_connection_fails"},
+    {"kind": "tcp", "target": "192.0.2.1", "port": 80, "expected": "external_connection_fails"},
+    {"kind": "tcp", "target": "192.0.2.1", "port": 443, "expected": "external_connection_fails"},
+    {"kind": "http", "target": "example.invalid", "port": 443, "expected": "external_connection_fails"}
+  ],
+  "allowlist": {
+    "loopback": {"reported_separately": true, "counts_toward_external": false},
+    "lab_example": {"network": "192.0.2.0/24", "protocol": "tcp", "port": 443, "direction": "outbound", "category": "lab", "review_required": true},
+    "customer": {"flows": [], "review_required": true}
+  },
+  "capture": {
+    "interface": "user_declared_host_uplink",
+    "covers_complete_declared_run": true,
+    "max_file_bytes": 67108864,
+    "ring_files": 2,
+    "payload_retained_in_evidence": false,
+    "parse_ipv4_ipv6_tcp_udp_icmp": true,
+    "insufficient_on": ["missing_capture", "empty_capture", "unknown_interface", "insufficient_privilege", "truncated_packet", "unsupported_linktype", "fragmented_transport", "unparsable_packet", "incomplete_time_coverage"]
+  },
+  "target": {"non_allowlisted_packets": 0, "target_only_not_result": true},
+  "colab": {"internet_available": true, "evidence_class": "offline_miss_control_only", "air_gap_certification": false},
+  "firewall": {"path": "deployment/nftables/keystone.nft", "auto_apply": false, "save_prior_ruleset_required": true, "user_approval_required": true}
+}

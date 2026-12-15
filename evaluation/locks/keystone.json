@@ -1,7 +1,7 @@
 {
   "version": 1,
   "inspected_utc": "2026-12-15",
-  "note": "Keystone's additive lock. It names existing locks by path, exact file SHA-256 and JSON pointer instead of copying or changing their pins, and adds only the Keystone-owned data identities (runbook corpus and suite). A mismatch is unsupported:identity_mismatch, never an implicit upgrade.",
+  "note": "Keystone's additive lock. Existing locks are referenced by exact file SHA-256 and JSON pointer. Part 2 adds isolated package resolutions and supply-chain binary/document identities; it never mutates earlier model or run identities. A mismatch is unsupported:identity_mismatch.",
   "references": {
     "whetstone_lock": {
       "path": "evaluation/locks/whetstone.json",
@@ -19,31 +19,87 @@
     "telltale_lock": {
       "path": "evaluation/locks/telltale.json",
       "file_sha256": "f11cc6ee56d7682ed0ad9fd18e8956adc095ab513e635d0fa01eb47a0ca0ed1c",
-      "pins": {
-        "/references/plumbline_lock/pins/~1vllm~1package": "vllm==0.34.0"
-      }
+      "pins": {"/references/plumbline_lock/pins/~1vllm~1package": "vllm==0.34.0"}
     },
     "telltale_slo": {
       "path": "evaluation/data/telltale_slo_v1.yaml",
       "file_sha256": "46fe42455cdccbfc793067a8b909ae5e8fe00c972647bca14dfd4d317bad20c2",
-      "pins": {
-        "/status": "pre_registered_targets_only"
-      }
+      "pins": {"/status": "pre_registered_targets_only"}
+    },
+    "plumbline_lock": {
+      "path": "evaluation/locks/plumbline.json",
+      "file_sha256": "6dfbe1ca40f4eafabc62f51156a40c979260c33c26656c526057d390f0660b6b",
+      "pins": {},
+      "reference": "existing BFCL/tau2 identities remain owned by Plumbline"
     }
   },
   "embedding": {
     "model": "BAAI/bge-small-en-v1.5",
     "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
-    "source": "tidemark.embeddings.BGE_SMALL_EN_V15 (existing pin; Qwen3-Embedding-0.6B is a separate future profile)"
+    "source": "tidemark.embeddings.BGE_SMALL_EN_V15"
   },
   "data": {
     "runbooks": {"path": "evaluation/data/keystone_runbooks_v1/index.yaml", "license": "CC0-1.0 (authored for this repository)"},
-    "suite": {"path": "evaluation/data/keystone_itops_v1/index.yaml", "tasks": 80, "heldout": 24}
+    "suite": {"path": "evaluation/data/keystone_itops_v1/index.yaml", "tasks": 80, "heldout": 24},
+    "egress": {"path": "evaluation/data/keystone_egress_v1.json", "status": "declaration_only_not_packet_evidence"}
+  },
+  "part_2": {
+    "service_schema": {"TASK_STORE_VERSION": 1, "BUNDLE_MANIFEST_VERSION": 1, "SERVICE_MANIFEST_VERSION": 1},
+    "model_signing": {
+      "package": "model-signing==1.1.1",
+      "wheel": {"name": "model_signing-1.1.1-py3-none-any.whl", "bytes": 73280, "sha256": "98eeb28bad960d7a3728045d0d3e424afcaba1740792c6d31a6afbc269bf28e7"},
+      "sdist_sha256": "f8e0c1f81fe1bdc5c84f50e2db247f5283aa40ba5061b1d889196a1f8434dc5d",
+      "console_entrypoint": "model_signing = model_signing._cli:main",
+      "commands": ["model_signing sign key MODEL_PATH --private_key KEY --signature model.sig", "model_signing verify key MODEL_PATH --public_key KEY --signature model.sig"],
+      "forbidden_options": ["--allow_symlinks", "--ignore_unsigned_files", "digest"],
+      "isolated_resolution": {"path": "evaluation/locks/keystone-model-signing.txt", "file_sha256": "2aa3fda76fd18308249b6596525eaba3715b41356a6beba7e5f3b632088a14fb", "packages": 33, "binary_only": true},
+      "compatibility_pin": {"package": "pyOpenSSL==26.5.1", "reason": "model_signing 1.1.1 imports OpenSSL but does not declare pyOpenSSL in its wheel metadata"},
+      "local_validation": {"status": "cpu_control_passed", "help": true, "version": "1.1.1", "p256_sign_verify": true, "tamper_rejected": true, "key_material": "disposable_tmp_not_committed"}
+    },
+    "cosign": {
+      "version": "v3.1.6",
+      "source_commit": "252f10a80ba871152a12e5ee324ad1e02c85d079",
+      "linux_amd64_sha256": "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6",
+      "save_doc_sha256": "60e6846b606d66fb284e15d700181ad10587de021ef1c18a6e4794d10d3e362c",
+      "verify_doc_sha256": "3120872d31010e43b5140f681afd49146d11c68da363f112cd87d564108be7c6",
+      "interface": "cosign save --dir PATH IMAGE; key-based blob verification uses --bundle and --key",
+      "status": "unsupported:binary_not_installed_locally",
+      "public_verifiability": "offline_key_only_no_transparency_claim"
+    },
+    "syft": {
+      "version": "v1.57.2",
+      "source_commit": "1a72047fd46c72e0a12ee77e24b23d2316753d08",
+      "linux_amd64_tar_sha256": "ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b",
+      "output": "SPDX-2.3 JSON for every image",
+      "status": "unsupported:binary_not_installed_locally"
+    },
+    "trivy": {
+      "version": "v0.77.0",
+      "source_commit": "4443afacf0ed5869ea54462418ba06d9aaecdc0d",
+      "air_gap_doc_sha256": "bd798aa64085993b5fff10968f4192d4b3fcd18eab85161032a44ae6c933a665",
+      "linux_amd64_tar": {"name": "trivy_0.77.0_Linux-64bit.tar.gz", "sha256": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6", "checksum_url": "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_checksums.txt"},
+      "required_options": ["--offline-scan", "--skip-version-check", "--disable-telemetry"],
+      "offline_db": {"status": "not_run:offline_db_not_selected", "date": null, "sha256": null},
+      "status": "unsupported:binary_and_dated_offline_db_not_installed"
+    },
+    "production_server": {
+      "isolated_resolution": {"path": "evaluation/locks/keystone-server.txt", "file_sha256": "88aaf903cd4ba9a8452ca1ddc6cf84177a2a63979e4898a47e2fa9936296d3c8", "packages": 27, "binary_only": true},
+      "pins": {"fastapi": "0.165.0", "httpx": "0.28.1", "jsonschema": "4.26.0", "openai": "2.54.0", "pydantic": "2.14.4", "uvicorn": "0.54.0"}
+    },
+    "images": {
+      "status": "not_run:image_not_built",
+      "required_digest_variables": ["KEYSTONE_EDGE_IMAGE", "KEYSTONE_CORE_IMAGE", "KEYSTONE_MODEL_IMAGE", "KEYSTONE_GUARD_IMAGE", "KEYSTONE_TOOLHOST_IMAGE", "KEYSTONE_COLLECTOR_IMAGE", "KEYSTONE_JAEGER_IMAGE", "KEYSTONE_PROMETHEUS_IMAGE"],
+      "base_build_args": ["KEYSTONE_EDGE_BASE", "KEYSTONE_PYTHON_BASE", "KEYSTONE_LLAMA_BASE", "KEYSTONE_GUARD_BASE", "KEYSTONE_TOOLHOST_BASE"],
+      "rule": "No image is loaded or reported verified without an exact reference@sha256:digest and platform."
+    },
+    "host_observations": {"docker": "29.1.3", "compose": "2.40.3", "tcpdump": "4.99.6", "nftables": "1.1.6", "compatibility_claim": false}
   },
   "unsupported": {
     "pdf_ingestion": "unsupported:pdf_parser_not_declared",
     "runpod_profile": "unsupported:stretch_work_not_requested",
     "qwen3_embedding": "unsupported:separate_profile_required",
-    "vllm_and_newer_llama_cpp": "unsupported:separate_profile_required"
+    "vllm_and_newer_llama_cpp": "unsupported:separate_profile_required",
+    "customer_firewall_install": "user_approved_review_required",
+    "final_release": "part_3_evidence_barrier"
   }
 }

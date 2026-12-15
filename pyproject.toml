@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 plumbline = "plumbline.cli:main"
+keystone = "keystone.cli:main"
 
 [project.optional-dependencies]
 dev = [

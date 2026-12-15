@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "tenants": [
+    {
+      "tenant_id": "example-readonly",
+      "api_key_hash": {
+        "key_id": "508aefd22a59c3ab",
+        "algorithm": "pbkdf2_hmac_sha256",
+        "iterations": 310000,
+        "salt": "m4dwgkwAHUr09TYW1KYY4w==",
+        "hash": "eNeBX9Ra8On5EF00Z5Z9S80DmL/b/Tue9ObBT5PCDfE="
+      },
+      "models": ["keystone-itops"],
+      "adapters": [],
+      "policy": {
+        "tools": ["kb_search", "kb_read", "logs_grep", "metrics_query", "svc_status", "cmdb_lookup", "ticket_search", "ticket_create", "ticket_comment"],
+        "deny_tools": ["svc_restart", "disk_cleanup_tmp", "user_unlock"],
+        "ask_tools": [],
+        "egress": {"allow": [], "max_bytes_out": 1, "max_bytes_in": 1, "address_classes": ["private"]},
+        "required_tier": "T2"
+      },
+      "ceilings": {"max_tokens": 512, "max_steps": 8, "max_tool_calls": 12},
+      "quota": {"requests_per_second": 2.0, "burst": 4, "concurrency": 1, "max_queued_tasks": 8},
+      "namespaces": {"memory": "memory/{tenant}", "kb": "kb/{tenant}", "tickets": "tickets/{tenant}", "traces": "traces/{tenant}"},
+      "retention_class": "standard"
+    },
+    {
+      "tenant_id": "example-operator",
+      "api_key_hash": {
+        "key_id": "af225eb851c7fa40",
+        "algorithm": "pbkdf2_hmac_sha256",
+        "iterations": 310000,
+        "salt": "ow2RjkoFVil80ejBYoC/nw==",
+        "hash": "y6H6eb59dIoSgDrirtsNOJen9EpffXHTII1Ec8rstl8="
+      },
+      "models": ["keystone-itops"],
+      "adapters": [],
+      "policy": {
+        "tools": ["kb_search", "kb_read", "logs_grep", "metrics_query", "svc_status", "cmdb_lookup", "ticket_search", "ticket_create", "ticket_comment", "svc_restart", "disk_cleanup_tmp", "user_unlock"],
+        "deny_tools": [],
+        "ask_tools": ["svc_restart", "disk_cleanup_tmp", "user_unlock"],
+        "egress": {"allow": ["lab-adapter.keystone.internal:8443"], "max_bytes_out": 16384, "max_bytes_in": 65536, "address_classes": ["private"]},
+        "required_tier": "T2",
+        "taint_sensitive_tools": ["svc_restart", "disk_cleanup_tmp", "user_unlock"]
+      },
+      "ceilings": {"max_tokens": 512, "max_steps": 8, "max_tool_calls": 12},
+      "quota": {"requests_per_second": 2.0, "burst": 4, "concurrency": 1, "max_queued_tasks": 8},
+      "namespaces": {"memory": "memory/{tenant}", "kb": "kb/{tenant}", "tickets": "tickets/{tenant}", "traces": "traces/{tenant}"},
+      "retention_class": "standard"
+    }
+  ]
+}

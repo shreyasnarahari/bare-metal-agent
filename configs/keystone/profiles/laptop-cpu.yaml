@@ -2,7 +2,7 @@
   "schema_version": 1,
   "profile": "laptop-cpu",
   "status": "supported",
-  "purpose": "development and control-plane evidence only; never a model, latency or capacity result",
+  "purpose": "Compose CPU overlay and development control-plane evidence only; never a model, latency, capacity or air-gap result",
   "set": {
     "/profile": "laptop-cpu",
     "/runtime/capacity": "declared",

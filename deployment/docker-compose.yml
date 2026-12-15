@@ -1,0 +1,200 @@
+name: keystone
+
+x-keystone-hardening: &keystone-hardening
+  read_only: true
+  user: "10001:10001"
+  cap_drop: ["ALL"]
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp:size=64m,noexec,nosuid,nodev
+  restart: unless-stopped
+  stop_grace_period: ${KEYSTONE_STOP_GRACE:?set from measured p99 step time plus margin}
+  environment: &keystone-offline-environment
+    HF_HUB_OFFLINE: "1"
+    TRANSFORMERS_OFFLINE: "1"
+    HF_DATASETS_OFFLINE: "1"
+    VLLM_NO_USAGE_STATS: "1"
+    DO_NOT_TRACK: "1"
+    PYTHONUNBUFFERED: "1"
+
+services:
+  gateway:
+    <<: *keystone-hardening
+    build: {context: .., dockerfile: deployment/images/edge.Dockerfile}
+    image: ${KEYSTONE_EDGE_IMAGE:?set the exact digest-pinned gateway image}
+    command: ["nginx", "-g", "daemon off;", "-c", "/etc/nginx/nginx.conf"]
+    ports:
+      - "${KEYSTONE_MANAGEMENT_ADDRESS:-127.0.0.1}:${KEYSTONE_GATEWAY_PORT:-8443}:8443"
+    depends_on:
+      core: {condition: service_healthy}
+    networks: [management, core]
+    secrets: [tls_key, tls_cert]
+    cpus: 1.0
+    mem_limit: 1g
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "nginx", "-t", "-c", "/etc/nginx/nginx.conf"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
+  core:
+    <<: *keystone-hardening
+    build: {context: .., dockerfile: deployment/images/core.Dockerfile}
+    image: ${KEYSTONE_CORE_IMAGE:?set the exact digest-pinned core image}
+    command: ["python", "-m", "keystone.cli", "up", "--profile", "onprem-gpu", "--child", "core", "--service-record", "/bundle/config/service-onprem.json"]
+    depends_on:
+      model: {condition: service_healthy}
+      guard: {condition: service_healthy}
+      toolhost: {condition: service_healthy}
+      collector: {condition: service_started}
+    networks: [core, tools, obs]
+    secrets: [tls_key, tls_cert]
+    volumes:
+      - ${KEYSTONE_BUNDLE_ROOT:?set the verified read-only bundle}:/bundle:ro
+      - journal:/var/lib/keystone/journal
+      - memory:/var/lib/keystone/memory
+      - tickets:/var/lib/keystone/tickets
+    cpus: 2.0
+    mem_limit: 4g
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('https://127.0.0.1:8443/readyz', context=__import__('ssl')._create_unverified_context(), timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  model:
+    <<: *keystone-hardening
+    build: {context: .., dockerfile: deployment/images/model.Dockerfile}
+    image: ${KEYSTONE_MODEL_IMAGE:?set the exact digest-pinned model image}
+    command: ["llama-server", "--jinja", "--model", "/bundle/model/Qwen3-8B-Q4_K_M.gguf", "-ngl", "99", "-c", "${KEYSTONE_TOTAL_CONTEXT:?set the measured total context}", "--parallel", "${KEYSTONE_TOTAL_SLOTS:?set the measured total slots}", "--host", "0.0.0.0", "--port", "8080"]
+    networks: [core]
+    volumes:
+      - ${KEYSTONE_BUNDLE_ROOT:?set the verified read-only bundle}:/bundle:ro
+    cpus: 4.0
+    mem_limit: 12g
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+
+  guard:
+    <<: *keystone-hardening
+    build: {context: .., dockerfile: deployment/images/guard.Dockerfile}
+    image: ${KEYSTONE_GUARD_IMAGE:?set the exact digest-pinned guard image}
+    command: ["python", "-m", "keystone.cli", "up", "--profile", "onprem-gpu", "--child", "guard", "--process-spec", "/bundle/processes/guard.json"]
+    networks: [core]
+    volumes:
+      - ${KEYSTONE_BUNDLE_ROOT:?set the verified read-only bundle}:/bundle:ro
+    cpus: 2.0
+    mem_limit: 6g
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+
+  toolhost:
+    <<: *keystone-hardening
+    build: {context: .., dockerfile: deployment/images/toolhost.Dockerfile}
+    image: ${KEYSTONE_TOOLHOST_IMAGE:?set the exact digest-pinned toolhost image}
+    command: ["python", "-m", "keystone.cli", "up", "--profile", "onprem-gpu", "--child", "toolhost", "--process-spec", "/bundle/processes/toolhost.json"]
+    networks: [tools, lab]
+    volumes:
+      - ${KEYSTONE_BUNDLE_ROOT:?set the verified read-only bundle}:/bundle:ro
+      - tickets:/var/lib/keystone/tickets
+    cpus: 1.0
+    mem_limit: 1g
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "python", "-m", "bulkhead.probe", "--require-tier", "T2", "--timeout", "2"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+      start_period: 30s
+
+  collector:
+    <<: *keystone-hardening
+    image: ${KEYSTONE_COLLECTOR_IMAGE:?set the exact digest-pinned collector image}
+    command: ["--config=/etc/otelcol/config.yaml"]
+    networks: [obs]
+    volumes:
+      - ./otelcol.yaml:/etc/otelcol/config.yaml:ro
+      - traces:/var/lib/keystone/traces
+    cpus: 0.5
+    mem_limit: 512m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "/otelcol-contrib", "--version"]
+      interval: 15s
+      timeout: 3s
+      retries: 6
+
+  jaeger:
+    <<: *keystone-hardening
+    image: ${KEYSTONE_JAEGER_IMAGE:?set the exact digest-pinned Jaeger image}
+    networks: [obs]
+    volumes:
+      - traces:/var/lib/keystone/traces
+    cpus: 0.5
+    mem_limit: 512m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "/go/bin/jaeger", "version"]
+      interval: 15s
+      timeout: 3s
+      retries: 6
+
+  prometheus:
+    <<: *keystone-hardening
+    image: ${KEYSTONE_PROMETHEUS_IMAGE:?set the exact digest-pinned Prometheus image}
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=15d"]
+    networks: [obs]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    cpus: 0.5
+    mem_limit: 1g
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "promtool", "check", "config", "/etc/prometheus/prometheus.yml"]
+      interval: 15s
+      timeout: 3s
+      retries: 6
+
+networks:
+  management:
+    driver: bridge
+  core:
+    driver: bridge
+    internal: true
+  tools:
+    driver: bridge
+    internal: true
+  lab:
+    driver: bridge
+  obs:
+    driver: bridge
+    internal: true
+
+volumes:
+  journal:
+  memory:
+  tickets:
+  traces:
+  prometheus:
+
+secrets:
+  tls_key:
+    file: ${KEYSTONE_TLS_KEY_FILE:?set a server-side TLS key file}
+  tls_cert:
+    file: ${KEYSTONE_TLS_CERT_FILE:?set a server-side TLS certificate file}

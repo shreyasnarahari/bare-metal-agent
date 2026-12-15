@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "evidence": "cpu_control_fake_signature_driver_not_a_production_signature",
+  "release": "0.2.0-rc.1",
+  "files": {
+    "model/tiny.gguf": {"text": "GGUF-tiny-keystone-control", "role": "model"},
+    "prompts/empty.txt": {"text": "", "role": "prompt"},
+    "config/runtime.json": {"text": "{\"workers\":1}\n", "role": "config"}
+  },
+  "required_cases": ["verified", "tampered", "extra", "missing", "zero_length", "symlink", "hardlink", "traversal", "backslash", "wrong_key"]
+}

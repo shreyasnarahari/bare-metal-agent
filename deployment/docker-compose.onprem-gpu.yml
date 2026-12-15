@@ -1,0 +1,17 @@
+services:
+  model:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${KEYSTONE_GPU_DEVICE:-0}"]
+              capabilities: [gpu]
+  gateway:
+    environment:
+      KEYSTONE_PROFILE: onprem-gpu
+      KEYSTONE_PROCESS_MODE: "false"
+  core:
+    environment:
+      KEYSTONE_PROFILE: onprem-gpu
+      KEYSTONE_PROCESS_MODE: "false"

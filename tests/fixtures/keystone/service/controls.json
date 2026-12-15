@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "drain": {"accepted": 1, "running": 1, "awaiting_approval": 1, "expected": "no_new_admission_and_checkpointed_stop"},
+  "unknown_effect": {"intent": "ticket_create", "receipt": null, "expected": "unknown_effects_never_retry"},
+  "disk_pressure": [{"used_percent": 79.9, "expected": "admit"}, {"used_percent": 80.0, "expected": "alert"}, {"used_percent": 95.0, "expected": "refuse_retry_after"}]
+}

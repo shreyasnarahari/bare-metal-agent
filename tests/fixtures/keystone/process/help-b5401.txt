@@ -1,0 +1,9 @@
+usage: llama-server [options]
+--model PATH
+--host HOST
+--port PORT
+--parallel N
+--ctx-size N
+--flash-attn on|off|auto
+--cache-type-k TYPE
+--slot-save-path PATH

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "tenants": ["acme", "globex"],
+  "checks": ["auth", "policy_narrowing", "idempotency", "cross_tenant_404", "quota_retry_after", "ask_release", "one_shot_approval", "sse_last_event_id", "no_raw_prompt_in_events"],
+  "api_keys": "generated_at_test_time_never_committed"
+}

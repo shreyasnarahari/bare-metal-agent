@@ -114,5 +114,5 @@ def test_importing_keystone_has_no_side_effects():
 
     before = set(sys.modules)
     module = importlib.reload(importlib.import_module("keystone"))
-    assert module.__version__ and module.PHASE == "part_1_composition_lab_suite"
+    assert module.__version__ and module.PHASE == "part_2_offline_tenant_lifecycle"
     assert not {name for name in set(sys.modules) - before if name.startswith(("keystone.", "torch", "transformers"))}

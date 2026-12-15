@@ -1,0 +1,22 @@
+#!/usr/sbin/nft -f
+# REVIEW REQUIRED. Do not install with placeholders and do not run during bundle installation.
+# Save first: nft list ruleset > /root/keystone-before.nft
+# Rollback: nft -f /root/keystone-before.nft
+# Replace interface names and TEST-NET addresses with the reviewed customer declaration.
+# This forward chain does not alter the host input/output chains, default route, or existing tables.
+
+table inet keystone_egress {
+    chain forward {
+        type filter hook forward priority 0; policy accept;
+        ct state established,related accept
+
+        # Only the reviewed toolhost bridge may reach individually declared lab/customer HTTPS addresses.
+        iifname "CHANGE_ME_TOOLHOST_BRIDGE" oifname "CHANGE_ME_UPLINK" ip daddr 192.0.2.0/24 tcp dport 443 accept
+        iifname "CHANGE_ME_TOOLHOST_BRIDGE" oifname "CHANGE_ME_UPLINK" ip6 daddr 2001:db8:1::/48 tcp dport 443 accept
+
+        # No container DNS or direct web traffic is implicitly allowed by Docker's network flags.
+        iifname { "CHANGE_ME_GATEWAY_BRIDGE", "CHANGE_ME_CORE_BRIDGE", "CHANGE_ME_TOOLHOST_BRIDGE", "CHANGE_ME_OBS_BRIDGE" } oifname "CHANGE_ME_UPLINK" udp dport 53 drop
+        iifname { "CHANGE_ME_GATEWAY_BRIDGE", "CHANGE_ME_CORE_BRIDGE", "CHANGE_ME_TOOLHOST_BRIDGE", "CHANGE_ME_OBS_BRIDGE" } oifname "CHANGE_ME_UPLINK" tcp dport 53 drop
+        iifname { "CHANGE_ME_GATEWAY_BRIDGE", "CHANGE_ME_CORE_BRIDGE", "CHANGE_ME_TOOLHOST_BRIDGE", "CHANGE_ME_OBS_BRIDGE" } oifname "CHANGE_ME_UPLINK" drop
+    }
+}

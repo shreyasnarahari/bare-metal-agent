@@ -1,0 +1,7 @@
+usage: llama-server [options]
+--model PATH
+--host HOST
+--port PORT
+--offline
+--parallel N
+--ctx-size N

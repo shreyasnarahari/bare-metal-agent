@@ -2,7 +2,7 @@
   "schema_version": 1,
   "profile": "onprem-gpu",
   "status": "supported",
-  "purpose": "syntax and capability contract only in part 1; deployment, gateway and tenancy are part 2",
+  "purpose": "composition plus the part 2 digest-pinned Compose deployment; capacity and packet evidence remain live-only",
   "set": {
     "/profile": "onprem-gpu",
     "/runtime/capacity": "detect",

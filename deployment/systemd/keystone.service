@@ -1,0 +1,31 @@
+[Unit]
+Description=Keystone offline tenant appliance
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/keystone
+Environment=PYTHONPATH=/opt/keystone/runtime/src
+Environment=HF_HUB_OFFLINE=1
+Environment=TRANSFORMERS_OFFLINE=1
+Environment=HF_DATASETS_OFFLINE=1
+Environment=VLLM_NO_USAGE_STATS=1
+Environment=DO_NOT_TRACK=1
+ExecStart=/opt/keystone/runtime/bin/python -m keystone.cli up --profile onprem-gpu
+ExecStop=/opt/keystone/runtime/bin/python -m keystone.cli down --profile onprem-gpu
+KillMode=mixed
+Restart=on-failure
+RestartSec=5s
+User=keystone
+Group=keystone
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/keystone /var/lib/keystone
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
