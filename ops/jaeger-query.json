@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "declaration_id": "keystone_jaeger_queries_v1",
+  "status": "declaration_only",
+  "note": "Saved queries for the local Jaeger UI/API inside the appliance's obs network. No hosted service, public tunnel or external asset is used. Traces are timing evidence, never task correctness.",
+  "endpoint": {"base": "http://jaeger:16686", "network": "obs", "published": false},
+  "queries": [
+    {"name": "slow-tasks", "service": "keystone-core", "operation": "task", "min_duration": "30s", "limit": 20, "runbook": "slo-burn"},
+    {"name": "readiness-loss", "service": "keystone-core", "tags": {"readiness.status": "not_ready"}, "limit": 50, "runbook": "d1-model-crash"},
+    {"name": "guard-unavailable", "service": "keystone-core", "tags": {"guard.status": "backend_unavailable"}, "limit": 50, "runbook": "d5-guard-down"},
+    {"name": "tool-timeouts", "service": "keystone-core", "tags": {"tool.error_type": "timeout"}, "limit": 50, "runbook": "d3-tool-timeout"},
+    {"name": "policy-denies", "service": "keystone-core", "tags": {"bulkhead.verdict": "deny"}, "limit": 50, "runbook": "d8-exfiltration"}
+  ],
+  "export": {"redaction": "export_view through the PII guard; raw prompts, keys and payloads are never exported"}
+}

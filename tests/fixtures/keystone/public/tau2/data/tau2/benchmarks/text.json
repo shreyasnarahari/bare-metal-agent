@@ -1,0 +1,12 @@
+{
+ "benchmark_version": "text-v1",
+ "revision": "regional-release-data-v16",
+ "mode": "text",
+ "cells": [],
+ "task_subsets": {
+  "telecom": {
+   "name": "telecom_50",
+   "sha256": "a19a88e7766e80481140255949f0ef170a38a5ecd35727b8ee95e24fbc67a1fe"
+  }
+ }
+}

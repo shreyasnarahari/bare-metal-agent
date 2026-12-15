@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Keystone status</title>
+<style>body{font-family:sans-serif;margin:1.5em}table{border-collapse:collapse}td,th{border:1px solid #888;padding:4px 8px}.note{color:#555}</style>
+</head>
+<body>
+<!-- Static template: every {{field}} is replaced with HTML-escaped text by keystone.release.report helpers; no script,
+     no external asset and no live query runs from this page. -->
+<h1>Keystone status: {{release}}</h1>
+<p>Readiness: <strong>{{readiness}}</strong>. Release verdict: <strong>{{verdict}}</strong> ({{evidence_class}}, {{scope}}).</p>
+<table>
+<thead><tr><th>check</th><th>state</th><th>runbook</th></tr></thead>
+<tbody>{{rows}}</tbody>
+</table>
+<p class="note">Targets are labels, never results. Missing evidence is shown as not_run, unsupported, did_not_fit or insufficient_evidence.</p>
+</body>
+</html>

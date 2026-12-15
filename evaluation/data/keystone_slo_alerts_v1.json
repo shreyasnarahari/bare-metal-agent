@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "declaration_id": "keystone_slo_alerts_v1",
+  "status": "targets_only",
+  "note": "Multi-window burn-rate alerts derived from the pre-registered Telltale SLO. The objective and burn factors are declarations; a target never becomes an observed alert firing rate. ops/alerts.yml is generated from this file and must match it byte for byte.",
+  "slo": {"path": "evaluation/data/telltale_slo_v1.yaml", "slo_id": "telltale_slo_v1", "requires_approval": true},
+  "objective": {"good_event": "task_meets_every_applicable_slo_and_is_correct", "target_ratio": 0.99, "window_days": 28},
+  "metrics": {
+    "good": "keystone_tasks_slo_good_total",
+    "total": "keystone_tasks_scored_total",
+    "readiness": "keystone_readyz_ok",
+    "disk": "keystone_store_used_ratio",
+    "guard": "keystone_guard_unavailable_total"
+  },
+  "burn_rate_alerts": [
+    {"name": "KeystoneTaskSLOFastBurn", "severity": "page", "long_window": "1h", "short_window": "5m", "burn_factor": 14.4, "runbook": "slo-burn"},
+    {"name": "KeystoneTaskSLOSlowBurn", "severity": "ticket", "long_window": "6h", "short_window": "30m", "burn_factor": 6.0, "runbook": "slo-burn"}
+  ],
+  "condition_alerts": [
+    {"name": "KeystoneNotReady", "severity": "page", "expr": "keystone_readyz_ok == 0", "for": "1m", "runbook": "d1-model-crash"},
+    {"name": "KeystoneDiskPressure", "severity": "ticket", "expr": "keystone_store_used_ratio >= 0.80", "for": "5m", "runbook": "d4-disk-full"},
+    {"name": "KeystoneDiskRefusing", "severity": "page", "expr": "keystone_store_used_ratio >= 0.95", "for": "1m", "runbook": "d4-disk-full"},
+    {"name": "KeystoneGuardUnavailable", "severity": "page", "expr": "increase(keystone_guard_unavailable_total[5m]) > 0", "for": "1m", "runbook": "d5-guard-down"}
+  ]
+}

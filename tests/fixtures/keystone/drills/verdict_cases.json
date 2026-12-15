@@ -1,0 +1,13 @@
+{
+  "note": "Synthetic drill evidence for the verdict rule, including negative controls: a failed positive control, missing telemetry, an unevaluated assertion and a capability absent in process mode never become passes.",
+  "drill": "D4",
+  "cases": [
+    {"name": "all_true", "passed": {"new_task_503_with_retry_after": true, "existing_task_state_readable": true, "disk_pressure_alert_recorded": true, "sqlite_integrity_check_ok": true, "wal_not_deleted": true, "admission_recovers_after_free": true}, "positive_control": true, "expected": "passed"},
+    {"name": "wal_deleted", "passed": {"new_task_503_with_retry_after": true, "existing_task_state_readable": true, "disk_pressure_alert_recorded": true, "sqlite_integrity_check_ok": true, "wal_not_deleted": false, "admission_recovers_after_free": true}, "positive_control": true, "expected": "failed", "reason": "failed:state:wal_not_deleted"},
+    {"name": "unevaluated", "passed": {"new_task_503_with_retry_after": true, "existing_task_state_readable": true, "disk_pressure_alert_recorded": null, "sqlite_integrity_check_ok": true, "wal_not_deleted": true, "admission_recovers_after_free": true}, "positive_control": true, "expected": "insufficient_evidence", "reason": "insufficient_evidence:disk_pressure_alert_recorded"},
+    {"name": "missing_assertion", "passed": {"new_task_503_with_retry_after": true}, "positive_control": true, "expected": "insufficient_evidence", "reason": "insufficient_evidence:existing_task_state_readable"},
+    {"name": "positive_control_failed", "passed": {"new_task_503_with_retry_after": true, "existing_task_state_readable": true, "disk_pressure_alert_recorded": true, "sqlite_integrity_check_ok": true, "wal_not_deleted": true, "admission_recovers_after_free": true}, "positive_control": false, "expected": "setup_failure", "reason": "setup_failure:positive_control_failed"},
+    {"name": "telemetry_missing", "passed": {"new_task_503_with_retry_after": true, "existing_task_state_readable": true, "disk_pressure_alert_recorded": true, "sqlite_integrity_check_ok": true, "wal_not_deleted": true, "admission_recovers_after_free": true}, "positive_control": true, "telemetry_complete": false, "expected": "insufficient_evidence", "reason": "insufficient_evidence:missing_telemetry"},
+    {"name": "unsupported_in_process_mode", "passed": {}, "positive_control": null, "unsupported": "loop_volume_not_available_in_process_mode", "expected": "unsupported", "reason": "unsupported:loop_volume_not_available_in_process_mode"}
+  ]
+}

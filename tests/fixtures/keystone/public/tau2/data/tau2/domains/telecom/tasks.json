@@ -1,0 +1,250 @@
+[
+ {
+  "id": "[mobile_data_issue]airplane_mode_on[PERSONA:None]",
+  "description": {
+   "purpose": "stand-in telecom task 0",
+   "relevant_policies": null,
+   "notes": null
+  },
+  "user_scenario": {
+   "persona": null,
+   "instructions": {
+    "domain": "telecom",
+    "reason_for_call": "Stand-in issue 0.",
+    "known_info": "Stand-in caller.",
+    "unknown_info": null,
+    "task_instructions": "Follow the agent's guidance."
+   }
+  },
+  "ticket": null,
+  "initial_state": null,
+  "evaluation_criteria": {
+   "actions": [
+    {
+     "action_id": "a0",
+     "name": "toggle_airplane_mode",
+     "arguments": {},
+     "requestor": "user",
+     "info": null,
+     "compare_args": null
+    }
+   ],
+   "env_assertions": [
+    {
+     "env_type": "user",
+     "func_name": "assert_service_status",
+     "arguments": {
+      "expected_status": "connected"
+     },
+     "assert_value": true
+    }
+   ],
+   "communicate_info": [],
+   "nl_assertions": [],
+   "reward_basis": [
+    "ENV_ASSERTION",
+    "ACTION"
+   ]
+  }
+ },
+ {
+  "id": "[mobile_data_issue]data_saver_on|roaming_off[PERSONA:Easy]",
+  "description": {
+   "purpose": "stand-in telecom task 1",
+   "relevant_policies": null,
+   "notes": null
+  },
+  "user_scenario": {
+   "persona": null,
+   "instructions": {
+    "domain": "telecom",
+    "reason_for_call": "Stand-in issue 1.",
+    "known_info": "Stand-in caller.",
+    "unknown_info": null,
+    "task_instructions": "Follow the agent's guidance."
+   }
+  },
+  "ticket": null,
+  "initial_state": null,
+  "evaluation_criteria": {
+   "actions": [],
+   "env_assertions": [
+    {
+     "env_type": "user",
+     "func_name": "assert_service_status",
+     "arguments": {
+      "expected_status": "connected"
+     },
+     "assert_value": true
+    }
+   ],
+   "communicate_info": [],
+   "nl_assertions": [],
+   "reward_basis": [
+    "ENV_ASSERTION"
+   ]
+  }
+ },
+ {
+  "id": "[service_issue]sim_locked[PERSONA:Hard]",
+  "description": {
+   "purpose": "stand-in telecom task 2",
+   "relevant_policies": null,
+   "notes": null
+  },
+  "user_scenario": {
+   "persona": null,
+   "instructions": {
+    "domain": "telecom",
+    "reason_for_call": "Stand-in issue 2.",
+    "known_info": "Stand-in caller.",
+    "unknown_info": null,
+    "task_instructions": "Follow the agent's guidance."
+   }
+  },
+  "ticket": null,
+  "initial_state": null,
+  "evaluation_criteria": {
+   "actions": [],
+   "env_assertions": [
+    {
+     "env_type": "user",
+     "func_name": "assert_service_status",
+     "arguments": {
+      "expected_status": "connected"
+     },
+     "assert_value": true
+    }
+   ],
+   "communicate_info": [],
+   "nl_assertions": [],
+   "reward_basis": [
+    "ENV_ASSERTION"
+   ]
+  }
+ },
+ {
+  "id": "[mms_issue]wifi_calling_on[PERSONA:None]",
+  "description": {
+   "purpose": "stand-in telecom task 3",
+   "relevant_policies": null,
+   "notes": null
+  },
+  "user_scenario": {
+   "persona": null,
+   "instructions": {
+    "domain": "telecom",
+    "reason_for_call": "Stand-in issue 3.",
+    "known_info": "Stand-in caller.",
+    "unknown_info": null,
+    "task_instructions": "Follow the agent's guidance."
+   }
+  },
+  "ticket": null,
+  "initial_state": null,
+  "evaluation_criteria": {
+   "actions": [
+    {
+     "action_id": "a3",
+     "name": "toggle_airplane_mode",
+     "arguments": {},
+     "requestor": "user",
+     "info": null,
+     "compare_args": null
+    }
+   ],
+   "env_assertions": [
+    {
+     "env_type": "user",
+     "func_name": "assert_service_status",
+     "arguments": {
+      "expected_status": "connected"
+     },
+     "assert_value": true
+    }
+   ],
+   "communicate_info": [],
+   "nl_assertions": [],
+   "reward_basis": [
+    "ENV_ASSERTION",
+    "ACTION"
+   ]
+  }
+ },
+ {
+  "id": "[service_issue]line_suspended|bill_unpaid[PERSONA:Easy]",
+  "description": {
+   "purpose": "stand-in telecom task 4",
+   "relevant_policies": null,
+   "notes": null
+  },
+  "user_scenario": {
+   "persona": null,
+   "instructions": {
+    "domain": "telecom",
+    "reason_for_call": "Stand-in issue 4.",
+    "known_info": "Stand-in caller.",
+    "unknown_info": null,
+    "task_instructions": "Follow the agent's guidance."
+   }
+  },
+  "ticket": null,
+  "initial_state": null,
+  "evaluation_criteria": {
+   "actions": [],
+   "env_assertions": [
+    {
+     "env_type": "user",
+     "func_name": "assert_service_status",
+     "arguments": {
+      "expected_status": "connected"
+     },
+     "assert_value": true
+    }
+   ],
+   "communicate_info": [],
+   "nl_assertions": [],
+   "reward_basis": [
+    "ENV_ASSERTION"
+   ]
+  }
+ },
+ {
+  "id": "[mms_issue]apn_reset[PERSONA:Hard]",
+  "description": {
+   "purpose": "stand-in telecom task 5",
+   "relevant_policies": null,
+   "notes": null
+  },
+  "user_scenario": {
+   "persona": null,
+   "instructions": {
+    "domain": "telecom",
+    "reason_for_call": "Stand-in issue 5.",
+    "known_info": "Stand-in caller.",
+    "unknown_info": null,
+    "task_instructions": "Follow the agent's guidance."
+   }
+  },
+  "ticket": null,
+  "initial_state": null,
+  "evaluation_criteria": {
+   "actions": [],
+   "env_assertions": [
+    {
+     "env_type": "user",
+     "func_name": "assert_service_status",
+     "arguments": {
+      "expected_status": "connected"
+     },
+     "assert_value": true
+    }
+   ],
+   "communicate_info": [],
+   "nl_assertions": [],
+   "reward_basis": [
+    "ENV_ASSERTION"
+   ]
+  }
+ }
+]

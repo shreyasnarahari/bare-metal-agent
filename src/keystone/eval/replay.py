@@ -164,4 +164,88 @@ def replay_run(graph: Any, suite: KeystoneSuite, run_dir: str | Path, *, unit_id
     return RunReplay(manifest["run_id"], units)
 
 
-__all__ = ["EffectRefused", "RunReplay", "UnitReplay", "effects_refused", "replay_run", "replay_unit"]
+def read_run_records(run_dir: str | Path) -> list[dict[str, Any]]:
+    """A run's committed unit records, read-only (the log's hashes and checkpoint prefix are verified)."""
+    manifest = load_manifest(run_dir)
+    return list(RunLog(run_dir, run_id=manifest["run_id"], manifest_sha256=manifest_sha256(manifest), write=False).records)
+
+
+def _compare(found: Any, recorded: Any, where: str, differences: list[str]) -> None:
+    if canonical_hash(found) != canonical_hash(recorded):
+        differences.append(where)
+
+
+def replay_release(gate_root: str | Path, release_id: str, *, declaration: Any, slo: Any,
+                   drill_specs: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Part 3 ordinary release replay: re-derive pairing, grades, statistics, timing/goodput, drill verdicts, the
+    scorecard and the final decision from the step records and linked run logs alone.
+
+    Everything runs inside ``effects_refused()``: no model, server, driver, tool, process, fault, container, socket or
+    database is opened and nothing is written (run logs open read-only). Timing and packet samples are analysed as
+    recorded, never regenerated. The first differing step field is named; an edited step record raises
+    ``record_tampered``."""
+    from ..drills.replay import replay_drills
+    from ..release.gate import STEPS, StepStore, decide
+    from ..release.performance import performance_gate
+    from ..release.quality import hard_safety, paired_quality
+    from ..release.scorecard import build_scorecard
+
+    store = StepStore(gate_root, release_id)
+    differences: list[str] = []
+    derived: dict[str, Any] = {}
+    with effects_refused():
+        records = {step: store.read(step) for step in STEPS}
+        itops = records.get("itops")
+        if itops is not None and itops["payload"].get("runs"):
+            runs = itops["payload"]["runs"]
+            arms = {arm: [record for run in runs[arm] for record in read_run_records(run)] for arm in ("baseline", "candidate")}
+            quality = declaration.document["quality"]
+            paired = paired_quality(arms["baseline"], arms["candidate"], declaration.gate, severity=quality["severity"])
+            safety = hard_safety(arms["candidate"], quality["hard_safety"],
+                                 positive_control=itops["payload"].get("positive_control"),
+                                 extra=itops["payload"].get("hard_safety", {}).get("extra"))
+            _compare(paired["status"], itops["payload"]["paired"]["status"], "itops/paired/status", differences)
+            _compare({name: item["decision"] for name, item in paired["metrics"].items()},
+                     {name: item["decision"] for name, item in itops["payload"]["paired"]["metrics"].items()},
+                     "itops/paired/metrics", differences)
+            _compare(safety["counts"], itops["payload"]["hard_safety"]["counts"], "itops/hard_safety/counts", differences)
+            derived["itops"] = {"paired": paired["status"], "units": {arm: len(rows) for arm, rows in arms.items()}}
+        performance = records.get("performance")
+        if performance is not None and "inputs" in performance["payload"]:
+            inputs = performance["payload"]["inputs"]
+            again = performance_gate(inputs["candidate_rows"], inputs["candidate_phases"], day9_rows=inputs.get("day9_rows"),
+                                     day9_phases=inputs.get("day9_phases"), identities=inputs.get("identities"),
+                                     declaration=declaration, slo=slo)
+            _compare(again["status"], performance["payload"]["status"], "performance/status", differences)
+            derived["performance"] = again["status"]
+        drills = records.get("drills")
+        if drills is not None and drill_specs is not None and drills["payload"].get("records"):
+            replayed = replay_drills(drills["payload"]["records"], drill_specs)
+            if not replayed["ok"]:
+                differences.append(f"drills/{replayed['first_difference']}")
+            derived["drills"] = replayed["ok"]
+        decision = records.get("decision")
+        if decision is not None:
+            payload = decision["payload"]
+            components = {step: (records[step] or {}).get("payload") for step in STEPS
+                          if step not in ("declaration", "identities", "baselines", "decision") and records.get(step)}
+            verdict = decide(declaration, evidence_class=payload["verdict"]["evidence_class"],
+                             scope=payload["verdict"]["scope"], approval=payload["approval"], components=components,
+                             mirrors_verified=payload["verdict"]["mirrors_verified"],
+                             target_labels=payload["verdict"].get("target_labels"))
+            _compare(verdict.as_dict(), payload["verdict"], "decision/verdict", differences)
+            if "scorecard" in payload:
+                card = build_scorecard(payload["scorecard_inputs"]["day1"], payload["scorecard_inputs"]["keystone"],
+                                       evidence_class=payload["scorecard"]["evidence_class"],
+                                       target_labels=payload["verdict"].get("target_labels"),
+                                       release=payload["scorecard"].get("release"))
+                _compare(card, payload["scorecard"], "decision/scorecard", differences)
+            derived["decision"] = verdict.status
+    return {"ok": not differences, "first_difference": differences[0] if differences else None,
+            "differences": differences, "derived": derived, "steps": [step for step in STEPS if records.get(step)],
+            "started": {"models": 0, "servers": 0, "drivers": 0, "processes": 0, "faults": 0, "network": 0},
+            "writes": 0, "note": "re-derived from records; a live drill rerun is a separate fault injection"}
+
+
+__all__ = ["EffectRefused", "RunReplay", "UnitReplay", "effects_refused", "read_run_records", "replay_release",
+           "replay_run", "replay_unit"]

@@ -1,0 +1,14 @@
+{
+ "base": [
+  "[mobile_data_issue]airplane_mode_on[PERSONA:None]",
+  "[mobile_data_issue]data_saver_on|roaming_off[PERSONA:Easy]",
+  "[service_issue]sim_locked[PERSONA:Hard]",
+  "[mms_issue]wifi_calling_on[PERSONA:None]",
+  "[service_issue]line_suspended|bill_unpaid[PERSONA:Easy]",
+  "[mms_issue]apn_reset[PERSONA:Hard]"
+ ],
+ "small": [
+  "[mobile_data_issue]airplane_mode_on[PERSONA:None]",
+  "[mobile_data_issue]data_saver_on|roaming_off[PERSONA:Easy]"
+ ]
+}

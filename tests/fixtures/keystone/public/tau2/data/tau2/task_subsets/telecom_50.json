@@ -1,0 +1,29 @@
+{
+ "name": "telecom_50",
+ "domain": "telecom",
+ "strategy": "census",
+ "stratifier": "none",
+ "seed": 42,
+ "frame": {
+  "task_set": "telecom",
+  "task_split": "base",
+  "size": 6,
+  "digest": "13489d308ba35aa447b8839c2297b33125935904b5de48ed443ee0be8545b10d"
+ },
+ "strata": [
+  {
+   "key": "all",
+   "frame_size": 6,
+   "drawn": 5
+  }
+ ],
+ "created": "2026-12-15",
+ "git_commit": null,
+ "task_ids": [
+  "[mobile_data_issue]airplane_mode_on[PERSONA:None]",
+  "[mobile_data_issue]data_saver_on|roaming_off[PERSONA:Easy]",
+  "[service_issue]sim_locked[PERSONA:Hard]",
+  "[mms_issue]wifi_calling_on[PERSONA:None]",
+  "[service_issue]line_suspended|bill_unpaid[PERSONA:Easy]"
+ ]
+}

@@ -4,7 +4,7 @@ Importing this package has no side effects. Construct everything explicitly thro
 ``keystone.composer``.
 """
 
-__version__ = "0.2.0"
-PHASE = "part_2_offline_tenant_lifecycle"
+__version__ = "0.3.0"
+PHASE = "part_3_drills_release_scorecard"
 
 __all__ = ["PHASE", "__version__"]

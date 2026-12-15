@@ -1,0 +1,49 @@
+# Generated from evaluation/data/keystone_slo_alerts_v1.json by keystone.eval.part3.render_alerts.
+# Targets only: these thresholds are declarations, never observed alert firing rates. Do not edit by hand.
+groups:
+  - name: keystone-slo-burn
+    rules:
+      - alert: KeystoneTaskSLOFastBurn
+        expr: (1 - (sum(rate(keystone_tasks_slo_good_total[1h])) / sum(rate(keystone_tasks_scored_total[1h])))) > (14.4 * 0.01) and (1 - (sum(rate(keystone_tasks_slo_good_total[5m])) / sum(rate(keystone_tasks_scored_total[5m])))) > (14.4 * 0.01)
+        labels:
+          severity: page
+        annotations:
+          runbook: ops/RUNBOOK.md#slo-burn
+          summary: "1h/5m burn above 14.4x the 0.99 objective (target)"
+      - alert: KeystoneTaskSLOSlowBurn
+        expr: (1 - (sum(rate(keystone_tasks_slo_good_total[6h])) / sum(rate(keystone_tasks_scored_total[6h])))) > (6.0 * 0.01) and (1 - (sum(rate(keystone_tasks_slo_good_total[30m])) / sum(rate(keystone_tasks_scored_total[30m])))) > (6.0 * 0.01)
+        labels:
+          severity: ticket
+        annotations:
+          runbook: ops/RUNBOOK.md#slo-burn
+          summary: "6h/30m burn above 6.0x the 0.99 objective (target)"
+  - name: keystone-conditions
+    rules:
+      - alert: KeystoneNotReady
+        expr: keystone_readyz_ok == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          runbook: ops/RUNBOOK.md#d1-model-crash
+      - alert: KeystoneDiskPressure
+        expr: keystone_store_used_ratio >= 0.80
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          runbook: ops/RUNBOOK.md#d4-disk-full
+      - alert: KeystoneDiskRefusing
+        expr: keystone_store_used_ratio >= 0.95
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          runbook: ops/RUNBOOK.md#d4-disk-full
+      - alert: KeystoneGuardUnavailable
+        expr: increase(keystone_guard_unavailable_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          runbook: ops/RUNBOOK.md#d5-guard-down

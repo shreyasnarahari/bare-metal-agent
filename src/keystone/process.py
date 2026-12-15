@@ -317,6 +317,41 @@ class ProcessSupervisor:
         owned.pump.close()
         self._events.append({"event": "stopped", "process": spec.name, "exit_code": process.returncode})
 
+    def owned_pid(self, name: str) -> int | None:
+        """The PID this supervisor spawned for ``name`` while it is still running (part 3 drills), else ``None``."""
+        with self._lock:
+            owned = self._owned.get(name)
+            if owned is None or owned.process.poll() is not None:
+                return None
+            return owned.process.pid
+
+    def signal_owned(self, name: str, signum: int) -> dict[str, object]:
+        """Deliver ``signum`` only to the process group this supervisor spawned for ``name`` (a drill injection).
+
+        Never takes a PID from the caller: an unknown name, a stopped process or a group that is not its own child's is
+        refused, so a drill can never signal an arbitrary process."""
+        with self._lock:
+            owned = self._owned.get(name)
+            if owned is None or owned.process.poll() is not None:
+                raise ProcessError("only a running owned process can be signalled", pointer=name, code="not_owned")
+            pid = owned.process.pid
+            if os.getpgid(pid) != pid:
+                raise ProcessError("the owned process no longer leads its own process group", pointer=name, code="not_owned")
+            os.killpg(pid, signum)
+            event = {"event": "signalled", "process": name, "pid": pid, "signal": int(signum)}
+            self._events.append(event)
+            return dict(event)
+
+    def restart(self, name: str) -> None:
+        """Stop (if still running) and start ``name`` again under the same declared spec; counted in the events."""
+        with self._lock:
+            spec = next(spec for spec in self.specs if spec.name == name)
+            owned = self._owned.pop(name, None)
+            if owned is not None:
+                self._stop_one(spec, owned)
+            self._events.append({"event": "restart_requested", "process": name})
+            self.start(spec)
+
     def stop(self, name: str) -> None:
         with self._lock:
             spec = next(spec for spec in self.specs if spec.name == name)

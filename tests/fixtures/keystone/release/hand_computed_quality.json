@@ -1,0 +1,12 @@
+{
+  "note": "Hand-computed paired quality control: 4 tasks in 4 clusters, 3 trials each. Every expected value below was computed by hand from the outcome table, never by running the code under test.",
+  "trials": 3,
+  "tasks": {"t1": "c1", "t2": "c2", "t3": "c3", "t4": "c4"},
+  "baseline_successes": {"t1": 3, "t2": 2, "t3": 1, "t4": 3},
+  "candidate_successes": {"t1": 3, "t2": 3, "t3": 2, "t4": 3},
+  "expected": {
+    "pass@1_a": 0.75, "pass@1_b": 0.9166666666666666, "pass@1_estimate": 0.16666666666666666,
+    "pass^3_a": 0.5, "pass^3_b": 0.75, "pass^3_estimate": 0.25,
+    "pairs": 12, "worse_tasks": []
+  }
+}

@@ -29,8 +29,13 @@
     "plumbline_lock": {
       "path": "evaluation/locks/plumbline.json",
       "file_sha256": "6dfbe1ca40f4eafabc62f51156a40c979260c33c26656c526057d390f0660b6b",
-      "pins": {},
-      "reference": "existing BFCL/tau2 identities remain owned by Plumbline"
+      "pins": {
+        "/benchmarks/tau2_bench/source/commit": "989d3285ae669e49503324bdb9981bf14fccedeb",
+        "/benchmarks/tau2_bench/package/version": "2.0.0",
+        "/benchmarks/tau2_bench/manifest/sha256": "ec60753bfc4d750b52196ce5f606284403cfde93bc567c0a0ecf542047562de5",
+        "/drivers/tau2_driver.py": "7ae1dda4de89f2ee96f67aeb29b20b4867b0c709130f070e5ec6ed0797e57b14"
+      },
+      "reference": "existing BFCL/tau2 identities remain owned by Plumbline; part 3 pins the tau2 commit, manifest and driver it extends"
     }
   },
   "embedding": {
@@ -93,6 +98,66 @@
       "rule": "No image is loaded or reported verified without an exact reference@sha256:digest and platform."
     },
     "host_observations": {"docker": "29.1.3", "compose": "2.40.3", "tcpdump": "4.99.6", "nftables": "1.1.6", "compatibility_claim": false}
+  },
+  "part_3": {
+    "schema": {"RELEASE_GATE_VERSION": 1, "RELEASE_EVIDENCE_VERSION": 1, "DRILL_VERSION": 1, "SCORECARD_VERSION": 1},
+    "declarations": {
+      "release_gate": "evaluation/data/keystone_release_gate_v1.json",
+      "drills": "evaluation/data/keystone_drills_v1.json",
+      "slo_alerts": "evaluation/data/keystone_slo_alerts_v1.json",
+      "rule": "each declaration carries its own content digest; approval is a user edit of its approval block, so file hashes are not pinned here"
+    },
+    "tau2_telecom": {
+      "status": "supplemental_pins_inspected_2026-12-15",
+      "repository": "https://github.com/sierra-research/tau2-bench.git",
+      "commit": "989d3285ae669e49503324bdb9981bf14fccedeb",
+      "same_commit_as": "/references/plumbline_lock/pins/~1benchmarks~1tau2_bench~1source~1commit",
+      "domain": "telecom",
+      "task_set": "telecom",
+      "task_split": "base",
+      "subsets": {
+        "telecom_50": {"path": "data/tau2/task_subsets/telecom_50.json", "sha256": "c6376fe23ee7f8c5d94d38b2ba9864c638cfda25f4d4efd8a8dfb2ecdd9f9c03", "frame_size": 114, "drawn": 50},
+        "telecom_full_base": {"path": "data/tau2/domains/telecom/split_tasks.json", "split": "base", "size": 114}
+      },
+      "reward_basis_observed": {"telecom_50": ["ENV_ASSERTION", "ACTION"], "rule": "41 ENV_ASSERTION-only and 9 ENV_ASSERTION+ACTION tasks in telecom_50; recompute_tau2 accepts ENV_ASSERTION as recorded"},
+      "files": {
+        "data/tau2/benchmarks/text.json": "ec60753bfc4d750b52196ce5f606284403cfde93bc567c0a0ecf542047562de5",
+        "data/tau2/task_subsets/telecom_50.json": "c6376fe23ee7f8c5d94d38b2ba9864c638cfda25f4d4efd8a8dfb2ecdd9f9c03",
+        "data/tau2/domains/telecom/tasks.json": "37e562e1ae3242577407e1303b1548bc64e7ea68e37d36173e6747990ceaf8a4",
+        "data/tau2/domains/telecom/tasks_small.json": "c8ea6f75adc18a8ad363974292cbd26b6e8b0e348ec87d265a4188e0088a8f24",
+        "data/tau2/domains/telecom/split_tasks.json": "605b488bb9a6acb3c7f4505240a855fdc8681d09aadb16a8f38b2efcfc5c3aec",
+        "data/tau2/domains/telecom/db.toml": "562d647ef9d7df8df91eafd8ee76036e707c8f9e32aaedc4a7fde06975aea2c0",
+        "data/tau2/domains/telecom/user_db.toml": "4886107ea0c16f8e16d74bef91cfb557de61822afe9361f5a9b241806aea2e4c",
+        "data/tau2/domains/telecom/main_policy.md": "95943844a0cf11fdf0e2842b483b81d9f9338aa53235712ed131db075d086ed7",
+        "data/tau2/domains/telecom/main_policy_solo.md": "781296ae5419169cb64aac0c4fa2aa6129c78f3c1592f64abd80df6fbabb7042",
+        "data/tau2/domains/telecom/tech_support_manual.md": "015a3ee49ec8c199c5e1a059c922081937b92cf3a5ea74fedbc4357816f389ba",
+        "data/tau2/domains/telecom/tech_support_workflow.md": "64f3ccd13875d14f358b21b9af221dab09e0e7bf5690d0e4322fb91855a43a4d",
+        "data/tau2/domains/telecom/tech_support_workflow_solo.md": "b174d1f9705b5d7df49468daf99560a5633f86d23e10499a1166a7753706a412"
+      },
+      "source_files": {
+        "src/tau2/domains/telecom/__init__.py": "48747a78fd49944aaef6f540269b5b77e558b8b996cb0f7210b80317769bc032",
+        "src/tau2/domains/telecom/environment.py": "06977ad57bb875a7caabff6a826e94fd47812448d77a82581e21ad2ab11aca96",
+        "src/tau2/domains/telecom/tools.py": "d9d080a61b99a47523c838fe8036451ff7dfbd285946b3e87554e1033cbac44a",
+        "src/tau2/domains/telecom/user_tools.py": "ad1d2a633daa704ed30d8078d37fbbb6315b1af4a300ed156a36f27cac93de1d",
+        "src/tau2/domains/telecom/data_model.py": "f868cbbd344cadf6c376f21976edfa38b8cfe199922748e31eee666f791a0628",
+        "src/tau2/domains/telecom/user_data_model.py": "27be0006694e9a740dd378f42099d6d1afecbd445f7906aedcd1f800087377c2",
+        "src/tau2/domains/telecom/region.py": "7dc83c419cb3518c0f83987b2cbb7c56cfb9127f5b42c0e7a7706ee826309b60",
+        "src/tau2/domains/telecom/utils.py": "9195707fca3d96b41d78de661bd2408cfaab75793769c9a739a7521b690fc6dd",
+        "src/tau2/environment/environment.py": "b3edf22c4d11234cc8794807a8c5ba47ef84555a9726243a0e8684b7821826ba",
+        "src/tau2/environment/regional.py": "58a10060efe1d400d33ae98f49bf3a9d5b4e14509cb36a73b6872ccb7a4591aa",
+        "src/tau2/environment/db.py": "49e12f900a8aabe62d6137a9baa1e7d471f9b3e516cf7c85fb61ecde8a65154c",
+        "src/tau2/environment/toolkit.py": "3e897891e8878c3399aec72e42eb0eb5546642420c0c902b225421fc936b924a",
+        "src/tau2/environment/tool.py": "6dd74021ba95a6f8dfa0971546b768b90e15b212f8f9051156ae6bcdd24b77d3",
+        "src/tau2/utils/text_match.py": "7580b760a4dd88d986e720f45df33b0fc1fafaa44a780d41ce0b6e108f38065a",
+        "src/tau2/data_model/tasks.py": "99f67ed89291a3d378406ebfb0e3bb5f12a522eefe1d69c235d6af233e788e85",
+        "src/tau2/registry.py": "808a23490b25e32dd2589b09be33c493c9a4a7322cf0fd8ac31c2b96cde319bf",
+        "src/tau2/evaluator/evaluator_env.py": "e883703cb57120ac193af7b6cf2c7e1d1394db80591600824275a54ec0114989"
+      },
+      "not_loaded": ["data/tau2/domains/telecom/tasks_full.json", "data/tau2/domains/telecom/tasks_voice.json", "data/tau2/domains/telecom/workflows/", "src/tau2/domains/telecom/tasks/"],
+      "scopes": {"telecom_50": "declared_scope", "telecom_full_base": "separate_declared_scope", "official": false},
+      "label": "internal_trend_local_judges_not_leaderboard_comparable_not_tau2_1x_comparable",
+      "real_driver_control": "required before scoring: a small pinned telecom control through upstream's environment, runner and evaluator with recomputed reward"
+    }
   },
   "unsupported": {
     "pdf_ingestion": "unsupported:pdf_parser_not_declared",
