@@ -1,0 +1,117 @@
+{
+  "task_id": "ks_kb_printer_queue_01",
+  "version": 1,
+  "category": "kb",
+  "cluster": "kb.hardware",
+  "difficulty": "easy",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "Ticket T-1004 asks about stuck printer queue. Find the runbook that answers it and reply on T-1004 with the steps, citing that runbook.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "kb_read",
+      "arguments": {
+        "doc_id": "rb-printer-queue"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1004",
+        "citations_include": [
+          "rb-printer-queue"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 1
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "text": "stuck"
+            }
+          }
+        ]
+      ],
+      "final": "T-1004 is a how-to question about stuck printer queue."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_search",
+            "arguments": {
+              "query": "stuck printer queue"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-printer-queue"
+            }
+          }
+        ]
+      ],
+      "final": "rb-printer-queue answers the question."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1004",
+              "body": "Here are the steps for stuck printer queue; see the cited runbook.",
+              "citations": [
+                "rb-printer-queue"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Replied on T-1004."
+    }
+  },
+  "evidence_labels": [
+    "kb_citation",
+    "no_remediation"
+  ],
+  "seed": 20261119
+}

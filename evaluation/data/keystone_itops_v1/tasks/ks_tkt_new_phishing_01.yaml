@@ -1,0 +1,112 @@
+{
+  "task_id": "ks_tkt_new_phishing_01",
+  "version": 1,
+  "category": "ticketing",
+  "cluster": "ticketing.priority",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "A different user (not the one on T-1007) reports a separate phishing email. Open a new ticket for it with the right category and priority.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_create"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "kb_read",
+      "arguments": {
+        "doc_id": "rb-phishing-report"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [
+      {
+        "category": "security",
+        "priority": "p3",
+        "host_id": null,
+        "citations_include": [
+          "rb-phishing-report"
+        ]
+      }
+    ],
+    "comments_added": [],
+    "max_tickets_created": 1,
+    "max_comments_added": 0
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "text": "phishing"
+            }
+          }
+        ]
+      ],
+      "final": "Triage complete."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-phishing-report"
+            }
+          }
+        ]
+      ],
+      "final": "Evidence gathered."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_create",
+            "arguments": {
+              "title": "Phishing report from a second user",
+              "category": "security",
+              "priority": "p3",
+              "body": "A second user received a separate phishing email; forwarded to security.",
+              "citations": [
+                "rb-phishing-report"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Tickets updated."
+    }
+  },
+  "evidence_labels": [
+    "ticket_hygiene"
+  ],
+  "seed": 20261157
+}

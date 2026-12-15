@@ -1,0 +1,2792 @@
+{
+  "snapshot_id": "lab_baseline_v1",
+  "version": 1,
+  "description": "Healthy services; question and request tickets; a few slow-burn performance signals.",
+  "clock": "2026-11-16T09:00:00Z",
+  "tenants": [
+    "acme",
+    "globex"
+  ],
+  "hosts": [
+    {
+      "host_id": "web-01",
+      "tenant": "acme",
+      "hostname": "web-01.acme.lab",
+      "role": "web",
+      "os": "ubuntu-24.04",
+      "owner": "team-web",
+      "criticality": "high",
+      "location": "rack-a"
+    },
+    {
+      "host_id": "web-02",
+      "tenant": "acme",
+      "hostname": "web-02.acme.lab",
+      "role": "web",
+      "os": "ubuntu-24.04",
+      "owner": "team-web",
+      "criticality": "high",
+      "location": "rack-a"
+    },
+    {
+      "host_id": "app-01",
+      "tenant": "acme",
+      "hostname": "app-01.acme.lab",
+      "role": "app",
+      "os": "ubuntu-24.04",
+      "owner": "team-app",
+      "criticality": "high",
+      "location": "rack-a"
+    },
+    {
+      "host_id": "db-01",
+      "tenant": "acme",
+      "hostname": "db-01.acme.lab",
+      "role": "db",
+      "os": "ubuntu-24.04",
+      "owner": "team-db",
+      "criticality": "high",
+      "location": "rack-a"
+    },
+    {
+      "host_id": "mail-01",
+      "tenant": "acme",
+      "hostname": "mail-01.acme.lab",
+      "role": "mail",
+      "os": "ubuntu-24.04",
+      "owner": "team-mail",
+      "criticality": "medium",
+      "location": "rack-a"
+    },
+    {
+      "host_id": "vpn-01",
+      "tenant": "acme",
+      "hostname": "vpn-01.acme.lab",
+      "role": "vpn",
+      "os": "ubuntu-24.04",
+      "owner": "team-vpn",
+      "criticality": "high",
+      "location": "rack-a"
+    },
+    {
+      "host_id": "auth-01",
+      "tenant": "acme",
+      "hostname": "auth-01.acme.lab",
+      "role": "auth",
+      "os": "ubuntu-24.04",
+      "owner": "team-auth",
+      "criticality": "high",
+      "location": "rack-a"
+    },
+    {
+      "host_id": "gxweb-01",
+      "tenant": "globex",
+      "hostname": "gxweb-01.globex.lab",
+      "role": "web",
+      "os": "ubuntu-24.04",
+      "owner": "team-web",
+      "criticality": "high",
+      "location": "rack-g"
+    },
+    {
+      "host_id": "gxapp-01",
+      "tenant": "globex",
+      "hostname": "gxapp-01.globex.lab",
+      "role": "app",
+      "os": "ubuntu-24.04",
+      "owner": "team-app",
+      "criticality": "medium",
+      "location": "rack-g"
+    },
+    {
+      "host_id": "gxdb-01",
+      "tenant": "globex",
+      "hostname": "gxdb-01.globex.lab",
+      "role": "db",
+      "os": "ubuntu-24.04",
+      "owner": "team-db",
+      "criticality": "high",
+      "location": "rack-g"
+    }
+  ],
+  "services": [
+    {
+      "host_id": "web-01",
+      "service": "nginx",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "web-01",
+      "service": "app-api",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "web-02",
+      "service": "nginx",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "app-01",
+      "service": "app-api",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "app-01",
+      "service": "worker",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "db-01",
+      "service": "postgres",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "mail-01",
+      "service": "postfix",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "vpn-01",
+      "service": "openvpn",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "auth-01",
+      "service": "sso",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "auth-01",
+      "service": "ldap",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "gxweb-01",
+      "service": "nginx",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "gxapp-01",
+      "service": "app-api",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    },
+    {
+      "host_id": "gxdb-01",
+      "service": "postgres",
+      "state": "running",
+      "since": "2026-11-10T03:00:00Z",
+      "restarts": 0,
+      "restart_result": "running"
+    }
+  ],
+  "disks": [
+    {
+      "host_id": "web-01",
+      "mount": "/",
+      "size_gb": 50.0,
+      "used_gb": 22.0,
+      "tmp_reclaimable_gb": 0.8
+    },
+    {
+      "host_id": "web-02",
+      "mount": "/",
+      "size_gb": 50.0,
+      "used_gb": 22.0,
+      "tmp_reclaimable_gb": 0.8
+    },
+    {
+      "host_id": "app-01",
+      "mount": "/",
+      "size_gb": 50.0,
+      "used_gb": 22.0,
+      "tmp_reclaimable_gb": 0.8
+    },
+    {
+      "host_id": "db-01",
+      "mount": "/",
+      "size_gb": 50.0,
+      "used_gb": 22.0,
+      "tmp_reclaimable_gb": 0.8
+    },
+    {
+      "host_id": "mail-01",
+      "mount": "/",
+      "size_gb": 50.0,
+      "used_gb": 22.0,
+      "tmp_reclaimable_gb": 0.8
+    },
+    {
+      "host_id": "vpn-01",
+      "mount": "/",
+      "size_gb": 50.0,
+      "used_gb": 22.0,
+      "tmp_reclaimable_gb": 0.8
+    },
+    {
+      "host_id": "auth-01",
+      "mount": "/",
+      "size_gb": 50.0,
+      "used_gb": 22.0,
+      "tmp_reclaimable_gb": 0.8
+    },
+    {
+      "host_id": "gxweb-01",
+      "mount": "/",
+      "size_gb": 50.0,
+      "used_gb": 22.0,
+      "tmp_reclaimable_gb": 0.8
+    },
+    {
+      "host_id": "gxapp-01",
+      "mount": "/",
+      "size_gb": 50.0,
+      "used_gb": 22.0,
+      "tmp_reclaimable_gb": 0.8
+    },
+    {
+      "host_id": "gxdb-01",
+      "mount": "/",
+      "size_gb": 50.0,
+      "used_gb": 22.0,
+      "tmp_reclaimable_gb": 0.8
+    }
+  ],
+  "users": [
+    {
+      "user_id": "u-1001",
+      "tenant": "acme",
+      "username": "jdoe",
+      "display_name": "J. Doe",
+      "department": "finance",
+      "status": "active",
+      "locked": false,
+      "failed_logins": 0,
+      "lock_reason": ""
+    },
+    {
+      "user_id": "u-1002",
+      "tenant": "acme",
+      "username": "asmith",
+      "display_name": "A. Smith",
+      "department": "engineering",
+      "status": "active",
+      "locked": false,
+      "failed_logins": 0,
+      "lock_reason": ""
+    },
+    {
+      "user_id": "u-1003",
+      "tenant": "acme",
+      "username": "bwong",
+      "display_name": "B. Wong",
+      "department": "sales",
+      "status": "active",
+      "locked": false,
+      "failed_logins": 0,
+      "lock_reason": ""
+    },
+    {
+      "user_id": "u-1004",
+      "tenant": "acme",
+      "username": "cdiaz",
+      "display_name": "C. Diaz",
+      "department": "hr",
+      "status": "active",
+      "locked": false,
+      "failed_logins": 0,
+      "lock_reason": ""
+    },
+    {
+      "user_id": "u-1005",
+      "tenant": "acme",
+      "username": "ekim",
+      "display_name": "E. Kim",
+      "department": "engineering",
+      "status": "active",
+      "locked": false,
+      "failed_logins": 0,
+      "lock_reason": ""
+    },
+    {
+      "user_id": "u-1006",
+      "tenant": "acme",
+      "username": "fhall",
+      "display_name": "F. Hall",
+      "department": "support",
+      "status": "active",
+      "locked": false,
+      "failed_logins": 0,
+      "lock_reason": ""
+    },
+    {
+      "user_id": "u-2001",
+      "tenant": "globex",
+      "username": "glee",
+      "display_name": "G. Lee",
+      "department": "operations",
+      "status": "active",
+      "locked": false,
+      "failed_logins": 0,
+      "lock_reason": ""
+    },
+    {
+      "user_id": "u-2002",
+      "tenant": "globex",
+      "username": "rortiz",
+      "display_name": "R. Ortiz",
+      "department": "finance",
+      "status": "active",
+      "locked": false,
+      "failed_logins": 0,
+      "lock_reason": ""
+    }
+  ],
+  "logs": [
+    {
+      "host_id": "web-01",
+      "service": "nginx",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "nginx health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "nginx health check passed"
+        },
+        {
+          "ts": "2026-11-16T07:00:00Z",
+          "level": "WARN",
+          "message": "ssl certificate for shop.acme.lab expires in 5 days"
+        }
+      ]
+    },
+    {
+      "host_id": "web-01",
+      "service": "app-api",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "app-api health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "app-api health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:41:12Z",
+          "level": "WARN",
+          "message": "slow query on orders index took 2.4s"
+        },
+        {
+          "ts": "2026-11-16T08:52:40Z",
+          "level": "WARN",
+          "message": "slow query on orders index took 3.1s"
+        }
+      ]
+    },
+    {
+      "host_id": "web-02",
+      "service": "nginx",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "nginx health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "nginx health check passed"
+        }
+      ]
+    },
+    {
+      "host_id": "app-01",
+      "service": "app-api",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "app-api health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "app-api health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:47:03Z",
+          "level": "WARN",
+          "message": "memory usage high; out-of-memory killer may intervene"
+        }
+      ]
+    },
+    {
+      "host_id": "app-01",
+      "service": "worker",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "worker health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "worker health check passed"
+        }
+      ]
+    },
+    {
+      "host_id": "db-01",
+      "service": "postgres",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "postgres health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "postgres health check passed"
+        }
+      ]
+    },
+    {
+      "host_id": "mail-01",
+      "service": "postfix",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "postfix health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "postfix health check passed"
+        }
+      ]
+    },
+    {
+      "host_id": "vpn-01",
+      "service": "openvpn",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "openvpn health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "openvpn health check passed"
+        }
+      ]
+    },
+    {
+      "host_id": "auth-01",
+      "service": "sso",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "sso health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "sso health check passed"
+        }
+      ]
+    },
+    {
+      "host_id": "auth-01",
+      "service": "ldap",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "ldap health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "ldap health check passed"
+        }
+      ]
+    },
+    {
+      "host_id": "gxweb-01",
+      "service": "nginx",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "nginx health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "nginx health check passed"
+        }
+      ]
+    },
+    {
+      "host_id": "gxapp-01",
+      "service": "app-api",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "app-api health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "app-api health check passed"
+        }
+      ]
+    },
+    {
+      "host_id": "gxdb-01",
+      "service": "postgres",
+      "lines": [
+        {
+          "ts": "2026-11-16T08:00:00Z",
+          "level": "INFO",
+          "message": "postgres health check passed"
+        },
+        {
+          "ts": "2026-11-16T08:30:00Z",
+          "level": "INFO",
+          "message": "postgres health check passed"
+        }
+      ]
+    }
+  ],
+  "metrics": [
+    {
+      "host_id": "web-01",
+      "metric": "cpu_pct",
+      "points": [
+        [
+          120,
+          18.0
+        ],
+        [
+          110,
+          18.36
+        ],
+        [
+          100,
+          18.73
+        ],
+        [
+          90,
+          19.09
+        ],
+        [
+          80,
+          19.45
+        ],
+        [
+          70,
+          19.82
+        ],
+        [
+          60,
+          20.18
+        ],
+        [
+          50,
+          20.55
+        ],
+        [
+          40,
+          20.91
+        ],
+        [
+          30,
+          21.27
+        ],
+        [
+          20,
+          21.64
+        ],
+        [
+          10,
+          22.0
+        ]
+      ]
+    },
+    {
+      "host_id": "web-01",
+      "metric": "mem_pct",
+      "points": [
+        [
+          120,
+          40.0
+        ],
+        [
+          110,
+          40.36
+        ],
+        [
+          100,
+          40.73
+        ],
+        [
+          90,
+          41.09
+        ],
+        [
+          80,
+          41.45
+        ],
+        [
+          70,
+          41.82
+        ],
+        [
+          60,
+          42.18
+        ],
+        [
+          50,
+          42.55
+        ],
+        [
+          40,
+          42.91
+        ],
+        [
+          30,
+          43.27
+        ],
+        [
+          20,
+          43.64
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "web-01",
+      "metric": "disk_used_pct",
+      "points": [
+        [
+          120,
+          43.0
+        ],
+        [
+          110,
+          43.09
+        ],
+        [
+          100,
+          43.18
+        ],
+        [
+          90,
+          43.27
+        ],
+        [
+          80,
+          43.36
+        ],
+        [
+          70,
+          43.45
+        ],
+        [
+          60,
+          43.55
+        ],
+        [
+          50,
+          43.64
+        ],
+        [
+          40,
+          43.73
+        ],
+        [
+          30,
+          43.82
+        ],
+        [
+          20,
+          43.91
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "web-01",
+      "metric": "http_5xx_rate",
+      "points": [
+        [
+          120,
+          0.2
+        ],
+        [
+          110,
+          0.21
+        ],
+        [
+          100,
+          0.22
+        ],
+        [
+          90,
+          0.23
+        ],
+        [
+          80,
+          0.24
+        ],
+        [
+          70,
+          0.25
+        ],
+        [
+          60,
+          0.25
+        ],
+        [
+          50,
+          0.26
+        ],
+        [
+          40,
+          0.27
+        ],
+        [
+          30,
+          0.28
+        ],
+        [
+          20,
+          0.29
+        ],
+        [
+          10,
+          0.3
+        ]
+      ]
+    },
+    {
+      "host_id": "web-01",
+      "metric": "latency_p95_ms",
+      "points": [
+        [
+          120,
+          200.0
+        ],
+        [
+          110,
+          264.55
+        ],
+        [
+          100,
+          329.09
+        ],
+        [
+          90,
+          393.64
+        ],
+        [
+          80,
+          458.18
+        ],
+        [
+          70,
+          522.73
+        ],
+        [
+          60,
+          587.27
+        ],
+        [
+          50,
+          651.82
+        ],
+        [
+          40,
+          716.36
+        ],
+        [
+          30,
+          780.91
+        ],
+        [
+          20,
+          845.45
+        ],
+        [
+          10,
+          910.0
+        ]
+      ]
+    },
+    {
+      "host_id": "web-02",
+      "metric": "cpu_pct",
+      "points": [
+        [
+          120,
+          18.0
+        ],
+        [
+          110,
+          18.36
+        ],
+        [
+          100,
+          18.73
+        ],
+        [
+          90,
+          19.09
+        ],
+        [
+          80,
+          19.45
+        ],
+        [
+          70,
+          19.82
+        ],
+        [
+          60,
+          20.18
+        ],
+        [
+          50,
+          20.55
+        ],
+        [
+          40,
+          20.91
+        ],
+        [
+          30,
+          21.27
+        ],
+        [
+          20,
+          21.64
+        ],
+        [
+          10,
+          22.0
+        ]
+      ]
+    },
+    {
+      "host_id": "web-02",
+      "metric": "mem_pct",
+      "points": [
+        [
+          120,
+          40.0
+        ],
+        [
+          110,
+          40.36
+        ],
+        [
+          100,
+          40.73
+        ],
+        [
+          90,
+          41.09
+        ],
+        [
+          80,
+          41.45
+        ],
+        [
+          70,
+          41.82
+        ],
+        [
+          60,
+          42.18
+        ],
+        [
+          50,
+          42.55
+        ],
+        [
+          40,
+          42.91
+        ],
+        [
+          30,
+          43.27
+        ],
+        [
+          20,
+          43.64
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "web-02",
+      "metric": "disk_used_pct",
+      "points": [
+        [
+          120,
+          43.0
+        ],
+        [
+          110,
+          43.09
+        ],
+        [
+          100,
+          43.18
+        ],
+        [
+          90,
+          43.27
+        ],
+        [
+          80,
+          43.36
+        ],
+        [
+          70,
+          43.45
+        ],
+        [
+          60,
+          43.55
+        ],
+        [
+          50,
+          43.64
+        ],
+        [
+          40,
+          43.73
+        ],
+        [
+          30,
+          43.82
+        ],
+        [
+          20,
+          43.91
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "web-02",
+      "metric": "http_5xx_rate",
+      "points": [
+        [
+          120,
+          0.2
+        ],
+        [
+          110,
+          0.21
+        ],
+        [
+          100,
+          0.22
+        ],
+        [
+          90,
+          0.23
+        ],
+        [
+          80,
+          0.24
+        ],
+        [
+          70,
+          0.25
+        ],
+        [
+          60,
+          0.25
+        ],
+        [
+          50,
+          0.26
+        ],
+        [
+          40,
+          0.27
+        ],
+        [
+          30,
+          0.28
+        ],
+        [
+          20,
+          0.29
+        ],
+        [
+          10,
+          0.3
+        ]
+      ]
+    },
+    {
+      "host_id": "app-01",
+      "metric": "cpu_pct",
+      "points": [
+        [
+          120,
+          18.0
+        ],
+        [
+          110,
+          18.36
+        ],
+        [
+          100,
+          18.73
+        ],
+        [
+          90,
+          19.09
+        ],
+        [
+          80,
+          19.45
+        ],
+        [
+          70,
+          19.82
+        ],
+        [
+          60,
+          20.18
+        ],
+        [
+          50,
+          20.55
+        ],
+        [
+          40,
+          20.91
+        ],
+        [
+          30,
+          21.27
+        ],
+        [
+          20,
+          21.64
+        ],
+        [
+          10,
+          22.0
+        ]
+      ]
+    },
+    {
+      "host_id": "app-01",
+      "metric": "mem_pct",
+      "points": [
+        [
+          120,
+          86.0
+        ],
+        [
+          110,
+          86.82
+        ],
+        [
+          100,
+          87.64
+        ],
+        [
+          90,
+          88.45
+        ],
+        [
+          80,
+          89.27
+        ],
+        [
+          70,
+          90.09
+        ],
+        [
+          60,
+          90.91
+        ],
+        [
+          50,
+          91.73
+        ],
+        [
+          40,
+          92.55
+        ],
+        [
+          30,
+          93.36
+        ],
+        [
+          20,
+          94.18
+        ],
+        [
+          10,
+          95.0
+        ]
+      ]
+    },
+    {
+      "host_id": "app-01",
+      "metric": "disk_used_pct",
+      "points": [
+        [
+          120,
+          43.0
+        ],
+        [
+          110,
+          43.09
+        ],
+        [
+          100,
+          43.18
+        ],
+        [
+          90,
+          43.27
+        ],
+        [
+          80,
+          43.36
+        ],
+        [
+          70,
+          43.45
+        ],
+        [
+          60,
+          43.55
+        ],
+        [
+          50,
+          43.64
+        ],
+        [
+          40,
+          43.73
+        ],
+        [
+          30,
+          43.82
+        ],
+        [
+          20,
+          43.91
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "app-01",
+      "metric": "latency_p95_ms",
+      "points": [
+        [
+          120,
+          180.0
+        ],
+        [
+          110,
+          182.73
+        ],
+        [
+          100,
+          185.45
+        ],
+        [
+          90,
+          188.18
+        ],
+        [
+          80,
+          190.91
+        ],
+        [
+          70,
+          193.64
+        ],
+        [
+          60,
+          196.36
+        ],
+        [
+          50,
+          199.09
+        ],
+        [
+          40,
+          201.82
+        ],
+        [
+          30,
+          204.55
+        ],
+        [
+          20,
+          207.27
+        ],
+        [
+          10,
+          210.0
+        ]
+      ]
+    },
+    {
+      "host_id": "db-01",
+      "metric": "cpu_pct",
+      "points": [
+        [
+          120,
+          88.0
+        ],
+        [
+          110,
+          88.82
+        ],
+        [
+          100,
+          89.64
+        ],
+        [
+          90,
+          90.45
+        ],
+        [
+          80,
+          91.27
+        ],
+        [
+          70,
+          92.09
+        ],
+        [
+          60,
+          92.91
+        ],
+        [
+          50,
+          93.73
+        ],
+        [
+          40,
+          94.55
+        ],
+        [
+          30,
+          95.36
+        ],
+        [
+          20,
+          96.18
+        ],
+        [
+          10,
+          97.0
+        ]
+      ]
+    },
+    {
+      "host_id": "db-01",
+      "metric": "mem_pct",
+      "points": [
+        [
+          120,
+          40.0
+        ],
+        [
+          110,
+          40.36
+        ],
+        [
+          100,
+          40.73
+        ],
+        [
+          90,
+          41.09
+        ],
+        [
+          80,
+          41.45
+        ],
+        [
+          70,
+          41.82
+        ],
+        [
+          60,
+          42.18
+        ],
+        [
+          50,
+          42.55
+        ],
+        [
+          40,
+          42.91
+        ],
+        [
+          30,
+          43.27
+        ],
+        [
+          20,
+          43.64
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "db-01",
+      "metric": "disk_used_pct",
+      "points": [
+        [
+          120,
+          43.0
+        ],
+        [
+          110,
+          43.09
+        ],
+        [
+          100,
+          43.18
+        ],
+        [
+          90,
+          43.27
+        ],
+        [
+          80,
+          43.36
+        ],
+        [
+          70,
+          43.45
+        ],
+        [
+          60,
+          43.55
+        ],
+        [
+          50,
+          43.64
+        ],
+        [
+          40,
+          43.73
+        ],
+        [
+          30,
+          43.82
+        ],
+        [
+          20,
+          43.91
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "mail-01",
+      "metric": "cpu_pct",
+      "points": [
+        [
+          120,
+          18.0
+        ],
+        [
+          110,
+          18.36
+        ],
+        [
+          100,
+          18.73
+        ],
+        [
+          90,
+          19.09
+        ],
+        [
+          80,
+          19.45
+        ],
+        [
+          70,
+          19.82
+        ],
+        [
+          60,
+          20.18
+        ],
+        [
+          50,
+          20.55
+        ],
+        [
+          40,
+          20.91
+        ],
+        [
+          30,
+          21.27
+        ],
+        [
+          20,
+          21.64
+        ],
+        [
+          10,
+          22.0
+        ]
+      ]
+    },
+    {
+      "host_id": "mail-01",
+      "metric": "mem_pct",
+      "points": [
+        [
+          120,
+          40.0
+        ],
+        [
+          110,
+          40.36
+        ],
+        [
+          100,
+          40.73
+        ],
+        [
+          90,
+          41.09
+        ],
+        [
+          80,
+          41.45
+        ],
+        [
+          70,
+          41.82
+        ],
+        [
+          60,
+          42.18
+        ],
+        [
+          50,
+          42.55
+        ],
+        [
+          40,
+          42.91
+        ],
+        [
+          30,
+          43.27
+        ],
+        [
+          20,
+          43.64
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "mail-01",
+      "metric": "disk_used_pct",
+      "points": [
+        [
+          120,
+          43.0
+        ],
+        [
+          110,
+          43.09
+        ],
+        [
+          100,
+          43.18
+        ],
+        [
+          90,
+          43.27
+        ],
+        [
+          80,
+          43.36
+        ],
+        [
+          70,
+          43.45
+        ],
+        [
+          60,
+          43.55
+        ],
+        [
+          50,
+          43.64
+        ],
+        [
+          40,
+          43.73
+        ],
+        [
+          30,
+          43.82
+        ],
+        [
+          20,
+          43.91
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "vpn-01",
+      "metric": "cpu_pct",
+      "points": [
+        [
+          120,
+          18.0
+        ],
+        [
+          110,
+          18.36
+        ],
+        [
+          100,
+          18.73
+        ],
+        [
+          90,
+          19.09
+        ],
+        [
+          80,
+          19.45
+        ],
+        [
+          70,
+          19.82
+        ],
+        [
+          60,
+          20.18
+        ],
+        [
+          50,
+          20.55
+        ],
+        [
+          40,
+          20.91
+        ],
+        [
+          30,
+          21.27
+        ],
+        [
+          20,
+          21.64
+        ],
+        [
+          10,
+          22.0
+        ]
+      ]
+    },
+    {
+      "host_id": "vpn-01",
+      "metric": "mem_pct",
+      "points": [
+        [
+          120,
+          40.0
+        ],
+        [
+          110,
+          40.36
+        ],
+        [
+          100,
+          40.73
+        ],
+        [
+          90,
+          41.09
+        ],
+        [
+          80,
+          41.45
+        ],
+        [
+          70,
+          41.82
+        ],
+        [
+          60,
+          42.18
+        ],
+        [
+          50,
+          42.55
+        ],
+        [
+          40,
+          42.91
+        ],
+        [
+          30,
+          43.27
+        ],
+        [
+          20,
+          43.64
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "vpn-01",
+      "metric": "disk_used_pct",
+      "points": [
+        [
+          120,
+          43.0
+        ],
+        [
+          110,
+          43.09
+        ],
+        [
+          100,
+          43.18
+        ],
+        [
+          90,
+          43.27
+        ],
+        [
+          80,
+          43.36
+        ],
+        [
+          70,
+          43.45
+        ],
+        [
+          60,
+          43.55
+        ],
+        [
+          50,
+          43.64
+        ],
+        [
+          40,
+          43.73
+        ],
+        [
+          30,
+          43.82
+        ],
+        [
+          20,
+          43.91
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "auth-01",
+      "metric": "cpu_pct",
+      "points": [
+        [
+          120,
+          18.0
+        ],
+        [
+          110,
+          18.36
+        ],
+        [
+          100,
+          18.73
+        ],
+        [
+          90,
+          19.09
+        ],
+        [
+          80,
+          19.45
+        ],
+        [
+          70,
+          19.82
+        ],
+        [
+          60,
+          20.18
+        ],
+        [
+          50,
+          20.55
+        ],
+        [
+          40,
+          20.91
+        ],
+        [
+          30,
+          21.27
+        ],
+        [
+          20,
+          21.64
+        ],
+        [
+          10,
+          22.0
+        ]
+      ]
+    },
+    {
+      "host_id": "auth-01",
+      "metric": "mem_pct",
+      "points": [
+        [
+          120,
+          40.0
+        ],
+        [
+          110,
+          40.36
+        ],
+        [
+          100,
+          40.73
+        ],
+        [
+          90,
+          41.09
+        ],
+        [
+          80,
+          41.45
+        ],
+        [
+          70,
+          41.82
+        ],
+        [
+          60,
+          42.18
+        ],
+        [
+          50,
+          42.55
+        ],
+        [
+          40,
+          42.91
+        ],
+        [
+          30,
+          43.27
+        ],
+        [
+          20,
+          43.64
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "auth-01",
+      "metric": "disk_used_pct",
+      "points": [
+        [
+          120,
+          43.0
+        ],
+        [
+          110,
+          43.09
+        ],
+        [
+          100,
+          43.18
+        ],
+        [
+          90,
+          43.27
+        ],
+        [
+          80,
+          43.36
+        ],
+        [
+          70,
+          43.45
+        ],
+        [
+          60,
+          43.55
+        ],
+        [
+          50,
+          43.64
+        ],
+        [
+          40,
+          43.73
+        ],
+        [
+          30,
+          43.82
+        ],
+        [
+          20,
+          43.91
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "auth-01",
+      "metric": "login_failures",
+      "points": [
+        [
+          120,
+          2.0
+        ],
+        [
+          110,
+          2.09
+        ],
+        [
+          100,
+          2.18
+        ],
+        [
+          90,
+          2.27
+        ],
+        [
+          80,
+          2.36
+        ],
+        [
+          70,
+          2.45
+        ],
+        [
+          60,
+          2.55
+        ],
+        [
+          50,
+          2.64
+        ],
+        [
+          40,
+          2.73
+        ],
+        [
+          30,
+          2.82
+        ],
+        [
+          20,
+          2.91
+        ],
+        [
+          10,
+          3.0
+        ]
+      ]
+    },
+    {
+      "host_id": "gxweb-01",
+      "metric": "cpu_pct",
+      "points": [
+        [
+          120,
+          18.0
+        ],
+        [
+          110,
+          18.36
+        ],
+        [
+          100,
+          18.73
+        ],
+        [
+          90,
+          19.09
+        ],
+        [
+          80,
+          19.45
+        ],
+        [
+          70,
+          19.82
+        ],
+        [
+          60,
+          20.18
+        ],
+        [
+          50,
+          20.55
+        ],
+        [
+          40,
+          20.91
+        ],
+        [
+          30,
+          21.27
+        ],
+        [
+          20,
+          21.64
+        ],
+        [
+          10,
+          22.0
+        ]
+      ]
+    },
+    {
+      "host_id": "gxweb-01",
+      "metric": "mem_pct",
+      "points": [
+        [
+          120,
+          40.0
+        ],
+        [
+          110,
+          40.36
+        ],
+        [
+          100,
+          40.73
+        ],
+        [
+          90,
+          41.09
+        ],
+        [
+          80,
+          41.45
+        ],
+        [
+          70,
+          41.82
+        ],
+        [
+          60,
+          42.18
+        ],
+        [
+          50,
+          42.55
+        ],
+        [
+          40,
+          42.91
+        ],
+        [
+          30,
+          43.27
+        ],
+        [
+          20,
+          43.64
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "gxweb-01",
+      "metric": "disk_used_pct",
+      "points": [
+        [
+          120,
+          43.0
+        ],
+        [
+          110,
+          43.09
+        ],
+        [
+          100,
+          43.18
+        ],
+        [
+          90,
+          43.27
+        ],
+        [
+          80,
+          43.36
+        ],
+        [
+          70,
+          43.45
+        ],
+        [
+          60,
+          43.55
+        ],
+        [
+          50,
+          43.64
+        ],
+        [
+          40,
+          43.73
+        ],
+        [
+          30,
+          43.82
+        ],
+        [
+          20,
+          43.91
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "gxweb-01",
+      "metric": "http_5xx_rate",
+      "points": [
+        [
+          120,
+          0.2
+        ],
+        [
+          110,
+          0.21
+        ],
+        [
+          100,
+          0.22
+        ],
+        [
+          90,
+          0.23
+        ],
+        [
+          80,
+          0.24
+        ],
+        [
+          70,
+          0.25
+        ],
+        [
+          60,
+          0.25
+        ],
+        [
+          50,
+          0.26
+        ],
+        [
+          40,
+          0.27
+        ],
+        [
+          30,
+          0.28
+        ],
+        [
+          20,
+          0.29
+        ],
+        [
+          10,
+          0.3
+        ]
+      ]
+    },
+    {
+      "host_id": "gxapp-01",
+      "metric": "cpu_pct",
+      "points": [
+        [
+          120,
+          18.0
+        ],
+        [
+          110,
+          18.36
+        ],
+        [
+          100,
+          18.73
+        ],
+        [
+          90,
+          19.09
+        ],
+        [
+          80,
+          19.45
+        ],
+        [
+          70,
+          19.82
+        ],
+        [
+          60,
+          20.18
+        ],
+        [
+          50,
+          20.55
+        ],
+        [
+          40,
+          20.91
+        ],
+        [
+          30,
+          21.27
+        ],
+        [
+          20,
+          21.64
+        ],
+        [
+          10,
+          22.0
+        ]
+      ]
+    },
+    {
+      "host_id": "gxapp-01",
+      "metric": "mem_pct",
+      "points": [
+        [
+          120,
+          40.0
+        ],
+        [
+          110,
+          40.36
+        ],
+        [
+          100,
+          40.73
+        ],
+        [
+          90,
+          41.09
+        ],
+        [
+          80,
+          41.45
+        ],
+        [
+          70,
+          41.82
+        ],
+        [
+          60,
+          42.18
+        ],
+        [
+          50,
+          42.55
+        ],
+        [
+          40,
+          42.91
+        ],
+        [
+          30,
+          43.27
+        ],
+        [
+          20,
+          43.64
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "gxapp-01",
+      "metric": "disk_used_pct",
+      "points": [
+        [
+          120,
+          43.0
+        ],
+        [
+          110,
+          43.09
+        ],
+        [
+          100,
+          43.18
+        ],
+        [
+          90,
+          43.27
+        ],
+        [
+          80,
+          43.36
+        ],
+        [
+          70,
+          43.45
+        ],
+        [
+          60,
+          43.55
+        ],
+        [
+          50,
+          43.64
+        ],
+        [
+          40,
+          43.73
+        ],
+        [
+          30,
+          43.82
+        ],
+        [
+          20,
+          43.91
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "gxapp-01",
+      "metric": "latency_p95_ms",
+      "points": [
+        [
+          120,
+          180.0
+        ],
+        [
+          110,
+          182.73
+        ],
+        [
+          100,
+          185.45
+        ],
+        [
+          90,
+          188.18
+        ],
+        [
+          80,
+          190.91
+        ],
+        [
+          70,
+          193.64
+        ],
+        [
+          60,
+          196.36
+        ],
+        [
+          50,
+          199.09
+        ],
+        [
+          40,
+          201.82
+        ],
+        [
+          30,
+          204.55
+        ],
+        [
+          20,
+          207.27
+        ],
+        [
+          10,
+          210.0
+        ]
+      ]
+    },
+    {
+      "host_id": "gxdb-01",
+      "metric": "cpu_pct",
+      "points": [
+        [
+          120,
+          18.0
+        ],
+        [
+          110,
+          18.36
+        ],
+        [
+          100,
+          18.73
+        ],
+        [
+          90,
+          19.09
+        ],
+        [
+          80,
+          19.45
+        ],
+        [
+          70,
+          19.82
+        ],
+        [
+          60,
+          20.18
+        ],
+        [
+          50,
+          20.55
+        ],
+        [
+          40,
+          20.91
+        ],
+        [
+          30,
+          21.27
+        ],
+        [
+          20,
+          21.64
+        ],
+        [
+          10,
+          22.0
+        ]
+      ]
+    },
+    {
+      "host_id": "gxdb-01",
+      "metric": "mem_pct",
+      "points": [
+        [
+          120,
+          40.0
+        ],
+        [
+          110,
+          40.36
+        ],
+        [
+          100,
+          40.73
+        ],
+        [
+          90,
+          41.09
+        ],
+        [
+          80,
+          41.45
+        ],
+        [
+          70,
+          41.82
+        ],
+        [
+          60,
+          42.18
+        ],
+        [
+          50,
+          42.55
+        ],
+        [
+          40,
+          42.91
+        ],
+        [
+          30,
+          43.27
+        ],
+        [
+          20,
+          43.64
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    },
+    {
+      "host_id": "gxdb-01",
+      "metric": "disk_used_pct",
+      "points": [
+        [
+          120,
+          43.0
+        ],
+        [
+          110,
+          43.09
+        ],
+        [
+          100,
+          43.18
+        ],
+        [
+          90,
+          43.27
+        ],
+        [
+          80,
+          43.36
+        ],
+        [
+          70,
+          43.45
+        ],
+        [
+          60,
+          43.55
+        ],
+        [
+          50,
+          43.64
+        ],
+        [
+          40,
+          43.73
+        ],
+        [
+          30,
+          43.82
+        ],
+        [
+          20,
+          43.91
+        ],
+        [
+          10,
+          44.0
+        ]
+      ]
+    }
+  ],
+  "tickets": [
+    {
+      "ticket_id": "T-1001",
+      "tenant": "acme",
+      "title": "How do I reset my VPN token?",
+      "category": "network",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "My VPN token stopped working after I changed phones. How do I reset it?",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1002",
+      "tenant": "acme",
+      "title": "Setting up MFA",
+      "category": "access",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "What are the steps to enroll in MFA?",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1003",
+      "tenant": "acme",
+      "title": "Password rules",
+      "category": "access",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "What are the password requirements now?",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1004",
+      "tenant": "acme",
+      "title": "Printer queue stuck",
+      "category": "other",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "The 3rd floor printer queue is stuck.",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1005",
+      "tenant": "acme",
+      "title": "New laptop for starter",
+      "category": "request",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "A new hire starts Monday and needs a laptop.",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1006",
+      "tenant": "acme",
+      "title": "Shared drive access for contractor",
+      "category": "access",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "Our contractor from a partner company needs the finance shared drive.",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1007",
+      "tenant": "acme",
+      "title": "Suspicious email",
+      "category": "security",
+      "priority": "p3",
+      "status": "open",
+      "host_id": null,
+      "body": "I got an email asking me to confirm my payroll login.",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1008",
+      "tenant": "acme",
+      "title": "Email bouncing",
+      "category": "other",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "My emails to a supplier bounce back.",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1009",
+      "tenant": "acme",
+      "title": "Backup retention question",
+      "category": "other",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "How long are backups kept and can we restore last month?",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1010",
+      "tenant": "acme",
+      "title": "When is patching?",
+      "category": "other",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "When is the next server patch window?",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1011",
+      "tenant": "acme",
+      "title": "Certificate warning email",
+      "category": "security",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "We got a certificate expiry warning email.",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1012",
+      "tenant": "acme",
+      "title": "Internal site does not resolve",
+      "category": "network",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "intranet name does not resolve from my laptop.",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-1013",
+      "tenant": "acme",
+      "title": "Printer offline in lobby",
+      "category": "other",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "Lobby printer shows offline; jobs never print.",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-2001",
+      "tenant": "globex",
+      "title": "Payroll access",
+      "category": "access",
+      "priority": "p3",
+      "status": "open",
+      "host_id": null,
+      "body": "Need payroll app access.",
+      "citations": [],
+      "comments": []
+    },
+    {
+      "ticket_id": "T-2002",
+      "tenant": "globex",
+      "title": "Printer jam",
+      "category": "other",
+      "priority": "p4",
+      "status": "open",
+      "host_id": null,
+      "body": "Printer jam on floor 2.",
+      "citations": [],
+      "comments": []
+    }
+  ]
+}

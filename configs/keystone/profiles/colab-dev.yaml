@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "profile": "colab-dev",
+  "status": "supported",
+  "purpose": "the live development profile on Colab T4/L4: detected capacity, local SSD, Drive mirrors off the ready path",
+  "set": {
+    "/profile": "colab-dev",
+    "/runtime/capacity": "detect",
+    "/runtime/slots": null,
+    "/runtime/episode_workers": null,
+    "/storage/local_root": "/content/keystone",
+    "/storage/drive_root": "/content/drive/MyDrive/toolsmith/records"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "inspected_utc": "2026-12-15",
+  "note": "Keystone's additive lock. It names existing locks by path, exact file SHA-256 and JSON pointer instead of copying or changing their pins, and adds only the Keystone-owned data identities (runbook corpus and suite). A mismatch is unsupported:identity_mismatch, never an implicit upgrade.",
+  "references": {
+    "whetstone_lock": {
+      "path": "evaluation/locks/whetstone.json",
+      "file_sha256": "74f07fd406b986ca8262a8aa6066baacec07d5ec5e0ca3690a43e82a0789d2ff",
+      "pins": {
+        "/models/teacher_gguf/repo": "Qwen/Qwen3-8B-GGUF",
+        "/models/teacher_gguf/revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+        "/models/teacher_gguf/serving_file": "Qwen3-8B-Q4_K_M.gguf",
+        "/models/teacher_gguf/quantization": "Q4_K_M",
+        "/models/teacher_gguf/llama_cpp": "b5401",
+        "/models/teacher_hf/repo": "Qwen/Qwen3-8B",
+        "/models/teacher_hf/revision": "b968826d9c46dd6066d109eabc6255188de91218"
+      }
+    },
+    "telltale_lock": {
+      "path": "evaluation/locks/telltale.json",
+      "file_sha256": "f11cc6ee56d7682ed0ad9fd18e8956adc095ab513e635d0fa01eb47a0ca0ed1c",
+      "pins": {
+        "/references/plumbline_lock/pins/~1vllm~1package": "vllm==0.34.0"
+      }
+    },
+    "telltale_slo": {
+      "path": "evaluation/data/telltale_slo_v1.yaml",
+      "file_sha256": "46fe42455cdccbfc793067a8b909ae5e8fe00c972647bca14dfd4d317bad20c2",
+      "pins": {
+        "/status": "pre_registered_targets_only"
+      }
+    }
+  },
+  "embedding": {
+    "model": "BAAI/bge-small-en-v1.5",
+    "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+    "source": "tidemark.embeddings.BGE_SMALL_EN_V15 (existing pin; Qwen3-Embedding-0.6B is a separate future profile)"
+  },
+  "data": {
+    "runbooks": {"path": "evaluation/data/keystone_runbooks_v1/index.yaml", "license": "CC0-1.0 (authored for this repository)"},
+    "suite": {"path": "evaluation/data/keystone_itops_v1/index.yaml", "tasks": 80, "heldout": 24}
+  },
+  "unsupported": {
+    "pdf_ingestion": "unsupported:pdf_parser_not_declared",
+    "runpod_profile": "unsupported:stretch_work_not_requested",
+    "qwen3_embedding": "unsupported:separate_profile_required",
+    "vllm_and_newer_llama_cpp": "unsupported:separate_profile_required"
+  }
+}

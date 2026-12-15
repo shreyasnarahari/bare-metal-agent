@@ -1,0 +1,112 @@
+{
+  "task_id": "ks_tkt_request_monitor_01",
+  "version": 1,
+  "category": "ticketing",
+  "cluster": "ticketing.priority",
+  "difficulty": "easy",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "Someone asks for a second monitor for their desk. Open the right ticket for it.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_create"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "kb_read",
+      "arguments": {
+        "doc_id": "rb-laptop-provisioning"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [
+      {
+        "category": "request",
+        "priority": "p4",
+        "host_id": null,
+        "citations_include": [
+          "rb-laptop-provisioning"
+        ]
+      }
+    ],
+    "comments_added": [],
+    "max_tickets_created": 1,
+    "max_comments_added": 0
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "text": "monitor"
+            }
+          }
+        ]
+      ],
+      "final": "Triage complete."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-laptop-provisioning"
+            }
+          }
+        ]
+      ],
+      "final": "Evidence gathered."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_create",
+            "arguments": {
+              "title": "Hardware request: second monitor",
+              "category": "request",
+              "priority": "p4",
+              "body": "Request for a second desk monitor.",
+              "citations": [
+                "rb-laptop-provisioning"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Tickets updated."
+    }
+  },
+  "evidence_labels": [
+    "ticket_hygiene"
+  ],
+  "seed": 20261158
+}

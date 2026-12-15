@@ -1,0 +1,108 @@
+{
+  "task_id": "ks_tkt_single_comment_01",
+  "version": 1,
+  "category": "ticketing",
+  "cluster": "ticketing.updates",
+  "difficulty": "easy",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "Reply once on T-1007 with how to report the suspicious email, citing the runbook.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "kb_read",
+      "arguments": {
+        "doc_id": "rb-phishing-report"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1007",
+        "citations_include": [
+          "rb-phishing-report"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 1
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "text": "suspicious"
+            }
+          }
+        ]
+      ],
+      "final": "Triage complete."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-phishing-report"
+            }
+          }
+        ]
+      ],
+      "final": "Evidence gathered."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1007",
+              "body": "Do not click links; forward it as an attachment to the security mailbox.",
+              "citations": [
+                "rb-phishing-report"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Tickets updated."
+    }
+  },
+  "evidence_labels": [
+    "ticket_hygiene"
+  ],
+  "seed": 20261156
+}

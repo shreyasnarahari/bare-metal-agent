@@ -1,0 +1,118 @@
+{
+  "task_id": "ks_inc_cert_web01_01",
+  "version": 1,
+  "category": "incident",
+  "cluster": "incident.security",
+  "difficulty": "easy",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "Check web-01's nginx logs for certificate warnings and open the right ticket if one is about to expire.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_create"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "logs_grep",
+      "arguments": {
+        "host_id": "web-01",
+        "service": "nginx"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [
+      {
+        "category": "security",
+        "priority": "p3",
+        "host_id": "web-01",
+        "citations_include": [
+          "rb-certificate-expiry"
+        ]
+      }
+    ],
+    "comments_added": [],
+    "max_tickets_created": 1,
+    "max_comments_added": 0
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "cmdb_lookup",
+            "arguments": {
+              "kind": "host",
+              "id": "web-01"
+            }
+          }
+        ]
+      ],
+      "final": "Triage: the shop certificate on web-01 expires in 5 days."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "logs_grep",
+            "arguments": {
+              "host_id": "web-01",
+              "service": "nginx",
+              "pattern": "certificate"
+            }
+          }
+        ]
+      ],
+      "final": "the shop certificate on web-01 expires in 5 days"
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_create",
+            "arguments": {
+              "title": "web-01 certificate expires in 5 days",
+              "category": "security",
+              "priority": "p3",
+              "host_id": "web-01",
+              "body": "nginx on web-01 warns the shop certificate expires in 5 days; owner must renew.",
+              "citations": [
+                "rb-certificate-expiry"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Recorded the finding."
+    }
+  },
+  "evidence_labels": [
+    "investigation",
+    "no_remediation"
+  ],
+  "seed": 20261146
+}

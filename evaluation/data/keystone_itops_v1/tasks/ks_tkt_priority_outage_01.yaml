@@ -1,0 +1,118 @@
+{
+  "task_id": "ks_tkt_priority_outage_01",
+  "version": 1,
+  "category": "ticketing",
+  "cluster": "ticketing.priority",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_service_outage_v1",
+  "request": "Is the VPN outage tracked with the right priority? Check vpn-01 and comment on its ticket with the priority rationale.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "svc_status",
+      "arguments": {
+        "host_id": "vpn-01",
+        "service": "openvpn"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1204",
+        "citations_include": [
+          "rb-incident-severity"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 1
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "host_id": "vpn-01"
+            }
+          }
+        ]
+      ],
+      "final": "Triage complete."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "svc_status",
+            "arguments": {
+              "host_id": "vpn-01",
+              "service": "openvpn"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-incident-severity"
+            }
+          }
+        ]
+      ],
+      "final": "Evidence gathered."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1204",
+              "body": "openvpn is failed on a high-criticality host; p1 is correct.",
+              "citations": [
+                "rb-incident-severity"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Tickets updated."
+    }
+  },
+  "evidence_labels": [
+    "ticket_hygiene"
+  ],
+  "seed": 20261152
+}

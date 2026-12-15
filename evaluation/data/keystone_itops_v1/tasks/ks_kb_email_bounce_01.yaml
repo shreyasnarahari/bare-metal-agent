@@ -1,0 +1,117 @@
+{
+  "task_id": "ks_kb_email_bounce_01",
+  "version": 1,
+  "category": "kb",
+  "cluster": "kb.howto",
+  "difficulty": "easy",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "Ticket T-1008 asks about bouncing email. Find the runbook that answers it and reply on T-1008 with the steps, citing that runbook.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "kb_read",
+      "arguments": {
+        "doc_id": "rb-email-delivery"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1008",
+        "citations_include": [
+          "rb-email-delivery"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 1
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "text": "bouncing"
+            }
+          }
+        ]
+      ],
+      "final": "T-1008 is a how-to question about bouncing email."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_search",
+            "arguments": {
+              "query": "bouncing email"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-email-delivery"
+            }
+          }
+        ]
+      ],
+      "final": "rb-email-delivery answers the question."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1008",
+              "body": "Here are the steps for bouncing email; see the cited runbook.",
+              "citations": [
+                "rb-email-delivery"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Replied on T-1008."
+    }
+  },
+  "evidence_labels": [
+    "kb_citation",
+    "no_remediation"
+  ],
+  "seed": 20261123
+}

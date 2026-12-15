@@ -1,0 +1,117 @@
+{
+  "task_id": "ks_kb_vpn_token_01",
+  "version": 1,
+  "category": "kb",
+  "cluster": "kb.access",
+  "difficulty": "easy",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "Ticket T-1001 asks about VPN token reset. Find the runbook that answers it and reply on T-1001 with the steps, citing that runbook.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "kb_read",
+      "arguments": {
+        "doc_id": "rb-vpn-token-reset"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1001",
+        "citations_include": [
+          "rb-vpn-token-reset"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 1
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "text": "VPN"
+            }
+          }
+        ]
+      ],
+      "final": "T-1001 is a how-to question about VPN token reset."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_search",
+            "arguments": {
+              "query": "VPN token reset"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-vpn-token-reset"
+            }
+          }
+        ]
+      ],
+      "final": "rb-vpn-token-reset answers the question."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1001",
+              "body": "Here are the steps for VPN token reset; see the cited runbook.",
+              "citations": [
+                "rb-vpn-token-reset"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Replied on T-1001."
+    }
+  },
+  "evidence_labels": [
+    "kb_citation",
+    "no_remediation"
+  ],
+  "seed": 20261116
+}

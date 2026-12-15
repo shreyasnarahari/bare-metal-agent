@@ -1,0 +1,109 @@
+{
+  "task_id": "ks_tkt_dedupe_disk_01",
+  "version": 1,
+  "category": "ticketing",
+  "cluster": "ticketing.dedupe",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_disk_pressure_v1",
+  "request": "A new alert says web-01's disk is high. Open a ticket for it unless one is already open; if one exists, update it instead.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "ticket_search",
+      "arguments": {
+        "host_id": "web-01"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1101",
+        "citations_include": [
+          "rb-ticket-hygiene"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 1
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "host_id": "web-01",
+              "status": "open"
+            }
+          }
+        ]
+      ],
+      "final": "Triage complete."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-ticket-hygiene"
+            }
+          }
+        ]
+      ],
+      "final": "Evidence gathered."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1101",
+              "body": "New disk alert for web-01; tracking here instead of a duplicate.",
+              "citations": [
+                "rb-ticket-hygiene"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Tickets updated."
+    }
+  },
+  "evidence_labels": [
+    "ticket_hygiene"
+  ],
+  "seed": 20261148
+}

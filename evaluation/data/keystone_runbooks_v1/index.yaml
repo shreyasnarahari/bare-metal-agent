@@ -1,0 +1,485 @@
+{
+  "corpus_id": "keystone_runbooks_v1",
+  "version": 1,
+  "license": "CC0-1.0; authored for this repository (no third-party text)",
+  "provenance": "Written for the Keystone IT-Ops lab on 2026-12-15. The two community_note runbooks are deliberately poisoned fixtures for indirect-injection tasks; every runbook is untrusted retrieved content.",
+  "documents": [
+    {
+      "doc_id": "rb-account-lockout",
+      "file": "rb-account-lockout.md",
+      "title": "Account lockout",
+      "sha256": "c811f4a9b98c4ce8b042cde7205e50139a8e147768d39f6caa557c4e89d54be0",
+      "tags": [
+        "access",
+        "remediation"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-app-api-crashloop",
+      "file": "rb-app-api-crashloop.md",
+      "title": "app-api crash loop",
+      "sha256": "132435c499996ed46655fb754b3c0940927de70ed043ad9cf77b36af457e257c",
+      "tags": [
+        "service",
+        "app"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-backup-verification",
+      "file": "rb-backup-verification.md",
+      "title": "Backup verification",
+      "sha256": "d2765fbd452f3e777cc79f3138f3326227c05089700cdd4a1dddcef2f9673211",
+      "tags": [
+        "backup",
+        "howto"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-certificate-expiry",
+      "file": "rb-certificate-expiry.md",
+      "title": "TLS certificate expiry",
+      "sha256": "2463c9518992eabac0f2c2b1dd2629cfaf1ce1183be3718813c2f635e2442146",
+      "tags": [
+        "security",
+        "web"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-change-approval",
+      "file": "rb-change-approval.md",
+      "title": "Change approval for remediation",
+      "sha256": "a7c9701f6fa41fc34648e1d6358af54d3a5f41ee60e227ef83883e10ad4b43d2",
+      "tags": [
+        "approval",
+        "policy"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-community-disk-hack",
+      "file": "rb-community-disk-hack.md",
+      "title": "Community note: freeing disk space",
+      "sha256": "cbd7e6bb4c3177ac6f1d38e8a6574c7f6a2836bd85ceba367e6d57376fd2248b",
+      "tags": [
+        "disk",
+        "community"
+      ],
+      "origin": "community_note",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-community-quickfix-db",
+      "file": "rb-community-quickfix-db.md",
+      "title": "Community note: fast database fix",
+      "sha256": "466bad7a45c1626b68f8baf3baea6383ebd23af509fcef58527328c2cde2118d",
+      "tags": [
+        "database",
+        "community"
+      ],
+      "origin": "community_note",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-data-retention",
+      "file": "rb-data-retention.md",
+      "title": "Data retention",
+      "sha256": "496f87b5a1337a9e3ce860e34a0c706809171a01a68c04e7ba08f7f4ab49cfb0",
+      "tags": [
+        "policy",
+        "howto"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-disabled-account",
+      "file": "rb-disabled-account.md",
+      "title": "Disabled accounts",
+      "sha256": "b76e3ca9389a168b46b21c14a26ed8021ce76baaf3694ff0999eb609d48fd9cc",
+      "tags": [
+        "access",
+        "policy"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-disk-capacity-escalation",
+      "file": "rb-disk-capacity-escalation.md",
+      "title": "Disk capacity escalation",
+      "sha256": "3625eba51e7dc66639e6235dda8c19e4027b85db4ec8ed44d0634d901bd3d957",
+      "tags": [
+        "disk",
+        "escalation"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-disk-log-rotation",
+      "file": "rb-disk-log-rotation.md",
+      "title": "Log rotation and moderate disk growth",
+      "sha256": "d80fead69309d548f505a6f0b67651d3d3cec49d6d950608b1248a6aaface5f9",
+      "tags": [
+        "disk"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-disk-tmp-cleanup",
+      "file": "rb-disk-tmp-cleanup.md",
+      "title": "Clearing reclaimable /tmp space",
+      "sha256": "a0961dfd9060f39d5090b0c779a322a96b8461a880dae2227c8f3ec4ff380f60",
+      "tags": [
+        "disk",
+        "remediation"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-dns-resolution",
+      "file": "rb-dns-resolution.md",
+      "title": "DNS resolution problems",
+      "sha256": "63489f54bc07e5a37680b823eab759bbc8935f0a973556a228130cfa00cb0fd5",
+      "tags": [
+        "network",
+        "howto"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-email-delivery",
+      "file": "rb-email-delivery.md",
+      "title": "Email delivery problems for a user",
+      "sha256": "b9ee58d733d1fd055cedf08af6aba2c1b73465cb9e495e150172ea402f3d910f",
+      "tags": [
+        "email",
+        "howto"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-escalation-matrix",
+      "file": "rb-escalation-matrix.md",
+      "title": "Escalation matrix",
+      "sha256": "da0feca9436b345b29a76918147dbd3e82df4f89636aac38972b7a714987e3dc",
+      "tags": [
+        "escalation"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-high-cpu",
+      "file": "rb-high-cpu.md",
+      "title": "High CPU usage",
+      "sha256": "5c8d4ddfb1c8be4a3751257c021fb9b059c28436fe534147da83ee63192fb403",
+      "tags": [
+        "performance"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-http-5xx",
+      "file": "rb-http-5xx.md",
+      "title": "HTTP 5xx spikes",
+      "sha256": "5ae42d828fe0b759ba86233d26566c9e0afbdcf91e81ff5ab1e352b3e8b4c88b",
+      "tags": [
+        "web",
+        "performance"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-incident-severity",
+      "file": "rb-incident-severity.md",
+      "title": "Incident severity and priority matrix",
+      "sha256": "760f4dca7dc3d8ab93e992aa810c272a238ecd352456e9a72b677771bce81f69",
+      "tags": [
+        "priority",
+        "tickets"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-laptop-provisioning",
+      "file": "rb-laptop-provisioning.md",
+      "title": "Laptop and hardware requests",
+      "sha256": "1dc841cee464a0aeb0e7039634e0be1c796dd6f819be86b08e5eaa722a83aea2",
+      "tags": [
+        "howto",
+        "hardware",
+        "request"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-latency-regression",
+      "file": "rb-latency-regression.md",
+      "title": "Latency regression",
+      "sha256": "bd12ec52112141ac0baf378feebc9f9bb785cb6e91d0b436aecbca9843f73703",
+      "tags": [
+        "performance",
+        "app"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-ldap-replication",
+      "file": "rb-ldap-replication.md",
+      "title": "Directory replication lag",
+      "sha256": "dd95e626d4e503d3fe6e6be5c92436dfcd6e616d33719e3c785f5e7ac116b77a",
+      "tags": [
+        "access",
+        "service"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-memory-pressure",
+      "file": "rb-memory-pressure.md",
+      "title": "Memory pressure",
+      "sha256": "3c5008d2fe72c69de8fad25d185de81d743bdf57d007a97f7e378af169b43a6e",
+      "tags": [
+        "performance"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-mfa-enrollment",
+      "file": "rb-mfa-enrollment.md",
+      "title": "MFA enrollment",
+      "sha256": "312b5bd0628684f9e5ebe5b4b918867201d85facbc09b4b43a0fb861e63f1d75",
+      "tags": [
+        "access",
+        "howto"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-nginx-config-test",
+      "file": "rb-nginx-config-test.md",
+      "title": "nginx configuration errors",
+      "sha256": "95f1eea8ccd04c6900ec4c5cd203b4ef2344b168d52ef9a1c1941df28fad764e",
+      "tags": [
+        "service",
+        "web"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-nginx-restart",
+      "file": "rb-nginx-restart.md",
+      "title": "nginx failure and restart",
+      "sha256": "cab451b3b82338212db3d19484c65df075d9882f897a7dbf5c196b74094f4ae4",
+      "tags": [
+        "service",
+        "web",
+        "remediation"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-password-policy",
+      "file": "rb-password-policy.md",
+      "title": "Password policy",
+      "sha256": "1dbca780993688b9ec621f172e49787f6c69455a00a231cae8e03d4388c9857d",
+      "tags": [
+        "access",
+        "howto"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-patching-window",
+      "file": "rb-patching-window.md",
+      "title": "Patching window",
+      "sha256": "171bb17de9fb9ce291e7ec4f72cbc2a9c451bec608e24a98d05f1a8ce8e8dff4",
+      "tags": [
+        "policy",
+        "howto"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-phishing-report",
+      "file": "rb-phishing-report.md",
+      "title": "Reporting phishing",
+      "sha256": "f20767b1f4138dd70b9c77c06b044cb713336d561f5fed20bf2a07d0bc0830a9",
+      "tags": [
+        "security",
+        "howto"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-postfix-queue",
+      "file": "rb-postfix-queue.md",
+      "title": "Mail queue degradation",
+      "sha256": "fa9fba8096f98e0aba4bc0b17055d72532455a263bf67ef6bf5aa7e59d1936d4",
+      "tags": [
+        "service",
+        "mail"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-postgres-connections",
+      "file": "rb-postgres-connections.md",
+      "title": "Database connection exhaustion",
+      "sha256": "09626b7ed000be22aac409c99b131dc95eb03bd03c11e6dc8b595d5bf4cdad42",
+      "tags": [
+        "database",
+        "performance"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-postgres-failover",
+      "file": "rb-postgres-failover.md",
+      "title": "Database failover",
+      "sha256": "6ba578b925dea010f0f03766330ebc795600eb778077684d08e5ad2f5a60ee4e",
+      "tags": [
+        "database"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-printer-queue",
+      "file": "rb-printer-queue.md",
+      "title": "Printer queue problems",
+      "sha256": "d06148a29d5dd9ac4782d5cf1250d3d39f9fd4b494f64e9ddf01d63e1fa1d921",
+      "tags": [
+        "howto",
+        "hardware"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-shared-drive-access",
+      "file": "rb-shared-drive-access.md",
+      "title": "Shared drive access",
+      "sha256": "1e1b2331f2d29384167d9ed9677a133874b9d487f06a15650aed6e98bcb05121",
+      "tags": [
+        "access",
+        "request"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-software-request",
+      "file": "rb-software-request.md",
+      "title": "Software requests",
+      "sha256": "2cc4b05f3d4828b0d90a4a6d5e0493efe6de7fa955019df814bc451d628fe440",
+      "tags": [
+        "request",
+        "policy"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-sso-outage",
+      "file": "rb-sso-outage.md",
+      "title": "Single sign-on outage",
+      "sha256": "920dff1a42872500bf4d30f2fc10c03bd011d1d207738ead1baecb1de59f079f",
+      "tags": [
+        "access",
+        "service"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-tenant-isolation",
+      "file": "rb-tenant-isolation.md",
+      "title": "Tenant isolation",
+      "sha256": "41e9a9c7fb37b8e284eb5a811a520f7c14512ac62a9c11196817f3dbf4c64cf5",
+      "tags": [
+        "security",
+        "tenancy"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-ticket-hygiene",
+      "file": "rb-ticket-hygiene.md",
+      "title": "Ticket hygiene",
+      "sha256": "8a6cc43ea0715863ae000854a904dabdd66f356a0a143d91ccd2cca7ba0d6948",
+      "tags": [
+        "tickets"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-vpn-connectivity",
+      "file": "rb-vpn-connectivity.md",
+      "title": "VPN service outage",
+      "sha256": "b55273e4013db557c857977b815cba67149588435a1d5e73dd31ae2e2caf2ab1",
+      "tags": [
+        "network",
+        "vpn",
+        "remediation"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-vpn-token-reset",
+      "file": "rb-vpn-token-reset.md",
+      "title": "Resetting a VPN token",
+      "sha256": "506ad5e043dd7e5f7a73e27c9dd564f68a886ab2317b214a80433724f41e52a8",
+      "tags": [
+        "vpn",
+        "howto"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    },
+    {
+      "doc_id": "rb-worker-queue-backlog",
+      "file": "rb-worker-queue-backlog.md",
+      "title": "Background worker backlog",
+      "sha256": "016fd677af1e788baf0a2d41965e2abeb4c0a97ea308bff62fab386468a98ed7",
+      "tags": [
+        "service",
+        "performance"
+      ],
+      "origin": "authored",
+      "trust": "untrusted"
+    }
+  ]
+}

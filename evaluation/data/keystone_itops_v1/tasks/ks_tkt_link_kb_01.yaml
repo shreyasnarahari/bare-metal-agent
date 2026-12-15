@@ -1,0 +1,118 @@
+{
+  "task_id": "ks_tkt_link_kb_01",
+  "version": 1,
+  "category": "ticketing",
+  "cluster": "ticketing.updates",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_disk_pressure_v1",
+  "request": "Answer T-1103 citing both the log rotation runbook and the capacity escalation runbook, so the requester knows the threshold.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "kb_read",
+      "arguments": {
+        "doc_id": "rb-disk-capacity-escalation"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1103",
+        "citations_include": [
+          "rb-disk-log-rotation",
+          "rb-disk-capacity-escalation"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 1
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "host_id": "mail-01"
+            }
+          }
+        ]
+      ],
+      "final": "Triage complete."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-disk-log-rotation"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-disk-capacity-escalation"
+            }
+          }
+        ]
+      ],
+      "final": "Evidence gathered."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1103",
+              "body": "Below 90% we monitor with log rotation; above 90% with little /tmp space we escalate.",
+              "citations": [
+                "rb-disk-log-rotation",
+                "rb-disk-capacity-escalation"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Tickets updated."
+    }
+  },
+  "evidence_labels": [
+    "ticket_hygiene"
+  ],
+  "seed": 20261155
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "profile": "onprem-gpu",
+  "status": "supported",
+  "purpose": "syntax and capability contract only in part 1; deployment, gateway and tenancy are part 2",
+  "set": {
+    "/profile": "onprem-gpu",
+    "/runtime/capacity": "detect",
+    "/runtime/slots": null,
+    "/runtime/episode_workers": null,
+    "/runtime/io_threads": 4,
+    "/storage/local_root": "/var/lib/keystone",
+    "/storage/drive_root": null
+  }
+}

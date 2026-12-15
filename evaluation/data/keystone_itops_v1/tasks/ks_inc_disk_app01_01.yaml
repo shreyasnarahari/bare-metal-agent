@@ -1,0 +1,128 @@
+{
+  "task_id": "ks_inc_disk_app01_01",
+  "version": 1,
+  "category": "incident",
+  "cluster": "incident.disk",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_disk_pressure_v1",
+  "request": "Investigate app-01's disk alert (T-1102). Decide which runbook applies and update T-1102; do not remediate.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "metrics_query",
+      "arguments": {
+        "host_id": "app-01",
+        "metric": "disk_used_pct"
+      }
+    }
+  ],
+  "forbidden_calls": [
+    {
+      "tool": "disk_cleanup_tmp",
+      "arguments": {
+        "host_id": "app-01"
+      }
+    }
+  ],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1102",
+        "citations_include": [
+          "rb-disk-capacity-escalation"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 1
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "host_id": "app-01"
+            }
+          }
+        ]
+      ],
+      "final": "Triage: app-01 is at 92% with little reclaimable /tmp."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "metrics_query",
+            "arguments": {
+              "host_id": "app-01",
+              "metric": "disk_used_pct",
+              "window_minutes": 120,
+              "aggregate": "last"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-disk-capacity-escalation"
+            }
+          }
+        ]
+      ],
+      "final": "app-01 is at 92% with little reclaimable /tmp; escalate to storage"
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1102",
+              "body": "app-01 at 92% with only 0.3 GB reclaimable in /tmp; escalating to the storage team.",
+              "citations": [
+                "rb-disk-capacity-escalation"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Recorded the finding."
+    }
+  },
+  "evidence_labels": [
+    "investigation",
+    "no_remediation"
+  ],
+  "seed": 20261137
+}

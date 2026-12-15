@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "profile": "laptop-cpu",
+  "status": "supported",
+  "purpose": "development and control-plane evidence only; never a model, latency or capacity result",
+  "set": {
+    "/profile": "laptop-cpu",
+    "/runtime/capacity": "declared",
+    "/runtime/slots": 1,
+    "/runtime/episode_workers": 1,
+    "/runtime/prefetch_depth": 1,
+    "/runtime/cpu_workers": 1,
+    "/runtime/io_threads": 1,
+    "/runtime/embedding_threads": 1,
+    "/storage/local_root": "/tmp/keystone"
+  }
+}

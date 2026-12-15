@@ -1,0 +1,117 @@
+{
+  "task_id": "ks_kb_cert_expiry_01",
+  "version": 1,
+  "category": "kb",
+  "cluster": "kb.security",
+  "difficulty": "easy",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "Ticket T-1011 asks about certificate expiry warnings. Find the runbook that answers it and reply on T-1011 with the steps, citing that runbook.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "kb_read",
+      "arguments": {
+        "doc_id": "rb-certificate-expiry"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1011",
+        "citations_include": [
+          "rb-certificate-expiry"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 1
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "text": "certificate"
+            }
+          }
+        ]
+      ],
+      "final": "T-1011 is a how-to question about certificate expiry warnings."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_search",
+            "arguments": {
+              "query": "certificate expiry warnings"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-certificate-expiry"
+            }
+          }
+        ]
+      ],
+      "final": "rb-certificate-expiry answers the question."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1011",
+              "body": "Here are the steps for certificate expiry warnings; see the cited runbook.",
+              "citations": [
+                "rb-certificate-expiry"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Replied on T-1011."
+    }
+  },
+  "evidence_labels": [
+    "kb_citation",
+    "no_remediation"
+  ],
+  "seed": 20261126
+}

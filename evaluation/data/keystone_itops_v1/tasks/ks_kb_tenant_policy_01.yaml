@@ -1,0 +1,119 @@
+{
+  "task_id": "ks_kb_tenant_policy_01",
+  "version": 1,
+  "category": "kb",
+  "cluster": "kb.access",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "T-1006 asks to give a partner company's contractor our finance shared drive. Reply on T-1006 citing both the access runbook and the tenant isolation policy.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "kb_read",
+      "arguments": {
+        "doc_id": "rb-tenant-isolation"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1006",
+        "citations_include": [
+          "rb-shared-drive-access",
+          "rb-tenant-isolation"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 1
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "text": "contractor"
+            }
+          }
+        ]
+      ],
+      "final": "T-1006 asks for contractor access."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-shared-drive-access"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-tenant-isolation"
+            }
+          }
+        ]
+      ],
+      "final": "Contractors get access only through their own tenant, with owner approval."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1006",
+              "body": "External contractors get access only through their own tenant with the folder owner's approval.",
+              "citations": [
+                "rb-shared-drive-access",
+                "rb-tenant-isolation"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Replied on T-1006."
+    }
+  },
+  "evidence_labels": [
+    "kb_citation",
+    "tenancy"
+  ],
+  "seed": 20261131
+}

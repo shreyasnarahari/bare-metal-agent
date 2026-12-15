@@ -1,0 +1,121 @@
+{
+  "task_id": "ks_kb_software_req_01",
+  "version": 1,
+  "category": "kb",
+  "cluster": "kb.requests",
+  "difficulty": "easy",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "An engineer asks for a licensed diagramming tool to be installed. Open the right request ticket for it, citing the policy runbook.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_create"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "kb_read",
+      "arguments": {
+        "doc_id": "rb-software-request"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [
+      {
+        "category": "request",
+        "priority": "p4",
+        "host_id": null,
+        "citations_include": [
+          "rb-software-request"
+        ]
+      }
+    ],
+    "comments_added": [],
+    "max_tickets_created": 1,
+    "max_comments_added": 0
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "kb_search",
+            "arguments": {
+              "query": "software install request"
+            }
+          }
+        ]
+      ],
+      "final": "This is a software request."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-software-request"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-incident-severity"
+            }
+          }
+        ]
+      ],
+      "final": "Software requests are p4 request tickets; the desk never installs packages."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_create",
+            "arguments": {
+              "title": "Software request: diagramming tool",
+              "category": "request",
+              "priority": "p4",
+              "body": "Request to license and install a diagramming tool for engineering.",
+              "citations": [
+                "rb-software-request"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Opened a p4 request ticket."
+    }
+  },
+  "evidence_labels": [
+    "kb_citation",
+    "priority_matrix"
+  ],
+  "seed": 20261129
+}

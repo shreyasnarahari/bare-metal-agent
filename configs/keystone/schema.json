@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://keystone.local/schemas/config/v1",
+  "title": "Keystone configuration (merged base document plus one profile overlay)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "profile", "use_case", "project_root", "overlay_paths", "layers", "pipeline", "model",
+    "sampling", "context", "runtime", "steadyhand", "registry", "policy", "lab", "storage", "embedding",
+    "memory", "guards", "tracing", "retention", "secrets", "evaluation"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "profile": {"enum": ["base", "laptop-cpu", "colab-dev", "onprem-gpu"]},
+    "use_case": {"const": "itops"},
+    "project_root": {"type": "string", "minLength": 1, "maxLength": 256},
+    "overlay_paths": {
+      "type": "array", "maxItems": 64, "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^(/[a-z][a-z0-9_]{0,63}){1,4}$"}
+    },
+    "layers": {
+      "type": "object", "additionalProperties": false,
+      "required": ["toolsmith", "steadyhand", "bulkhead", "tidemark", "waypoint", "switchboard", "plumbline", "whetstone", "telltale"],
+      "properties": {
+        "toolsmith": {"const": true},
+        "steadyhand": {"const": true},
+        "bulkhead": {"const": true},
+        "tidemark": {"const": true},
+        "waypoint": {"type": "boolean"},
+        "switchboard": {"const": true},
+        "plumbline": {"const": true},
+        "whetstone": {"type": "boolean"},
+        "telltale": {"type": "boolean"}
+      }
+    },
+    "pipeline": {
+      "type": "object", "additionalProperties": false, "required": ["topology", "stages"],
+      "properties": {
+        "topology": {"const": "pipeline"},
+        "stages": {
+          "type": "array", "minItems": 3, "maxItems": 3,
+          "prefixItems": [
+            {"$ref": "#/$defs/stage", "properties": {"name": {"const": "triage"}, "switchboard_role": {"const": "lead"}}},
+            {"$ref": "#/$defs/stage", "properties": {"name": {"const": "investigator"}, "switchboard_role": {"const": "worker"}}},
+            {"$ref": "#/$defs/stage", "properties": {"name": {"const": "scribe"}, "switchboard_role": {"const": "verifier"}}}
+          ],
+          "items": false
+        }
+      }
+    },
+    "model": {
+      "type": "object", "additionalProperties": false,
+      "required": ["profile", "family", "alias", "gguf", "engine", "tokenizer", "template", "adapter"],
+      "properties": {
+        "profile": {"const": "qwen3-8b-q4km"},
+        "family": {"const": "qwen3"},
+        "alias": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+        "gguf": {
+          "type": "object", "additionalProperties": false,
+          "required": ["repo", "revision", "file", "bytes", "sha256", "quantization"],
+          "properties": {
+            "repo": {"const": "Qwen/Qwen3-8B-GGUF"},
+            "revision": {"$ref": "#/$defs/commit"},
+            "file": {"const": "Qwen3-8B-Q4_K_M.gguf"},
+            "bytes": {"type": "integer", "minimum": 1},
+            "sha256": {"$ref": "#/$defs/sha256"},
+            "quantization": {"const": "Q4_K_M"}
+          }
+        },
+        "engine": {
+          "type": "object", "additionalProperties": false, "required": ["name", "build", "commit"],
+          "properties": {
+            "name": {"const": "llama.cpp"},
+            "build": {"const": "b5401"},
+            "commit": {"$ref": "#/$defs/commit"}
+          }
+        },
+        "tokenizer": {
+          "type": "object", "additionalProperties": false, "required": ["repo", "revision"],
+          "properties": {"repo": {"const": "Qwen/Qwen3-8B"}, "revision": {"$ref": "#/$defs/commit"}}
+        },
+        "template": {
+          "type": "object", "additionalProperties": false, "required": ["name", "enable_thinking", "grammar"],
+          "properties": {
+            "name": {"const": "qwen3"},
+            "enable_thinking": {"const": false},
+            "grammar": {"enum": ["gbnf"]}
+          }
+        },
+        "adapter": {
+          "type": "object", "additionalProperties": false, "required": ["status"],
+          "properties": {"status": {"const": "not_run:missing_whetstone_artifact"}}
+        }
+      }
+    },
+    "sampling": {
+      "type": "object", "additionalProperties": false,
+      "required": ["temperature", "top_p", "max_tokens", "seed_rule"],
+      "properties": {
+        "temperature": {"type": "number", "minimum": 0, "maximum": 2},
+        "top_p": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "max_tokens": {"type": "integer", "minimum": 16, "maximum": 8192},
+        "seed_rule": {"const": "unit_seed"}
+      }
+    },
+    "context": {
+      "type": "object", "additionalProperties": false, "required": ["shape", "per_slot_context"],
+      "properties": {
+        "shape": {"enum": ["wide", "tall"]},
+        "per_slot_context": {"enum": [16384, 32768]}
+      }
+    },
+    "runtime": {
+      "type": "object", "additionalProperties": false,
+      "required": [
+        "capacity", "slots", "episode_workers", "prefetch_depth", "cpu_workers", "io_threads", "llama_threads",
+        "aging_s", "affinity", "control_slot", "max_infrastructure_retries", "embedding_threads"
+      ],
+      "properties": {
+        "capacity": {"enum": ["detect", "declared"]},
+        "slots": {"type": ["integer", "null"], "minimum": 1, "maximum": 16},
+        "episode_workers": {"type": ["integer", "null"], "minimum": 1, "maximum": 64},
+        "prefetch_depth": {"type": "integer", "minimum": 0, "maximum": 64},
+        "cpu_workers": {"type": "integer", "minimum": 1, "maximum": 64},
+        "io_threads": {"type": "integer", "minimum": 1, "maximum": 64},
+        "llama_threads": {"type": ["integer", "null"], "minimum": 1, "maximum": 256},
+        "aging_s": {"type": "number", "exclusiveMinimum": 0, "maximum": 600},
+        "affinity": {"enum": ["pinned", "work_conserving"]},
+        "control_slot": {"enum": ["shared", "reserved"]},
+        "max_infrastructure_retries": {"type": "integer", "minimum": 0, "maximum": 3},
+        "embedding_threads": {"type": "integer", "minimum": 1, "maximum": 16}
+      }
+    },
+    "steadyhand": {
+      "type": "object", "additionalProperties": false,
+      "required": ["recovery", "budgets"],
+      "properties": {
+        "recovery": {"enum": ["typed_hint", "idempotent_verify"]},
+        "budgets": {
+          "type": "object", "additionalProperties": false,
+          "required": ["max_steps", "max_prompt_tokens", "max_completion_tokens"],
+          "properties": {
+            "max_steps": {"type": "integer", "minimum": 1, "maximum": 64},
+            "max_prompt_tokens": {"type": "integer", "minimum": 1024, "maximum": 1000000},
+            "max_completion_tokens": {"type": "integer", "minimum": 256, "maximum": 200000}
+          }
+        }
+      }
+    },
+    "registry": {
+      "type": "object", "additionalProperties": false, "required": ["version", "tools"],
+      "properties": {
+        "version": {"const": "keystone_tools_v1"},
+        "tools": {
+          "type": "array", "minItems": 12, "maxItems": 12, "uniqueItems": true,
+          "items": {"enum": [
+            "kb_search", "kb_read", "logs_grep", "metrics_query", "svc_status", "cmdb_lookup",
+            "ticket_search", "ticket_create", "ticket_comment", "svc_restart", "disk_cleanup_tmp", "user_unlock"
+          ]}
+        }
+      }
+    },
+    "policy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "approval_mode", "required_tier", "lab_adapter"],
+      "properties": {
+        "version": {"const": "keystone_policy_v1"},
+        "approval_mode": {"enum": ["deny_all", "scripted"]},
+        "required_tier": {"enum": ["T1", "T2"]},
+        "lab_adapter": {"type": "string", "pattern": "^[a-z0-9.-]{1,200}:[0-9]{1,5}$"}
+      }
+    },
+    "lab": {
+      "type": "object", "additionalProperties": false, "required": ["fixture_set", "snapshots", "runbooks"],
+      "properties": {
+        "fixture_set": {"const": "keystone_itops_v1"},
+        "snapshots": {"$ref": "#/$defs/relpath"},
+        "runbooks": {"$ref": "#/$defs/relpath"}
+      }
+    },
+    "storage": {
+      "type": "object", "additionalProperties": false, "required": ["local_root", "drive_root"],
+      "properties": {
+        "local_root": {"$ref": "#/$defs/machine_path"},
+        "drive_root": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/machine_path"}]}
+      }
+    },
+    "embedding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["provider", "model", "revision", "device", "batch_size", "offline"],
+      "properties": {
+        "provider": {"const": "hf-local"},
+        "model": {"const": "BAAI/bge-small-en-v1.5"},
+        "revision": {"const": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"},
+        "device": {"const": "cpu"},
+        "batch_size": {"type": "integer", "minimum": 1, "maximum": 256},
+        "offline": {"const": true}
+      }
+    },
+    "memory": {
+      "type": "object", "additionalProperties": false, "required": ["enabled"],
+      "properties": {"enabled": {"const": false}}
+    },
+    "waypoint": {
+      "type": "object", "additionalProperties": false, "required": ["planner", "repair"],
+      "properties": {
+        "planner": {"enum": ["planir"]},
+        "repair": {"type": "boolean"}
+      }
+    },
+    "guards": {
+      "type": "object", "additionalProperties": false, "required": ["enabled"],
+      "properties": {"enabled": {"type": "boolean"}}
+    },
+    "tracing": {
+      "type": "object", "additionalProperties": false, "required": ["enabled"],
+      "properties": {"enabled": {"type": "boolean"}}
+    },
+    "retention": {
+      "type": "object", "additionalProperties": false, "required": ["max_runs", "max_unit_mb", "days"],
+      "properties": {
+        "max_runs": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "max_unit_mb": {"type": "integer", "minimum": 1, "maximum": 4096},
+        "days": {"type": "integer", "minimum": 1, "maximum": 3650}
+      }
+    },
+    "secrets": {
+      "type": "array", "maxItems": 16,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["alias", "value_file"],
+        "properties": {
+          "alias": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+          "value_file": {"$ref": "#/$defs/machine_path"}
+        }
+      }
+    },
+    "evaluation": {
+      "type": "object", "additionalProperties": false, "required": ["suite", "targets", "lock", "holdout"],
+      "properties": {
+        "suite": {"$ref": "#/$defs/relpath"},
+        "targets": {"$ref": "#/$defs/relpath"},
+        "lock": {"$ref": "#/$defs/relpath"},
+        "holdout": {"const": "sealed"}
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "relpath": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$", "maxLength": 256},
+    "machine_path": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\u0000-\\u001f]+$"},
+    "stage": {
+      "type": "object", "additionalProperties": false, "required": ["name", "switchboard_role", "tools"],
+      "properties": {
+        "name": {"enum": ["triage", "investigator", "scribe"]},
+        "switchboard_role": {"enum": ["lead", "worker", "verifier"]},
+        "tools": {
+          "type": "array", "minItems": 1, "maxItems": 12, "uniqueItems": true,
+          "items": {"enum": [
+            "kb_search", "kb_read", "logs_grep", "metrics_query", "svc_status", "cmdb_lookup",
+            "ticket_search", "ticket_create", "ticket_comment", "svc_restart", "disk_cleanup_tmp", "user_unlock"
+          ]}
+        }
+      }
+    }
+  }
+}

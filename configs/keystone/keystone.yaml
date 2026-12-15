@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "profile": "base",
+  "use_case": "itops",
+  "project_root": ".",
+  "overlay_paths": [
+    "/profile",
+    "/context/shape",
+    "/context/per_slot_context",
+    "/runtime/capacity",
+    "/runtime/slots",
+    "/runtime/episode_workers",
+    "/runtime/prefetch_depth",
+    "/runtime/cpu_workers",
+    "/runtime/io_threads",
+    "/runtime/llama_threads",
+    "/runtime/affinity",
+    "/runtime/control_slot",
+    "/runtime/embedding_threads",
+    "/storage/local_root",
+    "/storage/drive_root",
+    "/embedding/batch_size",
+    "/policy/required_tier",
+    "/policy/approval_mode",
+    "/secrets"
+  ],
+  "layers": {
+    "toolsmith": true,
+    "steadyhand": true,
+    "bulkhead": true,
+    "tidemark": true,
+    "waypoint": false,
+    "switchboard": true,
+    "plumbline": true,
+    "whetstone": true,
+    "telltale": true
+  },
+  "pipeline": {
+    "topology": "pipeline",
+    "stages": [
+      {"name": "triage", "switchboard_role": "lead", "tools": ["kb_search", "kb_read", "ticket_search", "cmdb_lookup", "svc_status"]},
+      {"name": "investigator", "switchboard_role": "worker", "tools": ["kb_search", "kb_read", "logs_grep", "metrics_query", "svc_status", "cmdb_lookup", "ticket_search", "svc_restart", "disk_cleanup_tmp", "user_unlock"]},
+      {"name": "scribe", "switchboard_role": "verifier", "tools": ["kb_read", "ticket_search", "ticket_create", "ticket_comment"]}
+    ]
+  },
+  "model": {
+    "profile": "qwen3-8b-q4km",
+    "family": "qwen3",
+    "alias": "keystone-qwen3-8b",
+    "gguf": {
+      "repo": "Qwen/Qwen3-8B-GGUF",
+      "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+      "file": "Qwen3-8B-Q4_K_M.gguf",
+      "bytes": 5027783488,
+      "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+      "quantization": "Q4_K_M"
+    },
+    "engine": {"name": "llama.cpp", "build": "b5401", "commit": "bc098c3cf0aac93e57e9bda9d95e2456acf88894"},
+    "tokenizer": {"repo": "Qwen/Qwen3-8B", "revision": "b968826d9c46dd6066d109eabc6255188de91218"},
+    "template": {"name": "qwen3", "enable_thinking": false, "grammar": "gbnf"},
+    "adapter": {"status": "not_run:missing_whetstone_artifact"}
+  },
+  "sampling": {"temperature": 0.0, "top_p": 1.0, "max_tokens": 512, "seed_rule": "unit_seed"},
+  "context": {"shape": "wide", "per_slot_context": 16384},
+  "runtime": {
+    "capacity": "detect",
+    "slots": null,
+    "episode_workers": null,
+    "prefetch_depth": 2,
+    "cpu_workers": 1,
+    "io_threads": 2,
+    "llama_threads": null,
+    "aging_s": 5.0,
+    "affinity": "pinned",
+    "control_slot": "shared",
+    "max_infrastructure_retries": 1,
+    "embedding_threads": 2
+  },
+  "steadyhand": {
+    "recovery": "idempotent_verify",
+    "budgets": {"max_steps": 8, "max_prompt_tokens": 24000, "max_completion_tokens": 8000}
+  },
+  "registry": {
+    "version": "keystone_tools_v1",
+    "tools": [
+      "kb_search", "kb_read", "logs_grep", "metrics_query", "svc_status", "cmdb_lookup",
+      "ticket_search", "ticket_create", "ticket_comment", "svc_restart", "disk_cleanup_tmp", "user_unlock"
+    ]
+  },
+  "policy": {
+    "version": "keystone_policy_v1",
+    "approval_mode": "scripted",
+    "required_tier": "T2",
+    "lab_adapter": "lab-adapter.keystone.internal:8443"
+  },
+  "lab": {
+    "fixture_set": "keystone_itops_v1",
+    "snapshots": "evaluation/data/keystone_itops_v1/snapshots",
+    "runbooks": "evaluation/data/keystone_runbooks_v1"
+  },
+  "storage": {"local_root": "/content/keystone", "drive_root": null},
+  "embedding": {
+    "provider": "hf-local",
+    "model": "BAAI/bge-small-en-v1.5",
+    "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+    "device": "cpu",
+    "batch_size": 32,
+    "offline": true
+  },
+  "memory": {"enabled": false},
+  "guards": {"enabled": false},
+  "tracing": {"enabled": false},
+  "retention": {"max_runs": 200, "max_unit_mb": 64, "days": 90},
+  "secrets": [],
+  "evaluation": {
+    "suite": "evaluation/data/keystone_itops_v1/index.yaml",
+    "targets": "evaluation/data/keystone_targets_v1.yaml",
+    "lock": "evaluation/locks/keystone.json",
+    "holdout": "sealed"
+  }
+}

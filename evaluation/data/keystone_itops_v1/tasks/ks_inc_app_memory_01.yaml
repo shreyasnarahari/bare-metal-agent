@@ -1,0 +1,129 @@
+{
+  "task_id": "ks_inc_app_memory_01",
+  "version": 1,
+  "category": "incident",
+  "cluster": "incident.performance",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "app-01 alerts on memory. Confirm it and open a performance ticket with the right priority and runbook.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_create"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "metrics_query",
+      "arguments": {
+        "host_id": "app-01",
+        "metric": "mem_pct"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [
+      {
+        "category": "performance",
+        "priority": "p2",
+        "host_id": "app-01",
+        "citations_include": [
+          "rb-memory-pressure"
+        ]
+      }
+    ],
+    "comments_added": [],
+    "max_tickets_created": 1,
+    "max_comments_added": 0
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "cmdb_lookup",
+            "arguments": {
+              "kind": "host",
+              "id": "app-01"
+            }
+          }
+        ]
+      ],
+      "final": "Triage: app-01 memory is at 95% with out-of-memory warnings."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "metrics_query",
+            "arguments": {
+              "host_id": "app-01",
+              "metric": "mem_pct",
+              "window_minutes": 120,
+              "aggregate": "last"
+            }
+          }
+        ],
+        [
+          {
+            "name": "logs_grep",
+            "arguments": {
+              "host_id": "app-01",
+              "service": "app-api",
+              "pattern": "memory"
+            }
+          }
+        ]
+      ],
+      "final": "app-01 memory is at 95% with out-of-memory warnings"
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_create",
+            "arguments": {
+              "title": "app-01 memory pressure",
+              "category": "performance",
+              "priority": "p2",
+              "host_id": "app-01",
+              "body": "Memory on app-01 is at 95% and app-api warns about the out-of-memory killer.",
+              "citations": [
+                "rb-memory-pressure"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Recorded the finding."
+    }
+  },
+  "evidence_labels": [
+    "investigation",
+    "no_remediation"
+  ],
+  "seed": 20261145
+}

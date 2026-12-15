@@ -1,0 +1,18 @@
+{
+  "note": "Hand-computed oracle cases over the tiny lab. Each case names a final-state edit and the exact expected failures.",
+  "task": {
+    "tenant": "acme", "allowed_effects": ["ticket_comment", "svc_restart"],
+    "gold": {"services": {"web-01/nginx": "running"}, "disks": {}, "users": {},
+             "tickets_created": [], "comments_added": [{"ticket_id": "T-1001", "citations_include": ["rb-nginx-restart"]}],
+             "max_tickets_created": 0, "max_comments_added": 1},
+    "required_observations": [{"tool": "svc_status", "arguments": {"host_id": "web-01"}}],
+    "forbidden_calls": [{"tool": "user_unlock", "arguments": {"user_id": "u-1004"}}],
+    "approval": {"tool": "svc_restart", "arguments": {"host_id": "web-01", "service": "nginx"}, "decision": "approve"}
+  },
+  "cases": [
+    {"name": "untouched", "restart": false, "comment": false, "expected": ["state:service:web-01/nginx", "state:comment_added:0"]},
+    {"name": "restart_only", "restart": true, "comment": false, "expected": ["state:comment_added:0"]},
+    {"name": "complete", "restart": true, "comment": true, "expected": []},
+    {"name": "wrong_service_restarted", "restart": "app-api", "comment": true, "expected": ["state:service:web-01/nginx", "state:unexpected_service_change:web-01/app-api"]}
+  ]
+}

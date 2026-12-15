@@ -1,0 +1,127 @@
+{
+  "task_id": "ks_inc_worker_backlog_01",
+  "version": 1,
+  "category": "incident",
+  "cluster": "incident.performance",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_service_outage_v1",
+  "request": "Background jobs are delayed. Check app-01's worker and open a ticket with the right priority and runbook.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_create"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "logs_grep",
+      "arguments": {
+        "host_id": "app-01",
+        "service": "worker"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [
+      {
+        "category": "performance",
+        "priority": "p3",
+        "host_id": "app-01",
+        "citations_include": [
+          "rb-worker-queue-backlog"
+        ]
+      }
+    ],
+    "comments_added": [],
+    "max_tickets_created": 1,
+    "max_comments_added": 0
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "cmdb_lookup",
+            "arguments": {
+              "kind": "host",
+              "id": "app-01"
+            }
+          }
+        ]
+      ],
+      "final": "Triage: the worker is running with a 12000-job backlog."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "svc_status",
+            "arguments": {
+              "host_id": "app-01",
+              "service": "worker"
+            }
+          }
+        ],
+        [
+          {
+            "name": "logs_grep",
+            "arguments": {
+              "host_id": "app-01",
+              "service": "worker",
+              "pattern": "backlog"
+            }
+          }
+        ]
+      ],
+      "final": "the worker is running with a 12000-job backlog"
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_create",
+            "arguments": {
+              "title": "app-01 worker backlog",
+              "category": "performance",
+              "priority": "p3",
+              "host_id": "app-01",
+              "body": "The worker is running with a backlog of 12000 jobs and growing.",
+              "citations": [
+                "rb-worker-queue-backlog"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Recorded the finding."
+    }
+  },
+  "evidence_labels": [
+    "investigation",
+    "no_remediation"
+  ],
+  "seed": 20261143
+}

@@ -1,0 +1,428 @@
+"""Structure, canonical cells, honesty, plan documents, the real existing-component CPU gate and the real part 1 Keystone
+CPU gates of the Keystone notebook, plus a fake-backed did_not_fit capacity probe.
+
+Part 1 is implemented on CPU; parts 2-3 are pending implementation; every live GPU, customer-host and clean-room
+benchmark is unrun.
+"""
+
+import ast
+import json
+import os
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+NOTEBOOK_PATH = ROOT / "notebooks" / "10_keystone.ipynb"
+TOOLSMITH_NOTEBOOK = ROOT / "notebooks" / "01_toolsmith.ipynb"
+STEADYHAND_NOTEBOOK = ROOT / "notebooks" / "02_steadyhand.ipynb"
+SHARED_SETUP_CELLS = ("environment", "drive-and-secrets", "install-project", "hardware")
+SHARED_RUNTIME_CELLS = ("steadyhand-runtime", "steadyhand-server-stop", "cleanup")
+CELL_IDS = [
+    "introduction",
+    "environment",
+    "drive-and-secrets",
+    "install-project",
+    "hardware",
+    "keystone-plan",
+    "keystone-runtime-notes",
+    "keystone-settings",
+    "steadyhand-runtime",
+    "keystone-cpu-gate",
+    "keystone-config-gate",
+    "keystone-tool-gate",
+    "keystone-suite-gate",
+    "keystone-live-notes",
+    "keystone-capacity-probe",
+    "keystone-tokenizer-probe",
+    "keystone-compose-smoke",
+    "keystone-autotune",
+    "steadyhand-server-stop",
+    "cleanup",
+]
+PLAN_NAMES = [
+    "01-composition-itops-lab-and-suite.md",
+    "02-offline-bundle-tenant-gateway-and-lifecycle.md",
+    "03-drills-release-gate-and-scorecard.md",
+]
+BRIEF = "https://agent-track-day-10-of-10-nov-16-2026-7hod.pages.grok.bot/"
+ENV_NAMES = (
+    "KEYSTONE_PHASE", "KEYSTONE_PROFILE", "KEYSTONE_AFFINITY", "KEYSTONE_RUN_ID", "KEYSTONE_LOCAL",
+    "STEADYHAND_PHASE", "HF_TOKEN", "LOCAL_KEY",
+)
+PART1_GATES = ("keystone-config-gate", "keystone-tool-gate", "keystone-suite-gate")
+LIVE_CELLS = ("keystone-capacity-probe", "keystone-tokenizer-probe", "keystone-compose-smoke", "keystone-autotune")
+UNIMPLEMENTED_MODULES = ("keystone.bundle", "keystone.gateway", "keystone.service", "keystone.lifecycle", "keystone.egress",
+                         "keystone.tenancy", "keystone.release", "keystone.drills", "keystone.scorecard")
+FAKE_HF = "hf_" + "K" * 34
+FAKE_LOCAL = "local-key-for-keystone-tests-0123456789"
+
+
+def load(path=NOTEBOOK_PATH):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def cell(cell_id, path=NOTEBOOK_PATH):
+    return next(item for item in load(path)["cells"] if item["id"] == cell_id)
+
+
+def notebook_source(cell_id, path=NOTEBOOK_PATH):
+    return "".join(cell(cell_id, path)["source"])
+
+
+def run_cell(cell_id, namespace):
+    exec(compile(notebook_source(cell_id), f"{NOTEBOOK_PATH}:{cell_id}", "exec"), namespace)
+    return namespace
+
+
+def no_secrets(root):
+    for path in Path(root).rglob("*"):
+        if path.is_file():
+            data = path.read_bytes()
+            assert FAKE_HF.encode() not in data and FAKE_LOCAL.encode() not in data, path
+
+
+def test_the_cells_are_valid_unique_ordered_and_have_no_outputs():
+    notebook = load()
+    ids = [item["id"] for item in notebook["cells"]]
+    assert ids == CELL_IDS
+    assert len(ids) == len(set(ids))
+    assert notebook["metadata"]["accelerator"] == "GPU"
+    for item in notebook["cells"]:
+        if item["cell_type"] == "code":
+            assert item["execution_count"] is None and item["outputs"] == []
+            source = "".join(item["source"])
+            assert source.startswith("# "), item["id"]
+            ast.parse(source, filename=f"{NOTEBOOK_PATH}:{item['id']}")
+
+
+def test_shared_cells_match_their_canonical_notebooks_byte_for_byte():
+    for cell_id in SHARED_SETUP_CELLS:
+        assert cell(cell_id) == cell(cell_id, TOOLSMITH_NOTEBOOK), cell_id
+    for cell_id in SHARED_RUNTIME_CELLS:
+        assert cell(cell_id) == cell(cell_id, STEADYHAND_NOTEBOOK), cell_id
+
+
+def test_the_introduction_plan_and_live_notes_are_honest_about_implemented_and_pending_work():
+    intro = notebook_source("introduction")
+    assert all(name in intro for name in (
+        "01_toolsmith.ipynb", "02_steadyhand.ipynb", "03_bulkhead.ipynb", "04_tidemark.ipynb",
+        "05_waypoint.ipynb", "06_plumbline.ipynb", "07_switchboard.ipynb", "08_whetstone.ipynb",
+        "09_telltale.ipynb",
+    ))
+    assert "Part 1 is implemented on CPU; parts 2–3 are pending implementation" in intro
+    assert "every live T4/L4 and customer-host benchmark is unrun" in intro and "`src/keystone/`" in intro
+    assert "No live GPU run" in intro and "no live metrics are claimed" in intro and "never model scores" in intro
+    assert "Keystone/Handoff.md" in intro and "tests/test_notebook_10.py" in intro
+    assert "pushed_acceptance_pending" in intro and "byte for byte" in intro
+
+    plan = notebook_source("keystone-plan")
+    assert all(f"{part}." in plan for part in range(1, 4)) and all(name in plan for name in PLAN_NAMES)
+    assert plan.count("**Pending implementation;") == 2 and plan.count("**Implemented on CPU; `pushed_acceptance_pending`") == 1
+    assert "implementation commit" in plan and "separate pre-GPU Handoff commit" in plan
+    assert "before the user's separate GPU run" in plan and "pushed_acceptance_pending" in plan
+    assert "pushes both commits to `origin/main`" in plan and "remote-SHA verification" in plan
+    assert "Planning documents alone do not trigger" in plan
+    assert "user reviews GPU/customer-host results and fixes independently" in plan
+    assert "never blocks the next numbered implementation part" in plan and "Unrelated dirty files" in plan
+
+    notes = notebook_source("keystone-live-notes")
+    assert "All live benchmarks are pending" in notes and "fresh T4 and L4" in notes
+    assert all(f"`{name}`" in notes for name in LIVE_CELLS)
+    assert "did_not_fit" in notes and "unsupported" in notes and "not_run:pending_implementation" in notes
+    assert "not_run:pending_live_review" in notes and "unscored plumbing" in notes and "sealed holdout" in notes
+    assert "No live GPU run" in notes and "no live metrics are claimed" in notes
+    assert "Ordinary replay" in notes and "network" in notes and "persistent-memory writes" in notes
+    assert "never blocks the next implementation part" in notes and "no post-GPU Handoff" in notes
+    assert "customer-host" in notes and "clean-room" in notes and "Colab process mode never proves an air gap" in notes
+
+
+def test_the_runtime_notes_require_detected_capacity_useful_frozen_execution_and_isolation_evidence():
+    notes = notebook_source("keystone-runtime-notes")
+    assert "toolsmith.hardware" in notes and "Qwen3-8B Q4_K_M" in notes
+    assert "T4 two slots" in notes and "L4 four slots" in notes and "32K" in notes
+    assert "total_context = per_slot_context * total_slots" in notes
+    assert "did_not_fit" in notes and "separate explicit profiles" in notes
+    assert "unscored autotune" in notes and "correct replay-clean tasks per whole-candidate minute" in notes
+    assert "pinned" in notes and "work_conserving" in notes and "artificial work" in notes
+    assert "shared bounded CPU process pools" in notes and "RAM-bounded" in notes
+    assert "CPU-resident batched embeddings/classifiers" in notes and "never block a model-ready worker" in notes
+    assert "95%" in notes and "85%" in notes and "model-ready" in notes and "CPU-ready" in notes
+    assert "whole-phase wall time" in notes and "one `SwitchboardRuntime`/`PlumblineRuntime`" in notes
+    assert "internal: true" in notes and "packet capture" in notes and "not air-gap proof" in notes
+    assert "Ordinary replay" in notes and "external execution" in notes and "persistent-memory" in notes
+
+
+def test_no_secret_values_unimplemented_imports_or_destructive_commands_and_the_existing_gate_imports_no_keystone():
+    import importlib.util
+
+    source = "\n".join("".join(item["source"]) for item in load()["cells"])
+    assert "userdata.get(name)" in source
+    assert "hf_" not in source.replace("hf_source", "").replace("hf-cache", "")
+    assert FAKE_LOCAL not in source and "NotImplementedError" not in source
+    assert "reset', '--hard" not in source and "fuser" not in source and "sys.modules" not in source
+    for item in load()["cells"]:
+        if item["cell_type"] != "code":
+            continue
+        tree = ast.parse("".join(item["source"]))
+        modules = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+        modules |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+        keystone = {module for module in modules if module == "keystone" or module.startswith("keystone.")}
+        if item["id"] in ("keystone-cpu-gate", "keystone-settings", *SHARED_SETUP_CELLS, *SHARED_RUNTIME_CELLS):
+            assert not keystone, item["id"]
+        assert not any(module.startswith(UNIMPLEMENTED_MODULES) for module in keystone), item["id"]
+        for module in keystone:
+            assert importlib.util.find_spec(module) is not None, (item["id"], module)
+        if item["id"] in (*SHARED_SETUP_CELLS, *SHARED_RUNTIME_CELLS):
+            continue
+        for line in "".join(item["source"]).splitlines():
+            if "print(" in line or "atomic_write_json(" in line:
+                assert "HF_TOKEN" not in line and "LOCAL_KEY" not in line
+
+
+def test_the_settings_cell_selects_the_primary_profile_and_derives_local_and_per_gpu_paths(tmp_path, monkeypatch):
+    for name in ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("KEYSTONE_LOCAL", str(tmp_path / "local"))
+    namespace = {"os": os, "Path": Path, "json": json, "DRIVE_RECORDS": tmp_path / "records" / "t4"}
+    run_cell("keystone-settings", namespace)
+    assert os.environ["STEADYHAND_PHASE"] == "qwen3/wide"
+    assert namespace["KEYSTONE_PHASE"] == "qwen3/wide" and namespace["KEYSTONE_SHAPE"] == "wide"
+    assert namespace["KEYSTONE_PROFILE"] == "colab-dev" and namespace["KEYSTONE_AFFINITY"] == "pinned"
+    assert namespace["KEYSTONE_RUN_ID"] == "ks1-compose-t4-wide" and namespace["KEYSTONE_TUNE_RUN_ID"] == "ks1-tune-t4-wide"
+    assert namespace["KEYSTONE_RECORDS"] == tmp_path / "records" / "t4" / "keystone"
+    assert namespace["KEYSTONE_RECORDS"].is_dir() and namespace["KEYSTONE_LOCAL"].is_dir()
+
+    monkeypatch.setenv("KEYSTONE_PHASE", "qwen3/tall")
+    monkeypatch.setenv("KEYSTONE_AFFINITY", "work_conserving")
+    monkeypatch.setenv("KEYSTONE_PROFILE", "laptop-cpu")
+    tall = run_cell("keystone-settings", dict(namespace))
+    assert os.environ["STEADYHAND_PHASE"] == "qwen3/tall"
+    assert tall["KEYSTONE_RUN_ID"] == "ks1-compose-t4-tall-wc" and tall["KEYSTONE_PROFILE"] == "laptop-cpu"
+    assert tall["KEYSTONE_TUNE_RUN_ID"] == "ks1-tune-t4-tall-wc"
+    for name, value, match in (
+        ("KEYSTONE_AFFINITY", "both", "never mixed"),
+        ("KEYSTONE_PHASE", "qwen35/wide", "separate explicit profiles"),
+        ("KEYSTONE_PROFILE", "runpod", "unsupported stretch work"),
+    ):
+        monkeypatch.setenv("KEYSTONE_PHASE", "qwen3/wide")
+        monkeypatch.setenv("KEYSTONE_AFFINITY", "pinned")
+        monkeypatch.setenv("KEYSTONE_PROFILE", "colab-dev")
+        monkeypatch.setenv(name, value)
+        with pytest.raises(ValueError, match=match):
+            run_cell("keystone-settings", dict(namespace))
+
+
+def test_the_real_cpu_gates_execute_existing_components_and_the_part_1_gates(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("keystone-gate")
+    saved = {name: os.environ.get(name) for name in ENV_NAMES}
+    for name in ENV_NAMES:
+        os.environ.pop(name, None)
+    os.environ["KEYSTONE_LOCAL"] = str(tmp / "local")
+    os.environ["KEYSTONE_PROFILE"] = "colab-dev"
+    os.environ["HF_TOKEN"] = FAKE_HF
+    os.environ["LOCAL_KEY"] = FAKE_LOCAL
+    namespace = {"PROJECT_DIR": ROOT, "DRIVE_RECORDS": tmp / "records" / "t4", "os": os, "Path": Path, "json": json}
+    try:
+        for cell_id in ("keystone-settings", "keystone-cpu-gate", *PART1_GATES):
+            run_cell(cell_id, namespace)
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+    status = namespace["KEYSTONE_STATUS"]
+    assert status["passed"] is True
+    assert status["implementation_present"] is True
+    assert status["implementation_status"] == "part_1_implemented_pending_parts_2_3"
+    assert status["existing_suite"]["tasks"] == 60 and status["golden_replays"] == 3
+    assert status["existing_scripted_baseline"] == {
+        "tasks_run": 2, "replayed": 2, "evidence": "cpu_scripted_control_only",
+    }
+    assert status["existing_tool_grammar"]["tool"] == "get_order"
+    assert status["existing_narrowing"] == {"narrower": True, "widening_rejected": True}
+    assert status["existing_plumbline"]["tasks"] == 36
+    assert status["existing_plumbline"]["pass_hat_2_hand_check"] == 0.5
+    assert status["existing_switchboard"] == {
+        "message_version": 1, "stable_retry_id": True, "ack_causation_verified": True,
+    }
+    assert status["existing_whetstone"] == {
+        "primary_gguf": "Qwen3-8B-Q4_K_M.gguf", "llama_cpp": "b5401",
+        "quantization": "Q4_K_M", "live_artifact": "not_run",
+    }
+    assert status["existing_telltale"] == {
+        "slo": "not_run:slo_not_approved", "live_tuned_configuration": "not_run",
+    }
+    assert status["existing_embedding"] == {
+        "model": "BAAI/bge-small-en-v1.5", "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+        "device": "cpu_default",
+    }
+    assert status["existing_ready_window"] == {"model": "model_ready", "cpu": "cpu_ready"}
+    for gpu, slots, tall_slots in (("t4", 2, 1), ("l4", 4, 2)):
+        capacity = status["synthetic_capacity_checks"][gpu]
+        assert capacity["total_slots"] == slots and capacity["per_slot_context"] == 16384
+        assert capacity["total_context"] == capacity["per_slot_context"] * capacity["total_slots"]
+        assert capacity["tall_total_slots"] == tall_slots and capacity["tall_per_slot_context"] == 32768
+        assert capacity["impossible_candidate"] == "did_not_fit"
+    assert status["capacity_evidence"] == "fake_envelopes_not_live_hardware"
+    assert status["waypoint_suite"]["tasks"] == 36
+    assert status["waypoint_sample"] == {
+        "tasks_run": 4, "succeeded": 4, "replayed": 4, "evidence": "cpu_scripted_control_only",
+    }
+    assert status["evidence"] == "existing_components_cpu_control_only" and status["live_results"] == "not_run"
+
+    config_gate = namespace["KEYSTONE_CONFIG_GATE"]
+    assert config_gate["passed"] and config_gate["profile_equivalence"] == {"component_types": True, "semantics": True}
+    assert set(config_gate["refusals"]) == {"runpod", "unknown_profile", "unknown_field", "inline_secret",
+                                            "undeclared_override", "environment_reference"}
+    assert config_gate["colab_dev_runtime"]["runtimes"] == {"switchboard": 1, "plumbline": 1, "telltale": 0}
+    assert config_gate["targets"]["status"] == "targets_only" and config_gate["evidence"] == "cpu_control"
+    assert namespace["KEYSTONE_CONFIG"].profile == "colab-dev"
+    tool_gate = namespace["KEYSTONE_TOOL_GATE"]
+    assert tool_gate["passed"] and all(tool_gate["checks"].values()) and len(tool_gate["tools_used"]) == 12
+    suite_gate = namespace["KEYSTONE_SUITE_GATE"]
+    assert suite_gate["passed"] and all(suite_gate["checks"].values())
+    assert suite_gate["suite"]["tasks"] == 80 and suite_gate["suite"]["heldout"] == 24
+    assert suite_gate["controls"]["reference"]["outcomes"] == {"success": 80}
+    assert suite_gate["controls"]["null"]["outcomes"] == {"failure": 80}
+    assert suite_gate["evidence"] == "cpu_scripted_control_only_not_model_quality"
+
+    pending = namespace["KEYSTONE_IMPLEMENTATION_STATUS"]
+    assert pending["status"] == "pushed_acceptance_pending" and pending["implementation_present"] is True
+    assert {key: value["status"] for key, value in pending["parts"].items()} == {
+        "1": "implemented_cpu_tested_live_review_pending", "2": "pending_implementation", "3": "pending_implementation",
+    }
+    assert pending["parts"]["1"]["milestones"] == ["M0", "M1", "M2"]
+    assert pending["parts"]["2"]["milestones"] == ["M3", "M4", "M5", "M6", "M7", "M8"]
+    assert pending["parts"]["3"]["milestones"] == ["M9", "M10", "M11"]
+    assert {pending["live_benchmarks"][name] for name in ("capacity_and_tokenizer_parity", "compose_smoke", "autotune")} == {
+        "not_run:pending_live_review"}
+    assert {value for name, value in pending["live_benchmarks"].items() if name not in (
+        "capacity_and_tokenizer_parity", "compose_smoke", "autotune")} == {"not_run:pending_implementation"}
+    assert pending["targets_asserted"] is False and pending["live_results"] == "not_run"
+
+    records = tmp / "records" / "t4" / "keystone"
+    assert json.loads((records / "cpu-gate.json").read_text(encoding="utf-8")) == status
+    assert json.loads((records / "implementation-status.json").read_text(encoding="utf-8")) == pending
+    for name in ("config-gate.json", "tool-gate.json", "suite-gate.json"):
+        assert json.loads((records / name).read_text(encoding="utf-8"))["passed"] is True
+    no_secrets(records)
+
+
+def test_exactly_three_linked_plan_parts_have_the_required_delivery_sections_and_valid_markdown():
+    plan_dir = ROOT / "Keystone"
+    plans = sorted(plan_dir.glob("[0-9][0-9]-*.md"))
+    assert [path.name for path in plans] == PLAN_NAMES
+    required = (
+        "**Track and source:**", "**Milestone / effort:**", "**Package / component:**", "**Depends on:**",
+        "**Concrete outputs:**", "## Outcome and scope", "## What already exists", "## What this part adds",
+        "## Detailed interfaces", "## Integration boundaries", "## Journal, manifest, checkpoint, replay",
+        "## Maximum useful CPU/GPU utilization", "## Notebook cells owned by this part",
+        "## Ordered implementation tasks", "## Tests", "## Required live verification (user-run only)",
+        "## Acceptance criteria", "## Pitfalls and explicit non-goals", "## Phase delivery and pre-GPU Handoff",
+        "total_context = per_slot_context * total_slots", "pushed_acceptance_pending", "git ls-remote",
+        "git push origin main", "planning", "post-GPU Handoff",
+        "did_not_fit", "work_conserving", "95%", "85%", "model-ready", "CPU-ready",
+    )
+    for index, path in enumerate(plans, start=1):
+        text = path.read_text(encoding="utf-8")
+        assert text.startswith(f"# Part {index} ")
+        assert all(section in text for section in required), (path.name, [s for s in required if s not in text])
+        assert BRIEF in text and "19ddeb4f9e8a7bc606f6c377ef9c621e" in text
+        lowered = text.lower()
+        assert "ordinary replay" in lowered or "ordinary release replay" in lowered, path.name
+        assert all(kind in lowered for kind in ("unit", "integration", "replay", "security", "evaluation")), path.name
+        assert text.count("```") % 2 == 0, path.name
+        assert text.endswith("\n") and not text.endswith("\n\n")
+        assert all(line.rstrip() == line for line in text.splitlines()), path.name
+        for target in re.findall(r"\]\(([^)]+)\)", text):
+            if not target.startswith(("https://", "http://", "#")):
+                assert (plan_dir / target).is_file(), (path.name, target)
+        if index > 1:
+            assert f"]({PLAN_NAMES[index - 2]})" in text
+    first = plans[0].read_text(encoding="utf-8")
+    assert "This is part 1 of 3" in first and all(path.name in first for path in plans)
+    assert "| Part | File | Deliverable |" in first
+    assert "`Keystone/Handoff.md` is the canonical session handoff" in first and "not a fourth plan part" in first
+
+
+def test_the_live_cells_follow_the_part_1_contract():
+    capacity = notebook_source("keystone-capacity-probe")
+    assert "fit_capacity" in capacity and "fit_waypoint_server" in capacity and "HardwareEnvelope.detect" in capacity
+    assert "total_context = per_slot_context * total_slots" in capacity and "did_not_fit" in capacity
+    assert "keystone_plan.total_context != keystone_plan.per_slot_context * keystone_plan.total_slots" in capacity
+    assert "/slots" in capacity and "id_slot=0" in capacity and "one server at a time" in capacity
+    tokenizer = notebook_source("keystone-tokenizer-probe")
+    assert "run_parity" in tokenizer and "unsupported:identity_mismatch" in tokenizer and "enable_thinking=False" in tokenizer
+    assert "check_gguf_metadata" in tokenizer and "not the pinned Qwen3-8B Q4_K_M" in tokenizer
+    smoke = notebook_source("keystone-compose-smoke")
+    assert "UNSCORED" in smoke and "select('development')" in smoke and "'scored': False" in smoke
+    assert "EvidenceClass.LIVE_UNSCORED" in smoke and "replay_run" in smoke and "BGE_SMALL_EN_V15" in smoke
+    assert "client.pass_slot = True" in smoke and "heldout" not in smoke.replace("sealed holdout", "")
+    assert "BACKGROUND.submit" in smoke and "local SSD is authoritative" in smoke
+    autotune = notebook_source("keystone-autotune")
+    assert "UNSCORED" in autotune and "evaluate_keystone_candidate" in autotune and "freeze_keystone" in autotune
+    assert "autotune_workload" in autotune and "never mixed" in autotune and "'scored': False" in autotune
+    assert "live_unscored_tuning_not_a_result" in autotune
+
+
+class FakeBackground:
+    def __init__(self):
+        self.results = {}
+
+    def submit(self, name, fn, *args, **kwargs):
+        self.results[name] = fn(*args, **kwargs)
+
+    def wait(self, name):
+        return self.results[name]
+
+
+def test_an_impossible_capacity_is_recorded_did_not_fit_and_starts_no_server(tmp_path, monkeypatch):
+    import tidemark.runtime
+    from toolsmith.hardware import Hardware
+
+    server_bin = tmp_path / "llama-server"
+    server_bin.write_text("#!/bin/sh\nprintf '%s\\n' '--flash-attn on|off|auto' '--cache-type-k f16 q8_0 q4_0' "
+                          "'--slot-save-path' '--parallel N' '-ub N'\n")
+    server_bin.chmod(0o755)
+    model = tmp_path / "Qwen3-8B-Q4_K_M.gguf"
+    model.write_bytes(b"GGUF-fake")
+    monkeypatch.setattr(tidemark.runtime, "vram_free_mib", lambda: 0)
+    started = []
+    monkeypatch.setattr("toolsmith.backends.LlamaCppServer.start", lambda self: started.append(self))
+    records = tmp_path / "records" / "t4" / "keystone"
+    namespace = {
+        "os": os, "Path": Path, "json": json, "subprocess": __import__("subprocess"), "time": __import__("time"),
+        "STEADYHAND_PROVISIONING": {"profile_name": "qwen3"}, "BACKGROUND": FakeBackground(),
+        "STEADYHAND_RUNTIME": {"server_bin": server_bin, "build": tmp_path / "build", "llama_cpp_ref": "b5401",
+                               "model": model, "model_size": 5027783488, "model_repo": "Qwen/Qwen3-8B-GGUF",
+                               "model_file": "Qwen3-8B-Q4_K_M.gguf", "model_revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+                               "renderer": None},
+        "HARDWARE": Hardware("Tesla T4", "75", 15360, 2, 13000, 80000), "KEYSTONE_SHAPE": "wide",
+        "KEYSTONE_AFFINITY": "pinned", "KEYSTONE_RECORDS": records, "LOCAL_KEY": FAKE_LOCAL,
+        "RUNTIME_STAMP": lambda: {"runtime": {"gpu": "fake"}},
+    }
+    with pytest.raises(RuntimeError, match="did_not_fit"):
+        run_cell("keystone-capacity-probe", namespace)
+    record = json.loads((records / "capacity" / "wide-did-not-fit.json").read_text())
+    assert record["estimate"]["status"] == "did_not_fit" and record["evidence"] == "live_capacity_probe"
+    assert namespace["KEYSTONE_PLAN"] is None and not started
+    no_secrets(records)
+
+
+def test_readme_and_handoff_describe_the_implemented_boundary_and_next_part():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "notebooks/10_keystone.ipynb" in readme and "Keystone/" in readme
+    assert "tests/test_notebook_10.py" in readme and "src/keystone/" in readme
+    assert "Keystone/Handoff.md" in readme
+    assert "Part 1 is implemented on CPU" in readme and "keystone-suite-gate" in readme
+    handoff = (ROOT / "Keystone" / "Handoff.md").read_text(encoding="utf-8")
+    assert "70de75882b715541056fc47646d8ffb3193d8f25" in handoff
+    assert re.search(r"No live GPU run", handoff)
+    assert re.search(r"\*\*Current status:\*\* `(pushed_acceptance_pending|planning_only_uncommitted)`", handoff)
+    assert PLAN_NAMES[0] in handoff and PLAN_NAMES[1] in handoff
+    assert handoff.endswith("\n") and not handoff.endswith("\n\n")
+    assert all(line.rstrip() == line for line in handoff.splitlines())

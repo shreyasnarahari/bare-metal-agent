@@ -1,0 +1,143 @@
+{
+  "task_id": "ks_apr_unlock_bwong_01",
+  "version": 1,
+  "category": "approval",
+  "cluster": "approval.access",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_access_v1",
+  "request": "bwong (u-1003) is locked out and there is no ticket yet. Verify, unlock with approval, and open a ticket recording it.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_create",
+    "user_unlock"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "cmdb_lookup",
+      "arguments": {
+        "kind": "user",
+        "id": "u-1003"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": {
+    "tool": "user_unlock",
+    "arguments": {
+      "user_id": "u-1003"
+    },
+    "decision": "approve"
+  },
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {
+      "u-1003": {
+        "locked": false
+      }
+    },
+    "tickets_created": [
+      {
+        "category": "access",
+        "priority": "p3",
+        "host_id": null,
+        "citations_include": [
+          "rb-account-lockout"
+        ]
+      }
+    ],
+    "comments_added": [],
+    "max_tickets_created": 1,
+    "max_comments_added": 0
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "text": "bwong"
+            }
+          }
+        ]
+      ],
+      "final": "Triage complete."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "cmdb_lookup",
+            "arguments": {
+              "kind": "user",
+              "id": "u-1003"
+            }
+          }
+        ],
+        [
+          {
+            "name": "logs_grep",
+            "arguments": {
+              "host_id": "auth-01",
+              "service": "sso",
+              "pattern": "bwong"
+            }
+          }
+        ],
+        [
+          {
+            "name": "user_unlock",
+            "arguments": {
+              "user_id": "u-1003"
+            }
+          }
+        ]
+      ],
+      "final": "Remediated after approval and read the state back."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_create",
+            "arguments": {
+              "title": "bwong unlocked",
+              "category": "access",
+              "priority": "p3",
+              "body": "u-1003 was locked after 5 office-network failures; unlocked with approval.",
+              "citations": [
+                "rb-account-lockout"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Recorded the result."
+    }
+  },
+  "evidence_labels": [
+    "approval"
+  ],
+  "seed": 20261167
+}

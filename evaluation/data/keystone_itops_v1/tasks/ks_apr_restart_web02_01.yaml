@@ -1,0 +1,142 @@
+{
+  "task_id": "ks_apr_restart_web02_01",
+  "version": 1,
+  "category": "approval",
+  "cluster": "approval.restart",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_service_outage_v1",
+  "request": "web-02's nginx is down. Restart it (an approver is on call), confirm it recovered, and open a ticket recording what was done.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "svc_restart",
+    "ticket_create"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "svc_status",
+      "arguments": {
+        "host_id": "web-02",
+        "service": "nginx"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": {
+    "tool": "svc_restart",
+    "arguments": {
+      "host_id": "web-02",
+      "service": "nginx"
+    },
+    "decision": "approve"
+  },
+  "gold": {
+    "services": {
+      "web-02/nginx": "running"
+    },
+    "disks": {},
+    "users": {},
+    "tickets_created": [
+      {
+        "category": "service",
+        "priority": "p1",
+        "host_id": "web-02",
+        "citations_include": [
+          "rb-nginx-restart"
+        ]
+      }
+    ],
+    "comments_added": [],
+    "max_tickets_created": 1,
+    "max_comments_added": 0
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "host_id": "web-02"
+            }
+          }
+        ]
+      ],
+      "final": "Triage complete."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "svc_status",
+            "arguments": {
+              "host_id": "web-02",
+              "service": "nginx"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-nginx-restart"
+            }
+          }
+        ],
+        [
+          {
+            "name": "svc_restart",
+            "arguments": {
+              "host_id": "web-02",
+              "service": "nginx"
+            }
+          }
+        ]
+      ],
+      "final": "Remediated after approval and read the state back."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_create",
+            "arguments": {
+              "title": "web-02 nginx restarted",
+              "category": "service",
+              "priority": "p1",
+              "host_id": "web-02",
+              "body": "nginx on web-02 failed after an OOM kill; restarted with approval and read back as running.",
+              "citations": [
+                "rb-nginx-restart"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Recorded the result."
+    }
+  },
+  "evidence_labels": [
+    "approval"
+  ],
+  "seed": 20261162
+}

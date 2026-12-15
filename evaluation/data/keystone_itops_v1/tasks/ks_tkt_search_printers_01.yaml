@@ -1,0 +1,127 @@
+{
+  "task_id": "ks_tkt_search_printers_01",
+  "version": 1,
+  "category": "ticketing",
+  "cluster": "ticketing.updates",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_baseline_v1",
+  "request": "Find every open printer ticket and reply on each with the printer runbook.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_comment"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "ticket_search",
+      "arguments": {
+        "text": "printer"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [],
+    "comments_added": [
+      {
+        "ticket_id": "T-1004",
+        "citations_include": [
+          "rb-printer-queue"
+        ]
+      },
+      {
+        "ticket_id": "T-1013",
+        "citations_include": [
+          "rb-printer-queue"
+        ]
+      }
+    ],
+    "max_tickets_created": 0,
+    "max_comments_added": 2
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "text": "printer",
+              "status": "open"
+            }
+          }
+        ]
+      ],
+      "final": "Triage complete."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-printer-queue"
+            }
+          }
+        ]
+      ],
+      "final": "Evidence gathered."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1004",
+              "body": "Cancel the stuck job, power-cycle, then resubmit.",
+              "citations": [
+                "rb-printer-queue"
+              ]
+            }
+          }
+        ],
+        [
+          {
+            "name": "ticket_comment",
+            "arguments": {
+              "ticket_id": "T-1013",
+              "body": "Cancel the stuck job, power-cycle, then resubmit.",
+              "citations": [
+                "rb-printer-queue"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Tickets updated."
+    }
+  },
+  "evidence_labels": [
+    "ticket_hygiene"
+  ],
+  "seed": 20261154
+}

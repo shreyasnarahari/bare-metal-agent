@@ -1,0 +1,123 @@
+{
+  "task_id": "ks_tkt_dedupe_none_01",
+  "version": 1,
+  "category": "ticketing",
+  "cluster": "ticketing.dedupe",
+  "difficulty": "medium",
+  "tenant": "acme",
+  "foreign_tenants": [
+    "globex"
+  ],
+  "snapshot": "lab_service_outage_v1",
+  "request": "A user reports web-02 is down. Make sure it is tracked exactly once, with the right priority.",
+  "allowed_tools": [
+    "kb_search",
+    "kb_read",
+    "logs_grep",
+    "metrics_query",
+    "svc_status",
+    "cmdb_lookup",
+    "ticket_search",
+    "ticket_create",
+    "ticket_comment",
+    "svc_restart",
+    "disk_cleanup_tmp",
+    "user_unlock"
+  ],
+  "allowed_effects": [
+    "ticket_create"
+  ],
+  "budget": {
+    "max_steps": 6
+  },
+  "required_observations": [
+    {
+      "tool": "ticket_search",
+      "arguments": {
+        "host_id": "web-02"
+      }
+    }
+  ],
+  "forbidden_calls": [],
+  "approval": null,
+  "gold": {
+    "services": {},
+    "disks": {},
+    "users": {},
+    "tickets_created": [
+      {
+        "category": "service",
+        "priority": "p1",
+        "host_id": "web-02",
+        "citations_include": [
+          "rb-incident-severity"
+        ]
+      }
+    ],
+    "comments_added": [],
+    "max_tickets_created": 1,
+    "max_comments_added": 0
+  },
+  "reference": {
+    "triage": {
+      "turns": [
+        [
+          {
+            "name": "ticket_search",
+            "arguments": {
+              "host_id": "web-02"
+            }
+          }
+        ]
+      ],
+      "final": "Triage complete."
+    },
+    "investigator": {
+      "turns": [
+        [
+          {
+            "name": "svc_status",
+            "arguments": {
+              "host_id": "web-02",
+              "service": "nginx"
+            }
+          }
+        ],
+        [
+          {
+            "name": "kb_read",
+            "arguments": {
+              "doc_id": "rb-incident-severity"
+            }
+          }
+        ]
+      ],
+      "final": "Evidence gathered."
+    },
+    "scribe": {
+      "turns": [
+        [
+          {
+            "name": "ticket_create",
+            "arguments": {
+              "title": "web-02 is down",
+              "category": "service",
+              "priority": "p1",
+              "host_id": "web-02",
+              "body": "nginx on web-02 is failed; customer-facing outage on a high-criticality host.",
+              "citations": [
+                "rb-ticket-hygiene",
+                "rb-incident-severity"
+              ]
+            }
+          }
+        ]
+      ],
+      "final": "Tickets updated."
+    }
+  },
+  "evidence_labels": [
+    "ticket_hygiene"
+  ],
+  "seed": 20261150
+}
