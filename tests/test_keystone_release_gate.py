@@ -267,3 +267,6 @@ def test_the_release_cpu_gate_exercises_every_verdict_path(tmp_path):
     assert result["verdicts"] == {"accepted_control": "control_only", "regression": "regression", "blocked": "blocked",
                                   "missing_day9": "not_run", "quick": "insufficient_evidence", "unsupported": "unsupported"}
     assert not result["declaration"]["approved"] and result["power_plan"]["hypothetical"] is True
+    timing = result["timing_control"]
+    assert timing["accepted"] == "accepted" and timing["goodput"] == "non_inferior" and timing["ttft_p95_ms"] is not None
+    assert timing["nonstreaming"] == "insufficient_evidence" and timing["evidence"].startswith("cpu_control")

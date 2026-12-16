@@ -144,6 +144,7 @@
       "total_slots",
       "total_context",
       "frozen",
+      "generation_path",
       "scheduler",
       "profile",
       "pipeline",
@@ -313,7 +314,8 @@
     "whole_phase_rule": "the whole measured phase wall time, including ready-but-idle time; never a sum of task times",
     "loads": [
       "light"
-    ]
+    ],
+    "ttft_rule": "client TTFT from Toolsmith's buffered_stream path and request TPOT from llama.cpp's predicted_per_token_ms, one sample per model request (repairs included); a request without both makes its task insufficient_evidence:missing_request_timing"
   },
   "public": {
     "bfcl": {

@@ -224,4 +224,67 @@ def fit_capacity(envelope: Any, *, shape: str, help_text: str, affinity: str = "
     return record, plan
 
 
-__all__ = ["KeystoneRuntime", "LeasedClient", "RUNTIME_VERSION", "STAGE_ROLES", "fit_capacity"]
+# The model-facing tool view for Toolsmith's grammar
+
+# Validating keywords Toolsmith's GBNF subset cannot express (it supports types, enums, closed objects, inline items and
+# anyOf [X, null] only). They are removed from the copy the model client sees and restated in the field description;
+# Steadyhand still validates every call against the full registry schema and refuses a violation as invalid_arguments
+# before any handler runs, so nothing the schema forbids can reach a tool.
+GRAMMAR_VIEW_KEYWORDS = ("pattern", "minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum",
+                         "exclusiveMaximum", "multipleOf", "minItems", "maxItems", "uniqueItems", "format")
+TOOL_SCHEMA_VIEW = "toolsmith_grammar_subset_full_schema_validated_by_steadyhand"
+
+
+def _grammar_node(node: Any) -> Any:
+    if isinstance(node, list):
+        return [_grammar_node(item) for item in node]
+    if not isinstance(node, Mapping):
+        return node
+    removed = {name: node[name] for name in GRAMMAR_VIEW_KEYWORDS if name in node}
+    value = {key: _grammar_node(item) for key, item in node.items() if key not in GRAMMAR_VIEW_KEYWORDS}
+    if "properties" in node:
+        value["properties"] = {name: _grammar_node(item) for name, item in node["properties"].items()}
+    if removed:
+        hint = "Constraints: " + ", ".join(f"{name} {removed[name]}" for name in GRAMMAR_VIEW_KEYWORDS if name in removed)
+        value["description"] = f"{node['description']} ({hint})" if node.get("description") else hint
+    return value
+
+
+def grammar_view(tools: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The tool list a grammar-constrained Toolsmith client receives (module notes above); deterministic."""
+    view = []
+    for tool in tools:
+        function = dict(tool["function"])
+        function["parameters"] = _grammar_node(function["parameters"])
+        view.append({**dict(tool), "function": function})
+    return view
+
+
+class GrammarViewClient:
+    """A Steadyhand model client whose tools are the grammar view; ``settings()`` records that view."""
+
+    def __init__(self, inner: Any, *, pass_slot: bool = False) -> None:
+        self.inner, self.pass_slot = inner, pass_slot
+
+    def settings(self) -> dict[str, Any]:
+        return {**self.inner.settings(), "tool_schema_view": TOOL_SCHEMA_VIEW}
+
+    def complete(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]], *,
+                 tool_choice: str | dict[str, Any] = "auto", **options: Any) -> Any:
+        return self.inner.complete(messages, grammar_view(tools), tool_choice=tool_choice, **options)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.inner, name)
+
+
+def keystone_model_client(service: Any, *, max_tokens: int, seed: int | None, slot_context: int | None = None,
+                          pass_slot: bool = False) -> GrammarViewClient:
+    """The Keystone model client: a ``SteadyhandClient`` over ``service`` behind the grammar view."""
+    from steadyhand.client import SteadyhandClient
+
+    return GrammarViewClient(SteadyhandClient(service, max_tokens=max_tokens, seed=seed, slot_context=slot_context),
+                             pass_slot=pass_slot)
+
+
+__all__ = ["GRAMMAR_VIEW_KEYWORDS", "GrammarViewClient", "KeystoneRuntime", "LeasedClient", "RUNTIME_VERSION",
+           "STAGE_ROLES", "TOOL_SCHEMA_VIEW", "fit_capacity", "grammar_view", "keystone_model_client"]

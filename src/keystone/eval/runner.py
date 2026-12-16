@@ -60,6 +60,7 @@ from .records import KEYSTONE_RUN_VERSION, RunLog, summarize
 from .suite import KeystoneSuite, KeystoneTask
 
 RUNNER_VERSION = 1
+TIMING_SIDECAR_VERSION = 2
 INFRASTRUCTURE_CODES = frozenset({"backend_error", "request_error", "truncated", "internal_error", "server_error",
                                   "connection_error", "timeout"})
 PROGRESS_FILE = "progress.json"
@@ -71,6 +72,44 @@ STAGE_GUIDANCE = {
     "scribe": "Record the outcome: comment on the existing ticket or open one ticket, citing the runbooks you relied on. "
               "Never create a duplicate ticket.",
 }
+
+
+def request_timing(turn: Any, *, stage: str, label: str) -> dict[str, Any]:
+    """One model request's timing evidence from its ``ModelTurn.metrics`` (part 3 timing sidecar).
+
+    Every attempt (repairs included) is a model request with its own measurement path, client TTFT (only on the
+    ``buffered_stream`` path) and llama.cpp's ``predicted_per_token_ms`` (Telltale's request TPOT). Missing values stay
+    null; nothing is inferred from total elapsed time."""
+    metrics = getattr(turn, "metrics", None)
+    attempts = []
+    for attempt in (metrics.attempts if metrics is not None else ()):
+        attempts.append({"attempt": attempt.attempt, "outcome": attempt.outcome,
+                         "measurement_path": attempt.measurement_path, "ttft_ms": attempt.ttft_ms,
+                         "tpot_ms": attempt.raw.get("predicted_per_token_ms"), "prompt_ms": attempt.prompt_ms,
+                         "predicted_ms": attempt.predicted_ms, "completion_tokens": attempt.completion_tokens})
+    kind = getattr(turn, "kind", None)
+    return {"stage": stage, "label": label, "kind": getattr(kind, "value", kind),
+            "generation_path": metrics.generation_path if metrics is not None else None,
+            "response_elapsed_ms": metrics.response_elapsed_ms if metrics is not None else None, "attempts": attempts}
+
+
+class TimedClient:
+    """Records every ``complete`` call's request timing into a unit's sink; forwards everything else unchanged."""
+
+    def __init__(self, inner: Any, sink: list[dict[str, Any]], *, stage: str, label: str) -> None:
+        self.inner, self.sink, self.stage, self.label = inner, sink, stage, label
+
+    def settings(self) -> dict[str, Any]:
+        return self.inner.settings()
+
+    def complete(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]], *,
+                 tool_choice: str | dict[str, Any] = "auto") -> Any:
+        turn = self.inner.complete(messages, tools, tool_choice=tool_choice)
+        self.sink.append(request_timing(turn, stage=self.stage, label=self.label))
+        return turn
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.inner, name)
 
 
 class SimulatedCrash(BaseException):
@@ -189,6 +228,8 @@ class KeystoneRunner:
         self.stage_guidance = dict(stage_guidance) if stage_guidance is not None else None
         self.tool_faults = tool_faults
         self.timing_sidecar = timing_sidecar
+        self._request_timings: dict[str, list[dict[str, Any]]] = {}
+        self._timing_lock = threading.Lock()
         tasks = suite.select(split, task_ids=task_ids, allow_heldout=allow_heldout)
         model_sha256 = canonical_hash({"model": dict(graph.model), "client": client_identity(client_factory)})
         self.units = [
@@ -245,6 +286,9 @@ class KeystoneRunner:
         try:
             started = time.monotonic()
             resumed = any(unit_dir.glob("attempt-*"))
+            if self.timing_sidecar:
+                with self._timing_lock:
+                    self._request_timings[unit.unit_id] = []
             attempts: list[dict[str, Any]] = []
             number = 1
             while True:
@@ -266,10 +310,16 @@ class KeystoneRunner:
                 number += 1
             record = self._record(unit, detail, payload, attempts)
             if self.timing_sidecar:
-                # Part 3 timing evidence beside (never inside) the sealed record: whole-unit monotonic wall time.
-                atomic_write_json(unit_dir / "timing.json", {"version": 1, "unit_id": unit.unit_id, "clock": "monotonic",
-                                                             "wall_s": round(time.monotonic() - started, 6),
-                                                             "resumed": resumed, "attempts": len(attempts)})
+                # Part 3 timing evidence beside (never inside) the sealed record: whole-unit monotonic wall time and
+                # every live model request's TTFT/TPOT (a resumed unit's replayed prefix has no live requests).
+                with self._timing_lock:
+                    requests = self._request_timings.pop(unit.unit_id, [])
+                atomic_write_json(unit_dir / "timing.json", {
+                    "version": TIMING_SIDECAR_VERSION, "unit_id": unit.unit_id, "clock": "monotonic",
+                    "wall_s": round(time.monotonic() - started, 6), "resumed": resumed, "attempts": len(attempts),
+                    "generation_paths": sorted({str(item["generation_path"]) for item in requests
+                                                if item["generation_path"]}),
+                    "requests": requests})
             return record
         finally:
             claim.unlink(missing_ok=True)
@@ -345,7 +395,8 @@ class KeystoneRunner:
                           max_prompt_tokens=int(graph.config.get("/steadyhand/budgets/max_prompt_tokens")),
                           max_completion_tokens=int(graph.config.get("/steadyhand/budgets/max_completion_tokens")))
         if _interrupted(stage_dir) is None:
-            client = graph.runtime.client(self.client_factory(task, stage, unit.key), unit.unit_id, stage)
+            client = self._timed(graph.runtime.client(self.client_factory(task, stage, unit.key), unit.unit_id, stage),
+                                 unit, stage, stage)
             run_claimed_episode(stage_dir, client, graph.registry, lab.store, messages, budgets=budgets,
                                 run_label=f"keystone/{unit.unit_id}/{stage}", recovery=self.strategy, security=security,
                                 backend=backend, sleep=self.sleep,
@@ -363,6 +414,13 @@ class KeystoneRunner:
         atomic_write_json(progress_path, progress)
         graph.runtime.end_owner(unit.unit_id)
         return entry
+
+    def _timed(self, client: Any, unit: UnitPlan, stage: str, label: str) -> Any:
+        if not self.timing_sidecar:
+            return client
+        with self._timing_lock:
+            sink = self._request_timings.setdefault(unit.unit_id, [])
+        return TimedClient(client, sink, stage=stage, label=label)
 
     def _approve(self, unit: UnitPlan, lab: Any, attempt_dir: Path, stage: str, journal: Path, backend: Any,
                  entry: dict[str, Any], progress: dict[str, Any], progress_path: Path) -> dict[str, Any] | None:
@@ -385,7 +443,8 @@ class KeystoneRunner:
             entry["approved_start_sha256"] = lab.store.snapshot_sha256()
             atomic_write_json(progress_path, progress)
         if _interrupted(approved_dir) is None:
-            client = self.graph.runtime.client(self.client_factory(task, stage, unit.key), unit.unit_id, stage)
+            client = self._timed(self.graph.runtime.client(self.client_factory(task, stage, unit.key), unit.unit_id,
+                                                           stage), unit, stage, label)
             run_approved_episode(approved_dir, journal, grants[0], client, self.graph.registry, lab.store, now=now,
                                  backend=backend, recovery=self.strategy, sleep=self.sleep)
         child = _single_journal(approved_dir)
@@ -501,5 +560,8 @@ __all__ = [
     "UnitPlan",
     "client_identity",
     "lab_clock",
+    "TIMING_SIDECAR_VERSION",
+    "TimedClient",
+    "request_timing",
     "stage_messages",
 ]

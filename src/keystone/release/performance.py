@@ -5,7 +5,9 @@ whole-task wall seconds, raw per-request TTFT/TPOT and per-step samples, guard f
 carry each whole measured phase's wall time (including ready-but-idle time) and raw row count. Nothing here measures
 time; it reads retained samples.
 
-**Rules.** An unapproved SLO is ``not_run:slo_not_approved``. A missing Day 9 tuned record is
+**Rules.** An unapproved SLO is ``not_run:slo_not_approved``. A scored unit on either side whose requests lack streaming TTFT
+or TPOT (``insufficient_evidence:missing_request_timing``) makes the gate ``insufficient_evidence``: missing telemetry is
+never read as lower goodput. A missing Day 9 tuned record is
 ``not_run:missing_telltale_frozen``; an incompatible one is ``incompatible:<field>``; the candidate's standalone latency
 is then reported as ``descriptive_only`` and never called an improvement. Otherwise Telltale's ``compare_timing`` pairs
 rows exactly (pair key plus load), pools raw samples for nearest-rank percentiles (never averaged window percentiles),
@@ -131,6 +133,16 @@ def performance_gate(candidate_rows: Sequence[Mapping[str, Any]], candidate_phas
         status = "not_run:candidate_equals_baseline" if compat.get("identical") else compat["problems"][0]
         return {**base, "status": status, "reasons": compat["problems"] or [status], "compatibility": compat,
                 "slo_checks": checks, "descriptive": descriptive}
+    incomplete = {side: sorted(row["episode_id"] for row in rows if not row.get("exclusion")
+                               and str(row.get("timing_exclusion") or "").startswith("insufficient_evidence"))
+                  for side, rows in (("candidate", candidate_rows), ("day9", day9_rows))}
+    if any(incomplete.values()):
+        # Missing request timing (no streaming TTFT or no TPOT) is missing evidence, never a goodput regression.
+        reasons = [f"insufficient_evidence:missing_request_timing:{side}:{len(ids)}"
+                   for side, ids in incomplete.items() if ids]
+        return {**base, "status": "insufficient_evidence", "reasons": reasons, "compatibility": compat,
+                "slo_checks": checks, "incomplete_units": {side: ids[:12] for side, ids in incomplete.items()},
+                "descriptive": descriptive}
     timing = compare_timing(day9_rows, candidate_rows, day9_phases, candidate_phases, declaration.timing)
     margin = float(declaration.document["performance"]["goodput"]["relative_margin"])
     goodput = timing["metrics"].get("slo_goodput", {})

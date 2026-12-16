@@ -42,6 +42,25 @@ decided and why; none is a measured result.
   the item controls and the recomputation is keyed by the safe id so replay checks every verdict.
 - **Local judges** make tau2 scores an internal trend only, never leaderboard-comparable or comparable with tau2 1.x.
 
+## Model client and timing capture
+
+- **Grammar view for Keystone tools.** The registry schemas use `pattern`, `minLength`/`maxLength`,
+  `minimum`/`maximum`, `maxItems` and `uniqueItems`, which Toolsmith's GBNF subset refuses (`unsupported_schema`), so a
+  grammar-constrained live client could not run a single model turn. `keystone.runtime.GrammarViewClient` (built by
+  `keystone_model_client`) gives Toolsmith a copy without those keywords, restating them in each field description for
+  the prompt. Steadyhand still validates every call against the full registry schema and refuses a violation as
+  `invalid_arguments` before any handler runs, so nothing the schema forbids reaches a tool. The registry, its schema
+  digests and the scripted CPU paths are unchanged; the client's `settings()` records the view.
+- **TTFT and TPOT come from the existing measurement path.** Every Keystone live run (smoke, autotune and scored) uses
+  Toolsmith's `buffered_stream` generation path, so the tuned configuration is the scored one. With the timing sidecar
+  on, `KeystoneRunner` records each model request's per-attempt client TTFT and llama.cpp `predicted_per_token_ms`
+  (Telltale's request TPOT) in `units/<id>/timing.json` (version 2), beside the sealed record. As in Telltale's
+  analyzer, a request without both values makes its task `insufficient_evidence:missing_request_timing`.
+- **Missing timing is not a regression.** Telltale's goodput would simply not count tasks without telemetry; the release
+  performance gate instead returns `insufficient_evidence` when any scored unit on either side lacks request timing.
+- **`generation_path` is a sealed arm identity field**, so a Day 9 record whose TTFT was not measured on the same path is
+  `incompatible:generation_path`. Added while sealing, before approval or any outcome.
+
 ## Serving and cache
 
 - **llama.cpp b5401** with the pinned Qwen3-8B Q4_K_M GGUF is the primary profile; vLLM, FP8/AWQ, Qwen3.5 and other

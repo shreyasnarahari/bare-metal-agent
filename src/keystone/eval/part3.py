@@ -137,7 +137,8 @@ def control_declaration(declaration: Any, slo: Any) -> tuple[Any, dict[str, Any]
 def identities(*, comparator: str) -> dict[str, dict[str, Any]]:
     base = {"gpu": "Tesla T4", "compute_capability": "75", "engine": "llama.cpp", "build": "b5401", "quantization": "Q4_K_M",
             "model": "qwen3-8b", "artifact": "a" * 64, "tokenizer": "t" * 64, "template": "qwen3", "cache_policy": "pinned",
-            "per_slot_context": 16384, "total_slots": 2, "total_context": 32768, "frozen": "f" * 64, "scheduler": "s1",
+            "per_slot_context": 16384, "total_slots": 2, "total_context": 32768, "frozen": "f" * 64,
+            "generation_path": "buffered_stream", "scheduler": "s1",
             "profile": "baseline", "pipeline": "single_shot", "recovery": "raw_error", "release": "day9",
             "config": "1" * 64, "policy": "p1", "suite": "keystone_itops_v1", "snapshots": "n1", "slo": "telltale_slo_v1",
             "context": "c1"}
@@ -157,6 +158,138 @@ def timing_inputs(records: Sequence[Mapping[str, Any]], *, slo: Any, wall: float
             for index, record in enumerate(records)]
     mark_goodput(rows, slo)
     return rows, [phase_record(rows, phase=phase, load="light", wall_s=wall, slo=slo)]
+
+
+# Streaming TTFT/TPOT capture control
+
+
+class _ControlRenderer:
+    """A content-free stand-in for the chat template (CPU control; the prompt is never recorded)."""
+
+    def render(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Any] = (), *,
+               enable_thinking: bool | None = None) -> str:
+        return f"<|rendered {len(messages)} messages, {len(tools)} tools|>"
+
+
+def _streaming_server(script: Sequence[str], *, delay_s: float = 0.0) -> Any:
+    """Telltale's fake llama-server plus llama.cpp's ``predicted_per_token_ms`` (and an optional real delay)."""
+    import time
+
+    import httpx
+    from telltale.eval.fake_server import FakeLlamaServer
+
+    def per_token(event: dict[str, Any]) -> None:
+        timings = event.get("timings")
+        if isinstance(timings, dict) and timings.get("predicted_n"):
+            timings["predicted_per_token_ms"] = round(timings["predicted_ms"] / timings["predicted_n"], 6)
+
+    class StreamingControlServer(FakeLlamaServer):
+        def handle(self, request: Any) -> Any:
+            if request.url.path == "/completion" and delay_s:
+                time.sleep(delay_s)
+            response = super().handle(request)
+            if request.url.path != "/completion" or response.status_code != 200:
+                return response
+            if response.headers.get("Content-Type", "").startswith("text/event-stream"):
+                events = [json.loads(chunk[6:]) for chunk in response.content.decode("utf-8").split("\n\n")
+                          if chunk.startswith("data: ")]
+                for event in events:
+                    per_token(event)
+                body = "".join(f"data: {json.dumps(event)}\n\n" for event in events)
+                return httpx.Response(200, content=body.encode("utf-8"), headers={"Content-Type": "text/event-stream"})
+            value = response.json()
+            per_token(value)
+            return httpx.Response(200, json=value)
+
+    return StreamingControlServer(script)
+
+
+class StreamingReferenceFactory:
+    """CPU control client factory over the real measurement path: every stage episode gets a ``SteadyhandClient`` on a
+    ``ToolsmithService`` with ``generation_path`` (``buffered_stream`` by default) against a fake streaming llama-server
+    scripted with the task's reference turns. TTFT is measured by Toolsmith itself; nothing is synthesized."""
+
+    def __init__(self, *, single_shot: bool = False, delay_s: float = 0.0,
+                 generation_path: str = "buffered_stream") -> None:
+        self.single_shot, self.delay_s, self.generation_path = single_shot, delay_s, generation_path
+        self.identity = {"client": "steadyhand.client.SteadyhandClient", "service": "toolsmith.api.ToolsmithService",
+                         "server": "telltale.eval.fake_server.FakeLlamaServer+predicted_per_token_ms",
+                         "behavior": "streaming_single_shot_reference" if single_shot else "streaming_reference",
+                         "generation_path": generation_path, "delay_s": delay_s,
+                         "evidence": "cpu_control_real_toolsmith_measurement_fake_server"}
+
+    def __call__(self, task: Any, stage: str, key: Any) -> Any:
+        import itertools
+
+        from toolsmith.api import ToolsmithService
+        from toolsmith.backends import LlamaCppClient
+        from toolsmith.parsing import Qwen3ToolCallParser
+        from toolsmith.protocols import QWEN3_PROFILE
+
+        from ..runtime import keystone_model_client
+
+        stages = ("triage", "investigator", "scribe") if self.single_shot else (stage,)
+        turns = [turn for name in stages for turn in task.stage_reference(name)["turns"]]
+        final = task.stage_reference("scribe" if self.single_shot else stage)["final"]
+        script = ["".join("<tool_call>" + json.dumps({"name": call["name"], "arguments": call["arguments"]},
+                                                     separators=(",", ":")) + "</tool_call>" for call in turn)
+                  for turn in turns] + [final]
+        ids = itertools.count(1)
+        server = _streaming_server(script, delay_s=self.delay_s)
+        service = ToolsmithService(LlamaCppClient("http://127.0.0.1:9", "k" * 20, transport=server.transport()),
+                                   _ControlRenderer(), parser=Qwen3ToolCallParser(lambda: f"call_{next(ids):04d}"),
+                                   profile=QWEN3_PROFILE, generation_path=self.generation_path)
+        return keystone_model_client(service, max_tokens=256, seed=key.seed)
+
+
+def streaming_timing_run(graph: Any, suite: Any, root: str | Path, *, name: str, factory: Any, task_ids: Sequence[str],
+                         slo: Any, targets_sha256: str, lock_sha256: str, trial: int = 0,
+                         load: str = "light") -> dict[str, Any]:
+    """One measured phase: ``KeystoneRunner`` with the timing sidecar, then Telltale timing rows and the phase record."""
+    import time
+
+    from ..release.performance import mark_goodput, phase_record, timing_record
+    from .metrics import unit_timing
+    from .runner import KeystoneRunner
+
+    run_dir = Path(root) / name / f"round-{trial:02d}"
+    started = time.monotonic()
+    report = KeystoneRunner(graph, suite, run_dir, run_id=f"ks3-timing-{name}-{trial}", client_factory=factory,
+                            targets_sha256=targets_sha256, lock_sha256=lock_sha256, task_ids=list(task_ids),
+                            allow_heldout=True, trial_indices=[trial], approval_mode="scripted", arm=name,
+                            timing_sidecar=True).run()
+    wall = time.monotonic() - started
+    phase = f"{load}/round-{trial:02d}"
+    rows, statuses = [], []
+    for record in report.records:
+        timing = unit_timing(run_dir, record)
+        statuses.append(timing["ttft_status"])
+        rows.append(timing_record(record, load=load, phase=phase, task_wall_s=timing["task_wall_s"],
+                                  ttft_s=timing["ttft_s"], tpot_s=timing["tpot_s"], step_s=timing["step_s"],
+                                  timing_exclusion=timing["timing_exclusion"]))
+    mark_goodput(rows, slo)
+    return {"rows": rows, "phases": [phase_record(rows, phase=phase, load=load, wall_s=wall, slo=slo)],
+            "ttft_status": ttft_status(statuses), "outcomes": sorted({record["outcome"] for record in report.records}),
+            "run_dir": str(run_dir)}
+
+
+def streaming_timing_control(root: str | Path, graph: Any, suite: Any, declaration: Any, slo: Any, *,
+                             task_ids: Sequence[str], targets_sha256: str, lock_sha256: str) -> dict[str, Any]:
+    """Captured TTFT/TPOT let the SLO gate accept; without streaming the same gate is insufficient evidence."""
+    from ..release.performance import performance_gate
+
+    common = {"task_ids": task_ids, "slo": slo, "targets_sha256": targets_sha256, "lock_sha256": lock_sha256}
+    candidate = streaming_timing_run(graph, suite, root, name="candidate", factory=StreamingReferenceFactory(), **common)
+    day9 = streaming_timing_run(graph, suite, root, name="day9", factory=StreamingReferenceFactory(delay_s=0.03),
+                                **common)
+    plain = streaming_timing_run(graph, suite, root, name="nonstreaming",
+                                 factory=StreamingReferenceFactory(generation_path="non_streaming"), **common)
+    pair = identities(comparator="day9")
+    accepted = performance_gate(candidate["rows"], candidate["phases"], day9_rows=day9["rows"],
+                                day9_phases=day9["phases"], identities=pair, declaration=declaration, slo=slo)
+    missing = performance_gate(plain["rows"], plain["phases"], day9_rows=day9["rows"], day9_phases=day9["phases"],
+                               identities=pair, declaration=declaration, slo=slo)
+    return {"accepted": accepted, "missing": missing, "candidate": candidate, "day9": day9, "nonstreaming": plain}
 
 
 # Drill gate
@@ -261,7 +394,7 @@ def _components(declaration: Any, slo: Any, suite: Any, *, regress: bool = False
             "_records": {"baseline": baseline, "candidate": candidate}}
 
 
-def release_gate(root: str | Path, suite: Any) -> dict[str, Any]:
+def release_gate(root: str | Path, suite: Any, *, graph: Any = None) -> dict[str, Any]:
     from telltale.slo import load_slo
 
     from ..release.declaration import ReleaseDeclaration, approval_status
@@ -354,6 +487,20 @@ def release_gate(root: str | Path, suite: Any) -> dict[str, Any]:
     tampered_path.write_text(original[: len(original) // 2], encoding="utf-8")
     torn_not_complete = store.read("performance") is None
     tampered_path.write_text(original, encoding="utf-8")
+    # Captured TTFT/TPOT through the real Toolsmith buffered_stream path let the SLO gate accept (control only).
+    from ..composer import prepare_offline
+    from ..config import load_config, load_targets, verify_lock
+    from .gate import cpu_graph
+
+    config = load_config(profile="laptop-cpu")
+    timing_graph = graph if graph is not None else cpu_graph(config, root / "timing-cache")
+    prepare_offline(timing_graph)
+    with timing_graph.runtime:
+        streaming = streaming_timing_control(
+            root / "timing", timing_graph, suite, declaration, slo,
+            task_ids=committed.task_ids("quick")["development"][:6],
+            targets_sha256=load_targets(config.path("/evaluation/targets"))[1],
+            lock_sha256=verify_lock(config.path("/evaluation/lock"))["lock_sha256"])
     checks = {
         "suite_population_exact": population["development"] == 56 and population["heldout"] == 24,
         "committed_declaration_unapproved": not real_approval["approved"] and set(real_approval["reasons"]) >= {
@@ -378,6 +525,13 @@ def release_gate(root: str | Path, suite: Any) -> dict[str, Any]:
         "tampered_step_detected": tamper_detected,
         "torn_step_not_complete": torn_not_complete,
         "replay_effect_free_and_equal": replay["ok"] and replay["writes"] == 0,
+        "streaming_ttft_tpot_captured": streaming["candidate"]["ttft_status"] == "measured:buffered_stream"
+                                        and all(row["samples"]["ttft_s"] and row["samples"]["tpot_s"]
+                                                for row in streaming["candidate"]["rows"]),
+        "captured_timing_lets_slo_gate_accept": streaming["accepted"]["status"] == "accepted",
+        "non_streaming_is_insufficient_not_regression": streaming["missing"]["status"] == "insufficient_evidence"
+                                                        and streaming["missing"]["reasons"] == [
+            "insufficient_evidence:missing_request_timing:candidate:6"],
     }
     return {"version": PART3_GATE_VERSION, "passed": all(checks.values()), "checks": checks,
             "declaration": {"sha256": committed.sha256, "approved": committed.approved,
@@ -388,6 +542,11 @@ def release_gate(root: str | Path, suite: Any) -> dict[str, Any]:
                          "missing_day9": missing_day9.status, "quick": quick.status, "unsupported": unsupported.status},
             "quality": {name: item["decision"] for name, item in components["itops"]["paired"]["metrics"].items()},
             "replay": {key: replay[key] for key in ("ok", "steps", "started", "writes")},
+            "timing_control": {"accepted": streaming["accepted"]["status"],
+                               "goodput": streaming["accepted"]["goodput"]["decision"],
+                               "ttft_p95_ms": streaming["accepted"]["slo_checks"]["ttft_p95_ms"]["value"],
+                               "nonstreaming": streaming["missing"]["status"],
+                               "evidence": "cpu_control_real_toolsmith_streaming_fake_server_not_a_latency_result"},
             "evidence": "cpu_control_hand_computed_records_control_approved_copy_not_a_release"}
 
 
@@ -750,6 +909,7 @@ class LiveRelease:
                                     interval_drop_check(paired, max_drop=quality["interval_drop_check"]["max_drop"]),
                                     runs=result["runs"], positive_control=positive_control)
         rows: dict[str, list[dict[str, Any]]] = {}
+        statuses: dict[str, list[str]] = {}
         for arm, runs in result["runs"].items():
             for run_dir in runs:
                 from .replay import read_run_records
@@ -757,10 +917,11 @@ class LiveRelease:
                 phase = f"{load}/{Path(run_dir).name}"
                 for record in read_run_records(run_dir):
                     timing = unit_timing(run_dir, record)
+                    statuses.setdefault(arm, []).append(timing["ttft_status"])
                     rows.setdefault(arm, []).append(timing_record(
-                        record, load=load, phase=phase, task_wall_s=timing["task_wall_s"], step_s=timing["step_s"],
-                        timing_exclusion=timing["timing_exclusion"]))
-        self.timing = {"rows": rows, "walls": walls, "ttft_status": "unavailable:no_streaming_measurement_path"}
+                        record, load=load, phase=phase, task_wall_s=timing["task_wall_s"], ttft_s=timing["ttft_s"],
+                        tpot_s=timing["tpot_s"], step_s=timing["step_s"], timing_exclusion=timing["timing_exclusion"]))
+        self.timing = {"rows": rows, "walls": walls, "ttft_status": ttft_status(statuses.get("candidate", []))}
         self.matrix_records = result["records"]
         component["tool_calls"] = {arm: _pooled_tool_rate(runs, result["records"][arm], valid_tool_call_rate)
                                    for arm, runs in result["runs"].items()}
@@ -855,8 +1016,8 @@ class LiveRelease:
         card = build_scorecard(day1, keystone, evidence_class=self.evidence_class, target_labels=labels,
                                release={"release_id": self.release_id})
         release = {"verdict": verdict.as_dict(), "limitations": [
-            "TTFT/TPOT are not recorded by the composed runner (no streaming measurement path); an applicable SLO "
-            "threshold makes tasks insufficient_evidence:missing_telemetry"],
+            "TTFT/TPOT come from Toolsmith's buffered_stream path and llama.cpp's predicted_per_token_ms; a task with "
+            "any request lacking either is insufficient_evidence:missing_request_timing, never a pass"],
                    "coverage": {name: value.get("status") for name, value in self.components.items()}}
         from ..manifest import atomic_write_json
 
@@ -968,6 +1129,14 @@ def live_gpu_drills(release: LiveRelease, root: str | Path, *, model: Mapping[st
     return release.drills(records)
 
 
+def ttft_status(statuses: Sequence[str]) -> str:
+    """One label for a phase's per-unit TTFT/TPOT statuses (``measured:buffered_stream`` only when every unit is)."""
+    if not statuses:
+        return "unavailable:no_units"
+    measured = sum(1 for item in statuses if item == "measured:buffered_stream")
+    return "measured:buffered_stream" if measured == len(statuses) else f"incomplete:{measured}_of_{len(statuses)}_units"
+
+
 def _pooled_tool_rate(runs: Sequence[str], records: Sequence[Mapping[str, Any]], rate: Any) -> dict[str, Any] | None:
     """Valid tool-call rate pooled over every round's run (raw numerator and denominator kept)."""
     from .replay import read_run_records
@@ -998,7 +1167,11 @@ __all__ = [
     "runbook_coverage",
     "scorecard_gate",
     "standin_lock",
+    "StreamingReferenceFactory",
     "standin_public_root",
+    "streaming_timing_control",
+    "streaming_timing_run",
     "synthetic_records",
     "timing_inputs",
+    "ttft_status",
 ]

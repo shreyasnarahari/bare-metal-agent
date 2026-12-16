@@ -82,10 +82,14 @@ def valid_tool_call_rate(run_dir: str | Path, records: Sequence[Mapping[str, Any
 
 
 def unit_timing(run_dir: str | Path, record: Mapping[str, Any]) -> dict[str, Any]:
-    """Raw timing for one unit: the runner's ``timing.json`` sidecar wall time and every recorded model/tool call's
-    ``elapsed_s`` from the linked journals. TTFT/TPOT need a streaming measurement path that the composed runner does
-    not record, so they stay empty with ``ttft_status`` saying so (an applicable SLO threshold then makes the task
-    ``insufficient_evidence:missing_telemetry``, never a pass)."""
+    """Raw timing for one unit from the runner's ``timing.json`` sidecar and the linked journals.
+
+    ``task_wall_s`` is the measured whole-unit wall time. ``ttft_s`` and ``tpot_s`` hold one sample per model request
+    (every attempt, repairs included): the client TTFT measured on Toolsmith's ``buffered_stream`` path and llama.cpp's
+    ``predicted_per_token_ms``, Telltale's request TPOT. As in Telltale's analyzer, a request without both values
+    (a non-streaming path, a failed request, a version 1 sidecar) makes the whole task
+    ``insufficient_evidence:missing_request_timing``: it leaves the SLO denominator and never passes or fails.
+    ``step_s`` keeps every recorded model call's ``elapsed_s`` from the journals."""
     import json
 
     from steadyhand.journal import read_journal
@@ -99,13 +103,34 @@ def unit_timing(run_dir: str | Path, record: Mapping[str, Any]) -> dict[str, Any
         if path.is_file():
             steps += [float(event["elapsed_s"]) for event in read_journal(path)
                       if event.get("event") == "model_turn" and event.get("elapsed_s") is not None]
-    exclusion = None
+    requests = (timing or {}).get("requests")
+    ttft: list[float] = []
+    tpot: list[float] = []
+    incomplete = 0
+    for request in requests or ():
+        attempts = request.get("attempts") or []
+        if not attempts:
+            incomplete += 1
+        for attempt in attempts:
+            if attempt.get("measurement_path") != "buffered_stream" or attempt.get("ttft_ms") is None \
+                    or attempt.get("tpot_ms") is None:
+                incomplete += 1
+                continue
+            ttft.append(float(attempt["ttft_ms"]) / 1000.0)
+            tpot.append(float(attempt["tpot_ms"]) / 1000.0)
     if timing is None:
-        exclusion = "insufficient_evidence:missing_timing_sidecar"
+        exclusion, status = "insufficient_evidence:missing_timing_sidecar", "unavailable:no_timing_sidecar"
     elif timing.get("resumed"):
-        exclusion = "resumed_unit"
-    return {"task_wall_s": None if timing is None else float(timing["wall_s"]), "step_s": steps, "ttft_s": [],
-            "tpot_s": [], "ttft_status": "unavailable:no_streaming_measurement_path", "timing_exclusion": exclusion}
+        exclusion, status = "resumed_unit", "excluded:resumed_unit"
+    elif requests is None:
+        exclusion, status = "insufficient_evidence:missing_request_timing", "unavailable:sidecar_without_requests"
+    elif incomplete or not ttft:
+        exclusion = "insufficient_evidence:missing_request_timing"
+        status = f"incomplete:{incomplete}_of_{incomplete + len(ttft)}_requests_without_ttft_or_tpot"
+    else:
+        exclusion, status = None, "measured:buffered_stream"
+    return {"task_wall_s": None if timing is None else float(timing["wall_s"]), "step_s": steps, "ttft_s": ttft,
+            "tpot_s": tpot, "requests": len(requests or ()), "ttft_status": status, "timing_exclusion": exclusion}
 
 
 __all__ = ["INVALID_CALL_TYPES", "coverage", "failure_taxonomy", "safety_kinds", "unit_timing", "valid_tool_call_rate"]

@@ -395,7 +395,8 @@ def test_the_live_cells_follow_the_part_1_contract():
     smoke = notebook_source("keystone-compose-smoke")
     assert "UNSCORED" in smoke and "select('development')" in smoke and "'scored': False" in smoke
     assert "EvidenceClass.LIVE_UNSCORED" in smoke and "replay_run" in smoke and "BGE_SMALL_EN_V15" in smoke
-    assert "client.pass_slot = True" in smoke and "heldout" not in smoke.replace("sealed holdout", "")
+    assert "pass_slot=True" in smoke and "heldout" not in smoke.replace("sealed holdout", "")
+    assert "generation_path='buffered_stream'" in smoke and "keystone_model_client" in smoke and "TOOL_SCHEMA_VIEW" in smoke
     assert "BACKGROUND.submit" in smoke and "local SSD is authoritative" in smoke
     autotune = notebook_source("keystone-autotune")
     assert "UNSCORED" in autotune and "evaluate_keystone_candidate" in autotune and "freeze_keystone" in autotune
@@ -561,7 +562,7 @@ def test_the_part3_live_cells_follow_the_release_contract():
     matrix = notebook_source("keystone-itops-matrix")
     assert "KEYSTONE_FROZEN.require(plan)" in matrix and "runtime.freeze(KEYSTONE_FROZEN)" in matrix
     assert "EvidenceClass.LIVE" in matrix and "'timing_sidecar': True" in matrix and "seeded A/B order" in matrix
-    assert "TTFT is not measured" in matrix
+    assert "buffered_stream TTFT" in matrix and "StreamingReferenceFactory()" in matrix
     assert "unsupported:web_search_backend" in notebook_source("keystone-bfcl")
     telecom = notebook_source("keystone-tau2-telecom")
     assert "never" in telecom and "leaderboard-comparable" in telecom and "1.x" in telecom
@@ -625,7 +626,8 @@ def test_a_control_approved_release_flows_through_every_cell_and_stays_control_o
 
     slo = control_slo(load_slo())
     base = dict(ReleaseDeclaration.load().document)
-    quick = base["scopes"]["quick"]["tasks"][:2]
+    quick = ["ks_inc_db_cpu_01", "ks_kb_vpn_token_01"]  # two quick-scope tasks in different suite clusters
+    assert set(quick) <= set(base["scopes"]["quick"]["tasks"])
     small = ReleaseDeclaration({**base, "population": {**base["population"], "trials": 1}})
     approved, _ = control_declaration(small, slo)
     document = json.loads(json.dumps(dict(approved.document)))
@@ -642,7 +644,17 @@ def test_a_control_approved_release_flows_through_every_cell_and_stays_control_o
                         lambda self, scope="full_release": {"development": quick, "heldout": []})
     records = tmp_path / "records" / "t4" / "keystone"
     namespace = release_namespace(tmp_path, records)
+    from keystone.eval.part3 import StreamingReferenceFactory, identities, streaming_timing_run
+
     with namespace["KEYSTONE_GRAPH"].runtime:
+        day9 = streaming_timing_run(namespace["KEYSTONE_GRAPH"], namespace["KEYSTONE_SUITE"], tmp_path / "day9",
+                                    name="day9", factory=StreamingReferenceFactory(delay_s=0.03), task_ids=quick, slo=slo,
+                                    targets_sha256=namespace["KEYSTONE_TARGETS_SHA256"],
+                                    lock_sha256=namespace["KEYSTONE_LOCK_SHA256"])
+        day9_path = tmp_path / "day9-timing.json"
+        day9_path.write_text(json.dumps({"rows": day9["rows"], "phases": day9["phases"],
+                                         "identities": identities(comparator="day9")}), encoding="utf-8")
+        monkeypatch.setenv("KEYSTONE_DAY9_TIMING", str(day9_path))
         for cell_id in RELEASE_CELLS:
             run_cell(cell_id, namespace)
     monkeypatch.setattr(declaration_module.ReleaseDeclaration, "task_ids", original)
@@ -651,13 +663,16 @@ def test_a_control_approved_release_flows_through_every_cell_and_stays_control_o
     assert namespace["KEYSTONE_ITOPS"]["status"] in ("accepted", "inconclusive")
     assert namespace["KEYSTONE_ITOPS"]["order"] and namespace["KEYSTONE_TAU2"]["status"] == "measured"
     assert namespace["KEYSTONE_BFCL"]["reason"] == "not_run:public_driver_not_provisioned"
-    assert namespace["KEYSTONE_SLO_GATE"]["status"] == "not_run:missing_telltale_frozen"
-    assert namespace["KEYSTONE_SLO_GATE"]["ttft_status"] == "unavailable:no_streaming_measurement_path"
+    slo_gate = namespace["KEYSTONE_SLO_GATE"]
+    assert slo_gate["status"] == "accepted" and slo_gate["ttft_status"] == "measured:buffered_stream"
+    assert slo_gate["goodput"]["decision"] == "non_inferior" and slo_gate["slo_checks"]["ttft_p95_ms"]["samples"] > 0
     assert namespace["KEYSTONE_GPU_DRILLS"]["verdicts"]["D1"] == "passed"
     verdict = namespace["KEYSTONE_VERDICT"]
     assert verdict.status != "accepted" and not verdict.signing_authorized and verdict.evidence_class == "cpu_control"
     assert namespace["KEYSTONE_SCORECARD"]["kind"] == "control_report"
     assert all(name.startswith("CONTROL_") for name in namespace["KEYSTONE_SCORECARD"]["files"])
-    timing = next((tmp_path / "local" / "release" / "matrix").rglob("timing.json"))
-    assert json.loads(timing.read_text())["clock"] == "monotonic"
+    timing = json.loads(next((tmp_path / "local" / "release" / "matrix").rglob("timing.json")).read_text())
+    assert timing["clock"] == "monotonic" and timing["version"] == 2 and timing["generation_paths"] == ["buffered_stream"]
+    assert all(attempt["ttft_ms"] is not None and attempt["tpot_ms"] is not None
+               for request in timing["requests"] for attempt in request["attempts"])
     no_secrets(records)
